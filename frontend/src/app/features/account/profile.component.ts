@@ -1,0 +1,107 @@
+import { CommonModule } from '@angular/common';
+import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { ApiService } from '../../core/api.service';
+
+@Component({
+  selector: 'app-profile',
+  standalone: true,
+  imports: [CommonModule, FormsModule],
+  template: `
+    <main class="profile-page">
+      <header><div><p class="eyebrow">PERSONAL SETTINGS</p><h1>My Profile</h1><p class="muted">Update your contact details and workspace preferences.</p></div></header>
+      @if (error) {<p class="message error" role="alert">{{ error }}</p>} @if (notice) {<p class="message success" role="status">{{ notice }}</p>}
+      @if (profile) {
+        <form class="panel" (ngSubmit)="save()">
+          <div class="identity">
+            @if (pictureUrl) {<img [src]="pictureUrl" alt="Profile picture">} @else {<div class="avatar">{{ profile.display_name?.slice(0,1) || 'U' }}</div>}
+            <label class="upload">Change picture<input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadPicture($event)"></label>
+          </div>
+          <div class="form-grid">
+            <label>Display name<input name="display_name" [(ngModel)]="profile.display_name" required maxlength="120"></label>
+            <label>Contact email<input name="contact_email" type="email" [(ngModel)]="profile.contact_email"></label>
+            <label>Contact phone<input name="contact_phone" [(ngModel)]="profile.contact_phone"></label>
+            <label>Login ID<input [value]="profile.login_id" disabled></label>
+            <label>Role<input [value]="profile.user_role" disabled></label>
+            <label>Account status<input [value]="profile.is_active ? 'Active' : 'Inactive'" disabled></label>
+            <label>Theme<select name="theme" [(ngModel)]="profile.preferences.theme"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
+            <label>Time zone<input name="timezone" [(ngModel)]="profile.preferences.timezone" placeholder="UTC"></label>
+            <label>Date format<select name="date_format" [(ngModel)]="profile.preferences.date_format"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="MM/DD/YYYY">MM/DD/YYYY</option><option value="DD/MM/YYYY">DD/MM/YYYY</option></select></label>
+            <label>Time format<select name="time_format" [(ngModel)]="profile.preferences.time_format"><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label>
+            <label>Default landing page<select name="default_landing_page" [(ngModel)]="profile.preferences.default_landing_page"><option value="/company-contexts">Company Contexts</option><option value="/research">Research</option><option value="/chat">Chat</option><option value="/reports">Reports</option><option value="/competitors">Competitors</option></select></label>
+          </div>
+          <fieldset><legend>Notification preferences</legend>
+            @for (category of categories; track category.key) {<label class="check"><input type="checkbox" [name]="'notification-' + category.key" [(ngModel)]="profile.preferences.notification_preferences[category.key]">{{ category.label }}</label>}
+          </fieldset>
+          <button type="submit" [disabled]="busy">{{ busy ? 'Saving…' : 'Save preferences' }}</button>
+        </form>
+      }
+    </main>`,
+  styles: [`
+    :host{display:block;color:var(--misa-text,#252540)}.profile-page{display:grid;gap:16px}h1{margin:4px 0;font-size:28px}.eyebrow{font-size:10px;letter-spacing:.1em;color:#7767c1;font-weight:800}.muted{color:#85869d;font-size:12px}.panel{padding:21px;border:1px solid #e9eaf3;border-radius:15px;background:#ffffffd9}.identity{display:flex;align-items:center;gap:14px;margin-bottom:20px}.identity img,.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}.avatar{display:grid;place-items:center;background:#ede8ff;color:#6148bd;font-size:24px;font-weight:700}.upload{position:relative;overflow:hidden;padding:9px 12px;border-radius:8px;background:#eeeaff;color:#5748ad;font-size:11px;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid label{display:grid;gap:6px;color:#686981;font-size:11px;font-weight:700}.form-grid input,.form-grid select{border:1px solid #e6e6f0;border-radius:8px;padding:10px;background:#fcfcff;color:#34354f}.form-grid input:disabled{background:#f4f4f8;color:#8a8b9b}fieldset{display:flex;gap:16px;flex-wrap:wrap;border:1px solid #eeeef5;border-radius:10px;margin:20px 0;padding:13px}legend{padding:0 6px;font-size:11px;font-weight:700;color:#686981}.check{display:flex;align-items:center;gap:7px;font-size:11px;color:#666780}button{border:0;border-radius:8px;padding:10px 14px;background:linear-gradient(110deg,#7057d9,#3978e8);color:#fff;font-size:11px;font-weight:700;cursor:pointer}.message{padding:10px;border-radius:8px;font-size:11px}.error{background:#fff0f1;color:#ad4054}.success{background:#eaf8f1;color:#287a5a}@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
+  `],
+})
+export class ProfileComponent implements OnInit, OnDestroy {
+  private readonly api = inject(ApiService);
+  profile: any;
+  pictureUrl = '';
+  error = '';
+  notice = '';
+  busy = false;
+  readonly categories = [
+    { key: 'research_update', label: 'Research updates' },
+    { key: 'approval_request', label: 'Approval requests' },
+    { key: 'research_failure', label: 'Research failures' },
+    { key: 'discovery_update', label: 'Discovery updates' },
+    { key: 'reader_suggestion', label: 'Reader suggestions' },
+    { key: 'integration_system_alert', label: 'Integration and system alerts' },
+  ];
+
+  ngOnInit(): void {
+    this.api.getMyProfile().subscribe({
+      next: (profile) => {
+        profile.preferences.notification_preferences ??= {};
+        for (const { key } of this.categories) profile.preferences.notification_preferences[key] ??= true;
+        this.profile = profile;
+        if (profile.profile_picture_url) this.loadPicture();
+      },
+      error: (error) => this.error = error?.error?.detail || 'Could not load profile',
+    });
+  }
+
+  save(): void {
+    this.busy = true;
+    this.api.updateMyProfile({
+      display_name: this.profile.display_name,
+      contact_email: this.profile.contact_email || null,
+      contact_phone: this.profile.contact_phone || null,
+      preferences: this.profile.preferences,
+    }).subscribe({
+      next: (profile) => { this.profile = profile; this.busy = false; this.notice = 'Profile preferences saved'; this.error = ''; },
+      error: (error) => { this.busy = false; this.error = error?.error?.detail || 'Could not save profile'; },
+    });
+  }
+
+  uploadPicture(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    if (!file) return;
+    this.api.uploadMyProfilePicture(file).subscribe({
+      next: () => { this.profile.profile_picture_url = '/api/v1/me/profile/picture'; this.loadPicture(); this.notice = 'Profile picture uploaded'; },
+      error: (error) => this.error = error?.error?.detail || 'Could not upload profile picture',
+    });
+  }
+
+  private loadPicture(): void {
+    this.api.getMyProfilePicture().subscribe({
+      next: (image) => {
+        if (this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
+        this.pictureUrl = URL.createObjectURL(image);
+      },
+      error: (error) => this.error = error?.error?.detail || 'Could not load profile picture',
+    });
+  }
+
+  ngOnDestroy(): void {
+    if (this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
+  }
+}

@@ -1,0 +1,631 @@
+"""Phase 5 dynamic planning, execution, ownership and approval integration."""
+
+import uuid
+from threading import Event, Thread
+
+import pytest
+
+from app.core.config import Settings
+from app.core.security import create_access_token, hash_password
+from app.db.revision13.base import utc_now
+from app.db.revision13.models import (
+    CompanyContext,
+    Competitor,
+    ResearchAgentAvailability,
+    ResearchAgentRun,
+    ResearchFinding,
+    ResearchJob,
+    ResearchResult,
+    ResearchTask,
+    ResearchToolExecution,
+    UserAccount,
+)
+from app.modules.research import execution as research_execution
+from app.modules.research import graph as research_graph
+from app.modules.research import service as research_service
+from app.modules.research.tools import ResearchScope, ResearchToolRegistry, ToolFailure
+
+
+def _user(db, login: str):
+    user = UserAccount(
+        id=uuid.uuid4(),
+        username=login,
+        user_role="USER",
+        login_id=login,
+        password_hash=hash_password("research-test-password"),
+        is_active=1,
+        datecreated=utc_now(),
+        datetimepc=utc_now(),
+    )
+    db.add(user)
+    db.commit()
+    return user, {"Authorization": f"Bearer {create_access_token(user.id, user.password_hash)}"}
+
+
+def _configure_research(monkeypatch, tmp_path, *, max_retries=1):
+    settings = Settings(
+        DATABASE_URL="sqlite:///:memory:",
+        APP_SIGNING_SECRET="research-test-signing-secret-long-enough",
+        RESEARCH_CHECKPOINT_URL=str(tmp_path / "research-checkpoints.sqlite3"),
+        RESEARCH_TASK_MODE="background",
+        RESEARCH_MAX_AGENT_RETRIES=max_retries,
+    )
+    monkeypatch.setattr(research_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(research_execution, "get_settings", lambda: settings)
+
+
+def _competitor(db, owner_id):
+    competitor = Competitor(
+        owner_user_id=owner_id,
+        name="Northwind Analytics",
+        website="https://northwind.example",
+        description="Saved competitor profile for integration testing.",
+        profile={"positioning": "Owner-entered analytics platform"},
+        approval_status="APPROVED",
+        classification="DIRECT",
+        normalized_key="northwind-analytics",
+        is_simulated=False,
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+    db.add(competitor)
+    db.commit()
+    return competitor
+
+
+def _create_job(
+    client,
+    headers,
+    competitor,
+    *,
+    require_approval=False,
+    objective="Review the selected competitor profile",
+    context_id=None,
+    geographic_scope=None,
+):
+    payload = {
+        "objective": objective,
+        "competitor_ids": [str(competitor.id)] if competitor else [],
+        "research_focus": ["Market positioning"],
+        "require_approval": require_approval,
+    }
+    if context_id:
+        payload["company_context_id"] = str(context_id)
+    if geographic_scope:
+        payload["geographic_scope"] = geographic_scope
+    return client.post("/api/v1/research/jobs", headers=headers, json=payload)
+
+
+def test_research_job_executes_registered_agents_and_is_owner_private(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, owner_headers = _user(db_session, "research-owner")
+    other, other_headers = _user(db_session, "research-other")
+    competitor = _competitor(db_session, owner.id)
+
+    created = _create_job(client, owner_headers, competitor)
+    assert created.status_code == 201, created.text
+    job_id = created.json()["id"]
+    plan = created.json()["current_iteration_detail"]["plan"]["tasks"]
+    assert [task["selected_agent"] for task in plan] == ["reader", "synthesizer"]
+
+    started = client.post(f"/api/v1/research/jobs/{job_id}/start", headers=owner_headers)
+    assert started.status_code == 200, started.text
+    detail = client.get(f"/api/v1/research/jobs/{job_id}", headers=owner_headers)
+    assert detail.status_code == 200
+    current = detail.json()["current_iteration_detail"]
+    assert detail.json()["status"] == "COMPLETED", {
+        "tasks": current["tasks"],
+        "runs": current["agent_runs"],
+        "events": current["events"],
+    }
+    assert {task["status"] for task in current["tasks"]} == {"COMPLETED"}
+    assert len(current["agent_runs"]) == 2
+    assert current["result"]["is_simulated"] is True
+    assert "[DETERMINISTIC MOCK SYNTHESIS]" in current["result"]["summary"]
+    assert db_session.query(ResearchFinding).filter_by(research_job_id=uuid.UUID(job_id)).count() >= 2
+    assert db_session.query(ResearchResult).filter_by(research_job_id=uuid.UUID(job_id)).count() == 1
+    assert db_session.query(ResearchAgentRun).filter_by(owner_user_id=owner.id).count() == 2
+    assert db_session.query(ResearchTask).filter_by(iteration_id=uuid.UUID(current["id"])).count() == 2
+
+    reviewed = client.patch(
+        f"/api/v1/research/jobs/{job_id}/results/{current['result']['id']}/review",
+        headers=owner_headers,
+        json={"decision": "ACCEPTED", "note": "Evidence reviewed"},
+    )
+    assert reviewed.status_code == 200
+    assert reviewed.json()["review_status"] == "ACCEPTED"
+
+    hidden = client.get(f"/api/v1/research/jobs/{job_id}", headers=other_headers)
+    assert hidden.status_code == 404
+    assert client.get("/api/v1/research/jobs", headers=other_headers).json() == []
+
+
+def test_independent_agent_run_creates_an_owner_scoped_single_agent_job(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "independent-agent-owner")
+    competitor = _competitor(db_session, owner.id)
+    monkeypatch.setattr(
+        research_service,
+        "plan_research",
+        lambda **_kwargs: pytest.fail("Independent runs must not invoke the research planner."),
+    )
+
+    response = client.post(
+        "/api/v1/research/agents/reader/run",
+        headers=headers,
+        json={
+            "objective": "Review this approved competitor",
+            "competitor_ids": [str(competitor.id)],
+            "research_focus": ["Market positioning"],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    job_id = response.json()["id"]
+    assert response.json()["provider_mode"] == "DIRECT_AGENT"
+    completed = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers)
+    assert completed.status_code == 200
+    job = completed.json()
+    iteration = job["current_iteration_detail"]
+    assert job["status"] == "COMPLETED"
+    assert len(iteration["tasks"]) == 1
+    assert iteration["tasks"][0]["agent"] == "reader"
+    assert iteration["tasks"][0]["status"] == "COMPLETED"
+    assert iteration["findings"]
+
+    agent_status = client.get("/api/v1/research/agents", headers=headers)
+    assert agent_status.status_code == 200
+    status_by_name = {item["name"]: item for item in agent_status.json()}
+    assert status_by_name["reader"]["independent_run_supported"] is True
+    assert status_by_name["synthesizer"]["independent_run_supported"] is False
+    unsupported = client.post(
+        "/api/v1/research/agents/synthesizer/run",
+        headers=headers,
+        json={
+            "objective": "Synthesize approved findings",
+            "competitor_ids": [str(competitor.id)],
+            "research_focus": ["Market positioning"],
+        },
+    )
+    assert unsupported.status_code == 422
+
+
+def test_research_approval_resumes_the_same_iteration(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-approval-owner")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor, require_approval=True)
+    assert created.status_code == 201, created.text
+    job_id = created.json()["id"]
+
+    started = client.post(f"/api/v1/research/jobs/{job_id}/start", headers=headers)
+    assert started.status_code == 200, started.text
+    waiting = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert waiting["status"] == "WAITING_APPROVAL"
+    current = waiting["current_iteration_detail"]
+    pending = next(task for task in current["tasks"] if task["status"] == "WAITING_APPROVAL")
+
+    approved = client.post(
+        f"/api/v1/research/jobs/{job_id}/tasks/{pending['id']}/approval",
+        headers=headers,
+        json={"approved": True, "note": "Scope confirmed"},
+    )
+    assert approved.status_code == 200, approved.text
+    finished = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert finished["status"] == "COMPLETED", finished["current_iteration_detail"]
+    assert finished["current_iteration"] == 1
+    assert any(event["event_type"] == "task.approved" for event in finished["current_iteration_detail"]["events"])
+
+
+def test_planner_selects_agents_dynamically_and_respects_availability(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-planner-owner")
+    context = CompanyContext(owner_user_id=owner.id, name="Planner Context", version=1)
+    db_session.add(context)
+    db_session.commit()
+
+    discovery = _create_job(
+        client,
+        headers,
+        None,
+        objective="Find competitors for a market map",
+        context_id=context.id,
+        geographic_scope={"tier": "CITY", "city": "Austin"},
+    )
+    assert discovery.status_code == 201, discovery.text
+    discovery_plan = discovery.json()["current_iteration_detail"]["plan"]["tasks"]
+    assert {task["selected_agent"] for task in discovery_plan} == {
+        "reader",
+        "discover",
+        "synthesizer",
+    }
+
+    db_session.add(
+        ResearchAgentAvailability(
+            agent_name="discover",
+            is_enabled=False,
+            changed_by_user_id=owner.id,
+            reason="Discovery temporarily disabled",
+        )
+    )
+    db_session.commit()
+    skipped = _create_job(
+        client,
+        headers,
+        None,
+        objective="Find competitors for a market map",
+        context_id=context.id,
+        geographic_scope={"tier": "CITY", "city": "Austin"},
+    )
+    assert skipped.status_code == 201, skipped.text
+    discover_task = next(
+        task
+        for task in skipped.json()["current_iteration_detail"]["plan"]["tasks"]
+        if task["selected_agent"] == "discover"
+    )
+    assert discover_task["availability_status"] == "SKIPPED"
+    assert "Discovery temporarily disabled" in discover_task["availability_reason"]
+
+    db_session.add(
+        ResearchAgentAvailability(
+            agent_name="reader",
+            is_enabled=False,
+            changed_by_user_id=owner.id,
+            reason="Reader disabled for test",
+        )
+    )
+    db_session.commit()
+    essential_disabled = _create_job(
+        client,
+        headers,
+        None,
+        objective="Review company positioning",
+        context_id=context.id,
+        geographic_scope={"tier": "CITY", "city": "Austin"},
+    )
+    assert essential_disabled.status_code == 503
+    assert essential_disabled.json()["detail"]["code"] == "ESSENTIAL_AGENT_UNAVAILABLE"
+
+
+def test_research_planner_receives_only_selected_company_context(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-context-planner-owner")
+    context = CompanyContext(
+        owner_user_id=owner.id,
+        name="Context for Gemini",
+        industry="Market research",
+        description="A synthetic context used by the planner test.",
+        profile={
+            "mission": "Help teams compare markets.",
+            "vision": "Support evidence-led decisions.",
+            "internal_note": "Do not include unapproved profile fields.",
+        },
+        version=1,
+    )
+    db_session.add(context)
+    db_session.commit()
+    captured = {}
+    original_plan_research = research_service.plan_research
+
+    def capture_plan_inputs(**kwargs):
+        captured["company_context"] = kwargs["company_context"]
+        return original_plan_research(**kwargs)
+
+    monkeypatch.setattr(research_service, "plan_research", capture_plan_inputs)
+    response = _create_job(
+        client,
+        headers,
+        None,
+        objective="Review the selected company market",
+        context_id=context.id,
+    )
+
+    assert response.status_code == 201, response.text
+    assert captured["company_context"] == {
+        "name": "Context for Gemini",
+        "website": None,
+        "industry": "Market research",
+        "description": "A synthetic context used by the planner test.",
+        "profile": {
+            "mission": "Help teams compare markets.",
+            "vision": "Support evidence-led decisions.",
+        },
+        "offerings": [],
+    }
+
+
+def test_parallel_readers_and_new_iteration_are_persisted(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-parallel-owner")
+    first = _competitor(db_session, owner.id)
+    second = Competitor(
+        owner_user_id=owner.id,
+        name="Contoso Insights",
+        approval_status="APPROVED",
+        profile={"positioning": "Second selected profile"},
+        normalized_key="contoso-insights",
+        is_simulated=False,
+        created_at=utc_now(),
+        updated_at=utc_now(),
+    )
+    db_session.add(second)
+    db_session.commit()
+    created = client.post(
+        "/api/v1/research/jobs",
+        headers=headers,
+        json={
+            "objective": "Compare the selected competitor profiles",
+            "competitor_ids": [str(first.id), str(second.id)],
+            "research_focus": ["Market positioning"],
+        },
+    )
+    assert created.status_code == 201, created.text
+    job_id = created.json()["id"]
+    plan_tasks = created.json()["current_iteration_detail"]["plan"]["tasks"]
+    readers = [task for task in plan_tasks if task["selected_agent"] == "reader"]
+    assert len(readers) == 2
+    assert all(task["parallel_execution_possible"] for task in readers)
+    assert len(plan_tasks[-1]["dependencies"]) == len(readers)
+
+    started = client.post(f"/api/v1/research/jobs/{job_id}/start", headers=headers)
+    assert started.status_code == 200, started.text
+    finished = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert finished["status"] == "COMPLETED"
+    assert sum(run["agent"] == "reader" for run in finished["current_iteration_detail"]["agent_runs"]) == 2
+    assert finished["current_iteration_detail"]["checkpoints"]
+
+    reanalyzed = client.post(f"/api/v1/research/jobs/{job_id}/iterations", headers=headers)
+    assert reanalyzed.status_code == 200, reanalyzed.text
+    latest = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert latest["current_iteration"] == 2
+    assert len(latest["iterations"]) == 2
+    assert latest["status"] == "COMPLETED"
+
+
+def test_failed_task_retry_preserves_attempt_history_and_resumes_graph(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path, max_retries=0)
+    owner, headers = _user(db_session, "research-retry-owner")
+    competitor = _competitor(db_session, owner.id)
+    original_executor = research_graph.execute_registered_agent
+    attempts = 0
+
+    def fail_once(**kwargs):
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise ToolFailure("TEST_TRANSIENT", "Deterministic first-attempt failure")
+        return original_executor(**kwargs)
+
+    monkeypatch.setattr(research_graph, "execute_registered_agent", fail_once)
+    created = _create_job(client, headers, competitor)
+    job_id = created.json()["id"]
+    started = client.post(f"/api/v1/research/jobs/{job_id}/start", headers=headers)
+    assert started.status_code == 200, started.text
+    failed = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    failed_task = next(
+        task for task in failed["current_iteration_detail"]["tasks"] if task["status"] == "FAILED"
+    )
+    assert failed["status"] == "PARTIAL"
+
+    retried = client.post(
+        f"/api/v1/research/jobs/{job_id}/tasks/{failed_task['id']}/retry",
+        headers=headers,
+    )
+    assert retried.status_code == 200, retried.text
+    completed = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    current = completed["current_iteration_detail"]
+    assert completed["status"] == "COMPLETED"
+    reader_runs = [run for run in current["agent_runs"] if run["agent"] == "reader"]
+    assert [run["attempt"] for run in reader_runs] == [1, 2]
+    assert [run["status"] for run in reader_runs] == ["FAILED", "COMPLETED"]
+
+
+def test_research_tool_denies_unselected_competitor_and_persists_attempt(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-tool-scope")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor)
+    job_id = uuid.UUID(created.json()["id"])
+    detail = created.json()["current_iteration_detail"]
+    scope = ResearchScope(
+        owner_user_id=owner.id,
+        job_id=job_id,
+        iteration_id=uuid.UUID(detail["id"]),
+        task_id=uuid.UUID(detail["tasks"][0]["id"]),
+        company_context_id=None,
+        competitor_ids=(),
+        source_ids=(),
+    )
+    try:
+        ResearchToolRegistry().execute(
+            name="read_selected_competitor",
+            arguments={"competitor_id": str(competitor.id)},
+            scope=scope,
+        )
+    except ToolFailure as exc:
+        assert exc.code == "TOOL_SCOPE_DENIED"
+    else:
+        raise AssertionError("An unselected competitor must not be readable by a research tool")
+    records = db_session.query(ResearchToolExecution).filter_by(research_job_id=job_id).all()
+    assert len(records) == 1
+    assert records[0].status == "FAILED"
+
+
+def test_pause_and_resume_continue_from_the_saved_checkpoint(
+    client, db_session, monkeypatch, tmp_path
+):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-pause-owner")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor)
+    job_id = uuid.UUID(created.json()["id"])
+    iteration_id = uuid.UUID(created.json()["current_iteration_detail"]["id"])
+
+    original_executor = research_graph.execute_registered_agent
+    agent_started = Event()
+    release_agent = Event()
+
+    def block_reader(**kwargs):
+        if kwargs["name"] == "reader" and not agent_started.is_set():
+            agent_started.set()
+            release_agent.wait(timeout=10)
+        return original_executor(**kwargs)
+
+    monkeypatch.setattr(research_graph, "execute_registered_agent", block_reader)
+    errors = []
+    queued = db_session.get(ResearchJob, job_id)
+    research_execution.prepare_research_dispatch(queued)
+    db_session.commit()
+
+    def run_graph():
+        try:
+            research_execution.run_research_graph(str(job_id), str(owner.id), str(iteration_id), str(queued.dispatch_id))
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = Thread(target=run_graph)
+    worker.start()
+    assert agent_started.wait(timeout=5)
+    paused = client.post(f"/api/v1/research/jobs/{job_id}/pause", headers=headers)
+    assert paused.status_code == 200, paused.text
+    release_agent.set()
+    worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert not errors, errors
+    parked = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert parked["status"] == "PAUSED"
+
+    resumed = client.post(f"/api/v1/research/jobs/{job_id}/resume", headers=headers)
+    assert resumed.status_code == 200, resumed.text
+    final = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert final["status"] == "COMPLETED"
+    assert len(final["current_iteration_detail"]["agent_runs"]) == 2
+    assert len([event for event in final["current_iteration_detail"]["events"] if event["event_type"] == "agent.started"]) == 2
+
+
+def test_stop_request_stops_at_the_next_task_checkpoint(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-stop-owner")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor)
+    job_id = uuid.UUID(created.json()["id"])
+    iteration_id = uuid.UUID(created.json()["current_iteration_detail"]["id"])
+    original_executor = research_graph.execute_registered_agent
+    agent_started = Event()
+    release_agent = Event()
+
+    def block_reader(**kwargs):
+        if kwargs["name"] == "reader" and not agent_started.is_set():
+            agent_started.set()
+            release_agent.wait(timeout=10)
+        return original_executor(**kwargs)
+
+    monkeypatch.setattr(research_graph, "execute_registered_agent", block_reader)
+    errors = []
+    queued = db_session.get(ResearchJob, job_id)
+    research_execution.prepare_research_dispatch(queued)
+    db_session.commit()
+
+    def run_graph():
+        try:
+            research_execution.run_research_graph(str(job_id), str(owner.id), str(iteration_id), str(queued.dispatch_id))
+        except Exception as exc:
+            errors.append(exc)
+
+    worker = Thread(target=run_graph)
+    worker.start()
+    assert agent_started.wait(timeout=5)
+    stopped = client.post(f"/api/v1/research/jobs/{job_id}/stop", headers=headers)
+    assert stopped.status_code == 200, stopped.text
+    release_agent.set()
+    worker.join(timeout=10)
+    assert not worker.is_alive()
+    assert not errors, errors
+    final = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert final["status"] == "STOPPED"
+    assert any(task["status"] == "STOPPED" for task in final["current_iteration_detail"]["tasks"])
+
+
+def test_research_request_rejects_unscoped_website_sources(client, db_session):
+    _, headers = _user(db_session, "research-source-scope")
+    response = client.post(
+        "/api/v1/research/jobs",
+        headers=headers,
+        json={
+            "objective": "Analyze this source",
+            "source_ids": [str(uuid.uuid4())],
+            "research_focus": ["Company overview"],
+        },
+    )
+    assert response.status_code == 422
+
+
+def test_recover_persisted_research_dispatch_after_queue_failure(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "recover-research")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor)
+    assert created.status_code == 201, created.text
+    job_id = uuid.UUID(created.json()["id"])
+    iteration_id = uuid.UUID(created.json()["current_iteration_detail"]["id"])
+
+    def fail_delivery(**_kwargs):
+        raise RuntimeError("broker unavailable")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(research_service, "queue_research_graph", fail_delivery)
+        response = client.post(f"/api/v1/research/jobs/{job_id}/start", headers=headers)
+        assert response.status_code == 503
+
+    job = db_session.get(ResearchJob, job_id)
+    assert job.status == "QUEUED"
+    dispatch_id = job.dispatch_id
+    assert dispatch_id is not None
+    assert research_execution.recover_interrupted_research_job(job_id) == "Processed the persisted research command."
+    research_execution.run_research_graph(str(job_id), str(owner.id), str(iteration_id), str(dispatch_id))
+    result = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert result["status"] == "COMPLETED"
+    assert len([event for event in result["current_iteration_detail"]["events"]
+                if event["event_type"] == "execution.started"]) == 1
+
+
+def test_recover_running_job_marks_inflight_work_failed(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "recover-running")
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor)
+    assert created.status_code == 201, created.text
+    job_id = uuid.UUID(created.json()["id"])
+    job = db_session.get(ResearchJob, job_id)
+    iteration_id = uuid.UUID(created.json()["current_iteration_detail"]["id"])
+    task = db_session.query(ResearchTask).filter_by(iteration_id=iteration_id).first()
+    task.status = "RUNNING"
+    job.status = "RUNNING"
+    db_session.add(ResearchAgentRun(
+        owner_user_id=owner.id,
+        iteration_id=iteration_id,
+        task_id=task.id,
+        agent_name=task.agent_name,
+        attempt=1,
+        status="RUNNING",
+    ))
+    db_session.commit()
+
+    research_execution.recover_interrupted_research_job(job_id)
+    result = client.get(f"/api/v1/research/jobs/{job_id}", headers=headers).json()
+    assert result["status"] == "FAILED"
+    detail = result["current_iteration_detail"]
+    assert detail["agent_runs"][0]["status"] == "FAILED"
+    assert next(item for item in detail["tasks"] if item["id"] == str(task.id))["status"] == "FAILED"

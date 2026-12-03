@@ -1,0 +1,22 @@
+# Phase 1-2 packages. Versions are not pinned here; requirements.lock holds the exact set that was tested.
+fastapi
+uvicorn[standard]
+sqlalchemy
+alembic
+PyMySQL[rsa]
+pydantic-settings
+email-validator
+PyJWT
+cryptography>=50,<51
+redis
+celery[redis]>=5.4,<6
+httpx
+pytest
+python-multipart
+pypdf
+python-docx
+openpyxl>=3.1,<4
+reportlab>=4.2,<6
+pyodbc>=5.2,<6
+langgraph>=1.0,<2
+langgraph-checkpoint-sqlite>=3.0,<4

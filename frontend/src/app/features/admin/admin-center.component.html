@@ -1,0 +1,161 @@
+<section class="admin-page">
+  <header class="page-heading">
+    <div><p class="eyebrow">MISA CONTROL PLANE</p><h1>Administration</h1><p>Manage accounts, integrations and execution health.</p></div>
+    <span class="role-badge">{{ role || 'Checking authorization…' }}</span>
+  </header>
+  @if (error) { <div class="feedback error" role="alert">{{ error }}</div> }
+  @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
+  <nav class="tabs" aria-label="Administration sections">
+    @for (tab of tabs; track tab) { @if (canOpenTab(tab)) {
+      <button type="button" [class.selected]="activeTab === tab" (click)="selectTab(tab)">{{ tab | titlecase }}</button>
+    } }
+  </nav>
+  @if (busy) { <p class="muted" role="status">Loading…</p> }
+
+  @if (activeTab === 'users') {
+    <section class="panel">
+      <h2>User management</h2>
+      <div class="filter-row">
+        <input aria-label="Search users" placeholder="Search name or login ID" [(ngModel)]="userSearch" (keyup.enter)="loadUsers()">
+        <select aria-label="Filter users by role" [(ngModel)]="userRoleFilter" (change)="loadUsers()">
+          <option value="">All roles</option><option value="SUPER_ADMIN">Super Admin</option><option value="ADMIN">Admin</option><option value="USER">User</option>
+        </select>
+        <button type="button" (click)="loadUsers()">Search</button>
+      </div>
+      <div class="table-wrap">
+        <table><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th>@if (role === 'SUPER_ADMIN') {<th>Account action</th>}</tr></thead>
+          <tbody>@for (user of users; track user.id) {
+            <tr><td>{{ user.username }}</td><td>{{ user.login_id }}</td><td>{{ user.user_role }}</td><td>{{ user.is_active ? 'Active' : 'Inactive' }}</td>
+              @if (role === 'SUPER_ADMIN') {<td class="actions">
+                @if (user.user_role !== 'SUPER_ADMIN') {
+                  <button type="button" (click)="changeAccountStatus(user, !user.is_active)">{{ user.is_active ? 'Terminate' : 'Activate' }}</button>
+                  <details><summary>Reset password</summary><input #newPassword type="password" autocomplete="new-password" placeholder="New password"><button type="button" (click)="resetPassword(user, newPassword.value); newPassword.value = ''">Save</button></details>
+                }
+              </td>}
+            </tr>
+          } @empty {<tr><td colspan="5">No users found.</td></tr>}</tbody>
+        </table>
+      </div>
+    </section>
+    @if (role === 'SUPER_ADMIN') {
+      <section class="panel">
+        <h2>Create account</h2>
+        <form class="form-grid" (ngSubmit)="createAccount()">
+          <label>Display name<input name="username" [(ngModel)]="createUser.username" required maxlength="120"></label>
+          <label>Login ID<input name="login_id" [(ngModel)]="createUser.login_id" required maxlength="160"></label>
+          <label>Role<select name="user_role" [(ngModel)]="createUser.user_role"><option value="USER">User</option><option value="ADMIN">Admin</option></select></label>
+          <label>Temporary password<input name="initial_password" type="password" [(ngModel)]="createUser.initial_password" required autocomplete="new-password"></label>
+          <button type="submit" [disabled]="busy">Create account</button>
+        </form>
+      </section>
+    }
+  }
+
+  @if (activeTab === 'permissions') {
+    <section class="panel">
+      <h2>Individual permission overrides</h2>
+      <p class="muted">Overrides are enforced by the API. Super Admin only.</p>
+      <label>Account<select [(ngModel)]="selectedUserId" (change)="loadPermissions()"><option value="">Choose account</option>@for (user of users; track user.id) {<option [value]="user.id">{{ user.username }} · {{ user.login_id }}</option>}</select></label>
+      @if (selectedUserId) {
+        <form class="form-grid" (ngSubmit)="savePermission()">
+          <label>Feature<input name="feature" [(ngModel)]="permission.feature" required pattern="[a-z][a-z0-9_.-]*"></label>
+          <label>Action<input name="action" [(ngModel)]="permission.action" required pattern="[a-z][a-z0-9_.-]*"></label>
+          <label class="inline"><input name="enabled" type="checkbox" [(ngModel)]="permission.is_enabled"> Allow</label>
+          <button type="submit" [disabled]="busy">Save override</button>
+        </form>
+        <ul class="plain-list">@for (item of permissionOverrides; track item.feature + item.action) {<li><code>{{ item.feature }} · {{ item.action }}</code><span>{{ item.is_enabled ? 'Allowed' : 'Denied' }}</span></li>}</ul>
+      }
+    </section>
+  }
+
+  @if (activeTab === 'monitoring') {
+    <section class="panel">
+      <div class="section-heading"><h2>System and job monitoring</h2><button type="button" (click)="loadMonitoring()">Refresh</button></div>
+      @if (monitoring) {
+        <div class="monitor-grid">
+          <article><h3>System health</h3><p>Status: {{ monitoring.system_health.status }}</p><p>Database: {{ monitoring.system_health.database }}</p><p>CPU: {{ monitoring.system_health.cpu_usage ?? 'Unavailable' }}</p><p>Token usage: {{ monitoring.system_health.token_usage ?? 'Unavailable' }}</p></article>
+          <article><h3>Jobs</h3><p>Status: {{ monitoring.job_monitoring.status }}</p><p>Active worker execution: {{ monitoring.job_monitoring.active_worker_execution ?? 'Unavailable' }}</p><p>Paused: {{ monitoring.job_monitoring.paused_jobs ?? 'Unavailable' }}</p><p>Awaiting review: {{ monitoring.job_monitoring.awaiting_review_jobs ?? 'Unavailable' }}</p></article>
+          <article><h3>API telemetry</h3><p>Status: {{ monitoring.api_monitoring.status }}</p><p>Requests: {{ monitoring.api_monitoring.request_total ?? 'Unavailable' }}</p><p>Failed requests: {{ monitoring.api_monitoring.failed_request_total ?? 'Unavailable' }}</p><p>Duration total: {{ monitoring.api_monitoring.duration_seconds_sum ?? 'Unavailable' }}</p></article>
+          <article><h3>Storage</h3><p>Status: {{ monitoring.storage_monitoring.status }}</p><p>Files: {{ monitoring.storage_monitoring.files_on_disk }}</p><p>Bytes: {{ monitoring.storage_monitoring.bytes_on_disk }}</p></article>
+        </div>
+      }
+    </section>
+  }
+
+  @if (activeTab === 'audit') {
+    <section class="panel">
+      <h2>Audit log</h2>
+      <div class="filter-row">
+        <input aria-label="Filter by actor or subject user ID" placeholder="User ID" [(ngModel)]="auditFilter.user_id">
+        <input aria-label="Filter by action" placeholder="Action" [(ngModel)]="auditFilter.action">
+        <input aria-label="Filter by resource" placeholder="Resource type" [(ngModel)]="auditFilter.resource">
+        <input aria-label="Filter by result" placeholder="Result" [(ngModel)]="auditFilter.result">
+        <button type="button" (click)="loadAudit()">Filter</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Actor</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead>
+        <tbody>@for (row of auditRows; track row.id) {<tr><td>{{ row.created_at | date:'medium' }}</td><td>{{ row.actor_user_id || 'System' }}</td><td>{{ row.action }}</td><td>{{ row.entity_type || '—' }}</td><td><pre>{{ row.details | json }}</pre></td></tr>} @empty {<tr><td colspan="5">No audit records found.</td></tr>}</tbody>
+      </table></div>
+    </section>
+  }
+
+  @if (activeTab === 'providers') {
+    <section class="panel">
+      <h2>AI provider connections</h2>
+      <p class="muted">Credentials are write-only. Tests use available adapters; a simulated result is not live-provider verification.</p>
+      <form class="form-grid" (ngSubmit)="addProvider()">
+        <label>Provider identifier<input name="provider" [(ngModel)]="providerForm.provider_name" placeholder="deterministic_fake" required></label>
+        <label>Display name<input name="providerDisplay" [(ngModel)]="providerForm.display_name" required></label>
+        <label>Model<input name="model" [(ngModel)]="providerForm.model_name" required></label>
+        <label>Base URL<input name="baseUrl" [(ngModel)]="providerForm.base_url"></label>
+        <button type="submit" [disabled]="busy">Add provider</button>
+      </form>
+      @for (provider of providers; track provider.id) {
+        <article class="connection">
+          <div><h3>{{ provider.display_name }} <small>{{ provider.is_default ? '· Default' : '' }}</small></h3><p>{{ provider.provider_name }} / {{ provider.model_name }} · {{ provider.status }} · {{ provider.is_enabled ? 'Enabled' : 'Disabled' }}</p></div>
+          <div class="actions"><button type="button" (click)="providerAction(provider.id, 'test')">Test</button><button type="button" (click)="providerAction(provider.id, 'default')">Set default</button><button type="button" (click)="providerAction(provider.id, 'enabled', !provider.is_enabled)">{{ provider.is_enabled ? 'Disable' : 'Enable' }}</button></div>
+          <div class="credential"><input [attr.aria-label]="'Write-only credential for ' + provider.display_name" type="password" [name]="'provider-secret-' + provider.id" [(ngModel)]="credentialInputs[provider.id]" placeholder="Write-only credential"><button type="button" (click)="saveProviderCredential(provider.id)">Save credential</button></div>
+        </article>
+      }
+    </section>
+  }
+
+  @if (activeTab === 'integrations') {
+    <section class="panel">
+      <h2>External integrations</h2>
+      <p class="muted">Instagram uses read-only Facebook Login for one shared Business or Creator account linked to a Facebook Page. Unverified connections cannot become defaults.</p>
+      @if (role === 'SUPER_ADMIN') {
+        <button type="button" [disabled]="busy" (click)="connectInstagram()">Connect Instagram with Facebook</button>
+      }
+      <form class="form-grid" (ngSubmit)="addIntegration()">
+        <label>Integration type<input name="integrationType" [(ngModel)]="integrationForm.integration_type" placeholder="exa, firecrawl, meta_graph_api" required></label>
+        <label>Connection name<input name="integrationName" [(ngModel)]="integrationForm.name" required></label>
+        <label>Configuration JSON<textarea name="integrationConfig" [(ngModel)]="integrationForm.config_text" rows="2"></textarea></label>
+        <label class="inline"><input name="fallback" type="checkbox" [(ngModel)]="integrationForm.automatic_fallback"> Allow verified same-type fallback</label>
+        <button type="submit" [disabled]="busy">Add connection</button>
+      </form>
+      @for (connection of integrations; track connection.id) {
+        <article class="connection">
+          <div><h3>{{ connection.name }} <small>{{ connection.is_default ? '· Default' : '' }}</small></h3><p>{{ connection.integration_type }} · {{ connection.status }} · {{ connection.is_enabled ? 'Enabled' : 'Disabled' }} · Fallback {{ connection.automatic_fallback ? 'on' : 'off' }}</p></div>
+          <div class="actions"><button type="button" (click)="integrationAction(connection.id, 'test')">Test</button><button type="button" [disabled]="connection.status !== 'VERIFIED'" (click)="integrationAction(connection.id, 'default')">Set default</button><button type="button" (click)="integrationAction(connection.id, 'enabled', !connection.is_enabled)">{{ connection.is_enabled ? 'Disable' : 'Enable' }}</button></div>
+          <pre>{{ connection.config | json }}</pre>
+          <div class="credential"><input [attr.aria-label]="'Write-only credential for ' + connection.name" type="password" [name]="'integration-secret-' + connection.id" [(ngModel)]="credentialInputs[connection.id]" placeholder="Write-only credential"><button type="button" (click)="saveIntegrationCredential(connection.id)">Save credential</button></div>
+        </article>
+      }
+    </section>
+  }
+
+  @if (activeTab === 'agents') {
+    <section class="panel">
+      <h2>Research agent configuration</h2>
+      <p class="muted">Timeout and retry changes apply to new executions. Running jobs retain their saved settings.</p>
+      @for (agent of agents; track agent.name) {
+        <article class="agent-row"><div><h3>{{ agent.name }}</h3><p>{{ agent.responsibility || agent.description || 'Registered research agent' }}</p><small>{{ agent.availability || agent.status || 'Availability unavailable' }} · Version {{ agent.configuration_version }}</small></div>
+          <label>Timeout (seconds)<input type="number" min="1" max="300" [(ngModel)]="agentConfig[agent.name].timeout_seconds" [name]="'timeout-' + agent.name"></label>
+          <label>Retry limit<input type="number" min="0" max="5" [(ngModel)]="agentConfig[agent.name].max_retries" [name]="'retries-' + agent.name"></label>
+          <button type="button" (click)="saveAgentConfig(agent)">Save version</button>
+          <details><summary>Configuration history</summary><ul class="plain-list">@for (version of agent.configuration_history || []; track version.version) {<li>v{{ version.version }} · {{ version.timeout_seconds }}s · {{ version.max_retries }} retries</li>}</ul></details>
+        </article>
+      } @empty {<p class="muted">No agent configuration data is available.</p>}
+    </section>
+  }
+</section>

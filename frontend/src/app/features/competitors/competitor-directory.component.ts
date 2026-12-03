@@ -1,0 +1,251 @@
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
+import { Router, RouterLink } from '@angular/router';
+
+import { ApiService } from '../../core/api.service';
+
+@Component({
+  selector: 'app-competitor-directory',
+  standalone: true,
+  imports: [CommonModule, FormsModule, RouterLink],
+  templateUrl: './competitor-directory.component.html',
+  styleUrl: './competitor-directory.component.scss',
+})
+export class CompetitorDirectoryComponent implements OnInit {
+  private api = inject(ApiService);
+  private cdr = inject(ChangeDetectorRef);
+  private router = inject(Router);
+
+  viewMode: 'table' | 'cards' = 'table';
+  loading = false;
+  saving = false;
+  error = '';
+  notice = '';
+
+  items: any[] = [];
+  contexts: any[] = [];
+  total = 0;
+  page = 1;
+  pageSize = 10;
+  totalPages = 1;
+
+  search = '';
+  classification = '';
+  geographicTier = '';
+  industry = '';
+  locationFilter = '';
+  companyContextId = '';
+  sortBy = 'name';
+  sortDir: 'asc' | 'desc' = 'asc';
+
+  modalOpen = false;
+  editingId = '';
+  formError = '';
+  form: any = this.emptyForm();
+
+  ngOnInit(): void {
+    this.loadContexts();
+    this.loadDirectory();
+  }
+
+  emptyForm() {
+    return {
+      name: '',
+      website: '',
+      company_context_id: '',
+      classification: 'DIRECT',
+      geographic_tier: 'NATIONAL',
+      industry: '',
+      city: '',
+      state: '',
+      country: '',
+      description: '',
+      classification_reason: '',
+    };
+  }
+
+  loadContexts(): void {
+    this.api.listContexts().subscribe({
+      next: (rows) => {
+        this.contexts = rows || [];
+        this.cdr.detectChanges();
+      },
+      error: () => {},
+    });
+  }
+
+  loadDirectory(): void {
+    this.loading = true;
+    this.error = '';
+    this.api
+      .listCompetitorDirectory({
+        company_context_id: this.companyContextId || undefined,
+        search: this.search.trim() || undefined,
+        classification: this.classification || undefined,
+        geographic_tier: this.geographicTier || undefined,
+        industry: this.industry.trim() || undefined,
+        location: this.locationFilter.trim() || undefined,
+        sort_by: this.sortBy,
+        sort_dir: this.sortDir,
+        page: this.page,
+        page_size: this.pageSize,
+      })
+      .subscribe({
+        next: (res) => {
+          this.items = res.items || [];
+          this.total = res.total ?? 0;
+          this.page = res.page ?? 1;
+          this.totalPages = res.total_pages ?? 1;
+          this.loading = false;
+          this.cdr.detectChanges();
+        },
+        error: (err) => {
+          this.loading = false;
+          this.error = this.readError(err);
+          this.cdr.detectChanges();
+        },
+      });
+  }
+
+  applyFilters(): void {
+    this.page = 1;
+    this.loadDirectory();
+  }
+
+  clearFilters(): void {
+    this.search = '';
+    this.classification = '';
+    this.geographicTier = '';
+    this.industry = '';
+    this.locationFilter = '';
+    this.companyContextId = '';
+    this.sortBy = 'name';
+    this.sortDir = 'asc';
+    this.page = 1;
+    this.loadDirectory();
+  }
+
+  toggleSortDir(): void {
+    this.sortDir = this.sortDir === 'asc' ? 'desc' : 'asc';
+    this.loadDirectory();
+  }
+
+  setPage(nextPage: number): void {
+    if (nextPage < 1 || nextPage > this.totalPages) return;
+    this.page = nextPage;
+    this.loadDirectory();
+  }
+
+  openCreateModal(): void {
+    this.editingId = '';
+    this.formError = '';
+    this.form = this.emptyForm();
+    this.modalOpen = true;
+  }
+
+  openEditModal(item: any): void {
+    this.editingId = item.id;
+    this.formError = '';
+    this.form = {
+      name: item.name || '',
+      website: item.website || '',
+      company_context_id: item.company_context_id || '',
+      classification: item.classification || 'POTENTIAL',
+      geographic_tier: item.geographic_tier || '',
+      industry: item.industry || '',
+      city: item.location?.city || '',
+      state: item.location?.state || '',
+      country: item.location?.country || '',
+      description: item.description || '',
+      classification_reason: item.classification_reason || '',
+    };
+    this.modalOpen = true;
+  }
+
+  closeModal(): void {
+    this.modalOpen = false;
+    this.formError = '';
+  }
+
+  saveCompetitor(): void {
+    if (!this.form.name?.trim()) {
+      this.formError = 'Competitor name is required.';
+      return;
+    }
+    this.saving = true;
+    this.formError = '';
+    const location =
+      this.form.city || this.form.state || this.form.country
+        ? {
+            city: this.form.city?.trim() || null,
+            state: this.form.state?.trim() || null,
+            country: this.form.country?.trim() || null,
+          }
+        : null;
+    const payload: any = {
+      name: this.form.name.trim(),
+      website: this.form.website?.trim() || null,
+      company_context_id: this.form.company_context_id || null,
+      classification: this.form.classification || null,
+      geographic_tier: this.form.geographic_tier || null,
+      industry: this.form.industry?.trim() || null,
+      location,
+      description: this.form.description?.trim() || null,
+      classification_reason: this.form.classification_reason?.trim() || null,
+    };
+    if (!this.editingId) {
+      payload.status = 'confirmed';
+    }
+
+    const request$ = this.editingId
+      ? this.api.updateCompetitor(this.editingId, payload)
+      : this.api.createCompetitor(payload);
+
+    request$.subscribe({
+      next: () => {
+        this.saving = false;
+        this.modalOpen = false;
+        this.showNotice(this.editingId ? 'Competitor updated.' : 'Competitor added to directory.');
+        this.loadDirectory();
+      },
+      error: (err) => {
+        this.saving = false;
+        this.formError = this.readError(err);
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  openProfile(id: string): void {
+    this.router.navigate(['/competitors', id]);
+  }
+
+  formatLocation(loc: any): string {
+    if (!loc) return '—';
+    const parts = [loc.city, loc.state, loc.country].filter(Boolean);
+    return parts.length ? parts.join(', ') : loc.scope_label || '—';
+  }
+
+  classificationClass(value: string | null): string {
+    return (value || 'potential').toLowerCase();
+  }
+
+  contextName(id: string | null): string {
+    if (!id) return 'Independent';
+    return this.contexts.find((c) => c.id === id)?.name || 'Linked Context';
+  }
+
+  private showNotice(text: string): void {
+    this.notice = text;
+    this.cdr.detectChanges();
+    setTimeout(() => {
+      this.notice = '';
+      this.cdr.detectChanges();
+    }, 3500);
+  }
+
+  private readError(err: any): string {
+    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+  }
+}

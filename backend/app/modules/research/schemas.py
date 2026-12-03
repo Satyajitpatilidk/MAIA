@@ -1,0 +1,185 @@
+"""Strict request and plan schemas for research orchestration."""
+
+from __future__ import annotations
+
+import uuid
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.modules.competitors.discovery_provider import GEOGRAPHIC_TIERS, RESEARCH_FOCUS_CATALOG
+
+
+_FOCUS_KEYS = {item["key"] for item in RESEARCH_FOCUS_CATALOG}
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class GeographicScope(StrictModel):
+    tier: Literal["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"] | None = None
+    country: str | None = Field(default=None, max_length=120)
+    state: str | None = Field(default=None, max_length=120)
+    city: str | None = Field(default=None, max_length=120)
+
+    @field_validator("tier", mode="before")
+    @classmethod
+    def normalize_tier(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip().upper()
+        if normalized not in GEOGRAPHIC_TIERS:
+            raise ValueError("Geographic tier must be explicitly selected from the supported tiers")
+        return normalized
+
+
+class CreateResearchRequest(StrictModel):
+    objective: str = Field(min_length=8, max_length=2000)
+    company_context_id: uuid.UUID | None = None
+    competitor_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    source_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
+    geographic_scope: GeographicScope = Field(default_factory=GeographicScope)
+    research_focus: list[str] = Field(min_length=1, max_length=10)
+    user_constraints: list[str] = Field(default_factory=list, max_length=20)
+    require_approval: bool = False
+
+    @field_validator("objective")
+    @classmethod
+    def trim_objective(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 8:
+            raise ValueError("Research objective must contain at least 8 characters")
+        return value
+
+    @field_validator("research_focus")
+    @classmethod
+    def validate_focus(cls, values: list[str]) -> list[str]:
+        normalized = list(dict.fromkeys(value.strip() for value in values if value.strip()))
+        if not normalized or any(value not in _FOCUS_KEYS for value in normalized):
+            raise ValueError("Research focus must use the approved focus catalog")
+        return normalized
+
+    @field_validator("competitor_ids", "source_ids")
+    @classmethod
+    def deduplicate_ids(cls, values: list[uuid.UUID]) -> list[uuid.UUID]:
+        return list(dict.fromkeys(values))
+
+    @field_validator("user_constraints")
+    @classmethod
+    def trim_constraints(cls, values: list[str]) -> list[str]:
+        cleaned = [value.strip() for value in values if value.strip()]
+        if any(len(value) > 500 for value in cleaned):
+            raise ValueError("Each user constraint must be 500 characters or fewer")
+        return list(dict.fromkeys(cleaned))
+
+    @model_validator(mode="after")
+    def require_research_subject(self) -> "CreateResearchRequest":
+        if not (self.company_context_id or self.competitor_ids or self.source_ids):
+            raise ValueError("Select a Company Context, approved competitor, or approved source")
+        if self.source_ids and self.company_context_id is None:
+            raise ValueError("Select a Company Context before adding its approved website sources")
+        if len(self.competitor_ids) + len(self.source_ids) > 8:
+            raise ValueError("Select no more than 8 competitors and website sources per research request")
+        return self
+
+
+class PlanTask(StrictModel):
+    task_id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{1,99}$")
+    objective: str = Field(min_length=3, max_length=1000)
+    selected_agent: str = Field(min_length=1, max_length=100)
+    input_requirements: list[str] = Field(default_factory=list, max_length=20)
+    dependencies: list[str] = Field(default_factory=list, max_length=20)
+    permitted_source_refs: list[str] = Field(default_factory=list, max_length=50)
+    focus_areas: list[str] = Field(default_factory=list, max_length=10)
+    availability_status: Literal["AVAILABLE", "SKIPPED"] = "AVAILABLE"
+    availability_reason: str | None = Field(default=None, max_length=500)
+    execution_priority: int = Field(default=50, ge=0, le=100)
+    parallel_execution_possible: bool = True
+    user_approval_required: bool = False
+    explanation: str = Field(min_length=3, max_length=300)
+
+    @field_validator("dependencies", "permitted_source_refs", "focus_areas")
+    @classmethod
+    def unique_values(cls, values: list[str]) -> list[str]:
+        return list(dict.fromkeys(value.strip() for value in values if value.strip()))
+
+
+class ResearchPlan(StrictModel):
+    tasks: list[PlanTask] = Field(min_length=1, max_length=24)
+    limitations: list[str] = Field(default_factory=list, max_length=30)
+    explanation: str = Field(min_length=3, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_dependencies(self) -> "ResearchPlan":
+        by_id = {task.task_id: task for task in self.tasks}
+        if len(by_id) != len(self.tasks):
+            raise ValueError("Planner returned duplicate task IDs")
+        if any(dependency not in by_id for task in self.tasks for dependency in task.dependencies):
+            raise ValueError("Planner returned an unknown task dependency")
+        if any(task.task_id in task.dependencies for task in self.tasks):
+            raise ValueError("A task cannot depend on itself")
+
+        visiting: set[str] = set()
+        visited: set[str] = set()
+
+        def visit(task_id: str) -> None:
+            if task_id in visiting:
+                raise ValueError("Planner returned a cyclic dependency graph")
+            if task_id in visited:
+                return
+            visiting.add(task_id)
+            for dependency in by_id[task_id].dependencies:
+                visit(dependency)
+            visiting.remove(task_id)
+            visited.add(task_id)
+
+        for task_id in by_id:
+            visit(task_id)
+        return self
+
+
+class TaskApprovalRequest(StrictModel):
+    approved: bool
+    note: str | None = Field(default=None, max_length=500)
+
+
+class ReviewRequest(StrictModel):
+    decision: Literal["ACCEPTED", "REJECTED"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class FindingReviewRequest(StrictModel):
+    decision: Literal["ACCEPTED", "REJECTED", "NEEDS_RESEARCH"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class BulkFindingReviewPreviewRequest(StrictModel):
+    finding_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    decision: Literal["ACCEPTED", "REJECTED", "NEEDS_RESEARCH"]
+    note: str | None = Field(default=None, max_length=1000)
+
+    @field_validator("finding_ids")
+    @classmethod
+    def unique_finding_ids(cls, values: list[uuid.UUID]) -> list[uuid.UUID]:
+        unique = list(dict.fromkeys(values))
+        if len(unique) != len(values):
+            raise ValueError("Finding IDs must be unique.")
+        return unique
+
+
+class BulkFindingReviewApplyRequest(StrictModel):
+    finding_ids: list[uuid.UUID] = Field(min_length=1, max_length=100)
+    decision: Literal["ACCEPTED", "REJECTED", "NEEDS_RESEARCH"]
+    note: str | None = Field(default=None, max_length=1000)
+    confirmation_token: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class ConflictReviewRequest(StrictModel):
+    decision: Literal["RESOLVED", "UNRESOLVED", "NEEDS_RESEARCH"]
+    note: str | None = Field(default=None, max_length=1000)
+
+
+class SetAgentAvailabilityRequest(StrictModel):
+    enabled: bool
+    reason: str | None = Field(default=None, max_length=500)

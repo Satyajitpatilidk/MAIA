@@ -1,0 +1,17 @@
+Revision 13 migrations are isolated from the prototype migration history under
+backend/alembic/versions. Use alembic_revision13.ini, the MISA-prefixed
+application tables, and misa_alembic_version.
+
+The migration preflight stops if application-shaped tables exist outside the
+MISA namespace. Do not retry by dropping, renaming, or stamping those tables.
+Inspect the database read-only and prepare an explicitly reviewed,
+data-preserving migration before changing an existing schema.
+
+Downgrade of the initial identity/ownership baseline is intentionally disabled
+because it contains customer-owned records. Restore a verified backup under a
+separately reviewed recovery procedure instead.
+
+
+The active migration head is r13_0012. For the main SQL Server database, use the
+dedicated migration command after a verified backup and restore rehearsal.
+The application never applies migrations on startup. See docs/local-phase1-databases.md.

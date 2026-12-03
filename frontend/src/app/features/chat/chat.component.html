@@ -1,0 +1,165 @@
+<section class="chat-page">
+  <header class="chat-heading">
+    <div>
+      <p class="misa-eyebrow">PROVIDER-INDEPENDENT ASSISTANT</p>
+      <h1>AI Chat</h1>
+      <p class="misa-muted">Ask questions using your selected company context and its permitted sources.</p>
+    </div>
+    <label class="context-picker">
+      <span>Context for new chats</span>
+      <select class="misa-select" [(ngModel)]="selectedContextId" aria-label="Company context for new chats">
+        <option value="">No company context</option>
+        @for (context of contexts; track context.id) {
+          <option [value]="context.id">{{ context.name }}</option>
+        }
+      </select>
+    </label>
+  </header>
+
+  @if (providerStatus) {
+    <div class="misa-banner" [class.mock]="providerStatus.is_simulated" role="status">
+      <strong>{{ providerStatus.is_simulated ? 'Deterministic mock provider' : providerStatus.provider_name }}</strong>
+      <span>{{ providerStatus.notice }}</span>
+      <span class="model-tag">{{ providerStatus.model_name }}</span>
+    </div>
+  }
+  @if (providerStatus && !providerStatus.configured) {
+    <div class="misa-banner error" role="alert">Chat is unavailable until a provider adapter is configured.</div>
+  }
+  @if (error) {
+    <div class="misa-banner error" role="alert">{{ error }}</div>
+  }
+  @if (notice) {
+    <div class="chat-notice" role="status">{{ notice }}</div>
+  }
+
+  <div class="chat-layout misa-glass">
+    <aside class="conversation-sidebar" aria-label="Conversation history">
+      <div class="history-heading">
+        <div>
+          <p class="misa-eyebrow">YOUR WORKSPACE</p>
+          <h2>Conversations</h2>
+        </div>
+        <button class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation()">
+          {{ creating ? 'Creating…' : '+ New' }}
+        </button>
+      </div>
+      @if (loading) {
+        <p class="misa-muted">Loading chat…</p>
+      } @else if (!conversations.length) {
+        <div class="empty-history">
+          <p>No conversations yet.</p>
+          <button type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation()">Start a chat</button>
+        </div>
+      } @else {
+        <nav class="conversation-list">
+          @for (conversation of conversations; track conversation.id) {
+            <button type="button" class="conversation-item" [class.selected]="conversation.id === selectedConversationId"
+              [disabled]="streaming && conversation.id !== selectedConversationId"
+              (click)="selectConversation(conversation.id)">
+              <strong>{{ conversation.title }}</strong>
+              <span>{{ conversation.updated_at | date: 'short' }}</span>
+              @if (conversation.last_message) {
+                <small>{{ conversation.last_message.content }}</small>
+              }
+            </button>
+          }
+        </nav>
+      }
+    </aside>
+
+    <section class="conversation-panel" aria-label="Chat conversation">
+      @if (!selectedConversationId && !loading) {
+        <div class="welcome-state">
+          <div class="welcome-icon">✦</div>
+          <h2>Start a new conversation</h2>
+          <p class="misa-muted">Create a conversation, optionally connected to one of your company contexts.</p>
+          <button class="misa-primary" type="button" [disabled]="streaming" (click)="createConversation()">New conversation</button>
+        </div>
+      } @else {
+        <header class="conversation-toolbar">
+          <div class="conversation-title">
+            @if (renaming) {
+              <input class="misa-input rename-input" [(ngModel)]="renameDraft" maxlength="240" aria-label="Conversation title"
+                (keydown.enter)="saveRename()" />
+              <button type="button" class="misa-quiet misa-small" (click)="saveRename()">Save</button>
+              <button type="button" class="misa-quiet misa-small" (click)="renaming = false">Cancel</button>
+            } @else {
+              <h2>{{ currentConversation?.title || 'Conversation' }}</h2>
+              <button type="button" class="misa-quiet misa-small" [disabled]="streaming" (click)="beginRename()" aria-label="Rename conversation">Rename</button>
+            }
+          </div>
+          @if (currentConversation?.company_context_id) {
+            <span class="context-badge">Company context selected</span>
+          }
+        </header>
+
+        <div class="message-list" aria-live="polite">
+          @if (loadingMessages) {
+            <div class="message-loading">Loading conversation…</div>
+          } @else if (!messages.length) {
+            <div class="empty-chat">
+              <h3>What would you like to know?</h3>
+              <p class="misa-muted">Responses may use only authorized, read-only context tools. Sources appear with the response.</p>
+            </div>
+          }
+          @for (message of messages; track message.id) {
+            <article class="message" [class.user-message]="message.role === 'USER'" [class.assistant-message]="message.role === 'ASSISTANT'">
+              <div class="message-avatar">{{ message.role === 'USER' ? 'You' : '✦' }}</div>
+              <div class="message-body">
+                <div class="message-meta">
+                  <strong>{{ message.role === 'USER' ? 'You' : 'Assistant' }}</strong>
+                  @if (message.provider_mode === 'DETERMINISTIC_FAKE') {
+                    <span class="mock-label">MOCK</span>
+                  }
+                  @if (message.status === 'STREAMING') {
+                    <span class="typing-indicator">Generating…</span>
+                  }
+                </div>
+                <p class="message-content">{{ message.content || (message.status === 'STREAMING' ? ' ' : '') }}</p>
+                @if (message.status === 'FAILED' || message.status === 'CANCELLED') {
+                  <div class="failed-state">
+                    <span>{{ message.status === 'CANCELLED' ? 'Response stopped.' : 'Response failed. Your message is saved.' }}</span>
+                    <button class="misa-quiet misa-small" type="button" [disabled]="streaming" (click)="retry(message)">Retry</button>
+                  </div>
+                }
+                @if (message.citations?.length) {
+                  <div class="citation-list" aria-label="Response sources">
+                    <span class="citation-label">Sources</span>
+                    @for (citation of message.citations; track citation.id) {
+                      <button type="button" class="citation-chip" (click)="openCitation(citation)">
+                        <span class="citation-number">↗</span>{{ citation.title }}
+                      </button>
+                    }
+                  </div>
+                }
+                @if (message.role === 'ASSISTANT' && message.content) {
+                  <button type="button" class="copy-button" (click)="copyResponse(message)">Copy response</button>
+                }
+              </div>
+            </article>
+          }
+        </div>
+
+        <form class="composer" (ngSubmit)="sendMessage()">
+          <label class="visually-hidden" for="chat-message-input">Message</label>
+          <textarea id="chat-message-input" name="message" [(ngModel)]="draft" rows="3" maxlength="12000"
+            [disabled]="streaming || loadingMessages" placeholder="Ask a question…"
+            (keydown)="onComposerKeydown($event)"></textarea>
+          <div class="composer-footer">
+            <span>Shift + Enter for a new line</span>
+            <div>
+              @if (streaming) {
+                <button class="misa-quiet" type="button" [disabled]="cancelPending || !activeAssistantId" (click)="stopGeneration()">
+                  {{ cancelPending ? 'Stopping…' : 'Stop generation' }}
+                </button>
+              } @else {
+                <button class="misa-primary" type="submit" [disabled]="!draft.trim() || loadingMessages || providerStatus?.configured === false">Send message ↑</button>
+              }
+            </div>
+          </div>
+        </form>
+      }
+    </section>
+  </div>
+</section>

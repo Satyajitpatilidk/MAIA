@@ -1,0 +1,346 @@
+<div class="back-bar">
+  <a class="misa-quiet link-btn" routerLink="/competitor-discovery">← All Discovery Sessions</a>
+  <a class="misa-quiet link-btn" routerLink="/competitors">View Approved Directory →</a>
+</div>
+
+@if (notice) {
+  <div class="misa-banner info" role="status">{{ notice }}</div>
+}
+@if (error) {
+  <div class="misa-banner error" role="alert">{{ error }}</div>
+}
+
+@if (loading) {
+  <div class="misa-glass empty-box"><p class="misa-muted">Loading discovery session…</p></div>
+} @else if (session) {
+  <section class="misa-glass session-hero">
+    <div>
+      <div class="badge-row">
+        <span class="misa-pill">{{ session.status }}</span>
+        <span class="misa-pill">{{ session.company_context_id ? 'Saved Company Context' : 'Independent Company' }}</span>
+        @if (session.is_simulated) {
+          <span class="misa-pill simulated">MOCK / SIMULATED DISCOVERY</span>
+        }
+      </div>
+      <h1>{{ session.seed_company_name }}</h1>
+      <p class="misa-muted">
+        Tiers: {{ session.geographic_tiers?.join(', ') }} ·
+        Started: {{ session.started_at ? (session.started_at | date: 'medium') : 'Not run yet' }} ·
+        Completed: {{ session.completed_at ? (session.completed_at | date: 'medium') : '—' }} ·
+        Retries: {{ session.retry_count }}
+      </p>
+    </div>
+    <div class="hero-btns">
+      <button class="misa-quiet" type="button" [disabled]="running" (click)="runTiers(undefined, true)">
+        {{ running ? 'Running…' : 'Retry Discovery' }}
+      </button>
+      <button class="misa-primary" type="button" [disabled]="running" (click)="runTiers(undefined, false)">
+        {{ running ? 'Running…' : 'Run All Configured Tiers' }}
+      </button>
+    </div>
+  </section>
+
+  @if (session.is_simulated) {
+    <div class="misa-banner mock">
+      <strong>SIMULATED RESULTS</strong> This session uses the mock provider. Its candidates and citations are synthetic.
+    </div>
+  }
+
+  <div class="summary-grid">
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">TIER EXECUTION</p>
+      <h2>Geographic Tiers</h2>
+      <div class="tier-list">
+        @for (tier of session.geographic_tiers; track tier) {
+          <div class="tier-row">
+            <strong>{{ tier }}</strong>
+            <button class="misa-quiet misa-small" type="button" [disabled]="running" (click)="runTiers([tier], false)">
+              Run {{ tier | titlecase }}
+            </button>
+          </div>
+        }
+      </div>
+      @if (session.tier_runs?.length) {
+        <div class="misa-table-wrap" style="margin-top: 12px;">
+          <table>
+            <thead><tr><th>Tier</th><th>Status</th><th>Mode</th><th>Attempt</th><th>Candidates</th></tr></thead>
+            <tbody>
+              @for (r of session.tier_runs; track r.id) {
+                <tr>
+                  <td>{{ r.tier }}</td>
+                  <td><span class="misa-pill">{{ r.status }}</span></td>
+                  <td><span class="misa-pill simulated">{{ r.provider_mode }}</span></td>
+                  <td>#{{ r.attempt_count }}</td>
+                  <td>{{ r.candidate_count }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">SCOPE & RESEARCH FOCUS</p>
+      <h2>Approved Focus & AI Suggestions</h2>
+      <p class="misa-muted">
+        Approved focus areas:
+        <strong>{{ session.selected_research_focus?.length ? session.selected_research_focus.join(', ') : 'None selected' }}</strong>
+      </p>
+      @if (session.suggested_research_focus?.length) {
+        <div class="focus-suggestions">
+          <p class="misa-eyebrow" style="margin-top: 10px;">AI-SUGGESTED FOCUS ADDITIONS (APPROVAL REQUIRED)</p>
+          @for (s of session.suggested_research_focus; track s.area) {
+            <div class="misa-solid focus-item">
+              <div>
+                <strong>{{ s.area }}</strong>
+                <span class="misa-pill" style="margin-left: 8px;">{{ s.status }}</span>
+                <p class="misa-muted" style="margin: 4px 0 0;">{{ s.reason }}</p>
+              </div>
+              @if (s.status === 'PENDING') {
+                <div class="btn-row">
+                  <button class="misa-quiet misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'REJECTED')">Reject</button>
+                  <button class="misa-primary misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'APPROVED')">Approve</button>
+                </div>
+              }
+            </div>
+          }
+        </div>
+      }
+    </section>
+  </div>
+
+  <!-- Candidate Review & Bulk Actions -->
+  <section class="misa-glass panel">
+    <div class="panel-head">
+      <div>
+        <p class="misa-eyebrow">CANDIDATE REVIEW & APPROVAL</p>
+        <h2>
+          Discovered Candidates ({{ session.candidate_counts.total }})
+        </h2>
+        <p class="misa-muted">
+          {{ session.candidate_counts.pending }} pending · {{ session.candidate_counts.approved }} approved · {{ session.candidate_counts.rejected }} rejected (retained in history)
+        </p>
+      </div>
+      <div class="filter-tabs">
+        @for (st of ['ALL', 'PENDING', 'APPROVED', 'REJECTED']; track st) {
+          <button
+            type="button"
+            class="misa-quiet misa-small"
+            [class.active-tab]="statusFilter === st"
+            (click)="statusFilter = $any(st)"
+          >
+            {{ st | titlecase }}
+          </button>
+        }
+      </div>
+    </div>
+
+    @if (pendingCandidates().length) {
+      <div class="bulk-bar misa-solid">
+        <span><strong>{{ selectedCandidateIds.size }}</strong> selected</span>
+        <div class="btn-row">
+          <button class="misa-quiet misa-small" type="button" (click)="selectAllPending()">Select All Pending</button>
+          <button class="misa-quiet misa-small" type="button" (click)="clearSelection()">Clear</button>
+          <button
+            class="misa-danger misa-small"
+            type="button"
+            [disabled]="!selectedCandidateIds.size || saving"
+            (click)="openBulkPreview('REJECTED')"
+          >
+            Bulk Reject ({{ selectedCandidateIds.size }})
+          </button>
+          <button
+            class="misa-primary misa-small"
+            type="button"
+            [disabled]="!selectedCandidateIds.size || saving"
+            (click)="openBulkPreview('APPROVED')"
+          >
+            Bulk Approve ({{ selectedCandidateIds.size }})
+          </button>
+        </div>
+      </div>
+    }
+
+    @for (c of filteredCandidates(); track c.id) {
+      <article class="misa-solid candidate-card">
+        <div class="cand-top">
+          <div class="cand-title-row">
+            @if (c.review_status === 'PENDING') {
+              <input
+                type="checkbox"
+                [checked]="selectedCandidateIds.has(c.id)"
+                (change)="toggleCandidate(c.id)"
+                [attr.aria-label]="'Select ' + c.name"
+              />
+            }
+            <h3>{{ c.name }}</h3>
+            <span class="misa-pill" [ngClass]="(c.classification || 'potential').toLowerCase()">{{ c.classification }}</span>
+            <span class="misa-pill">{{ c.geographic_tier }}</span>
+            <span
+              class="misa-pill"
+              [ngClass]="c.review_status === 'APPROVED' ? 'direct' : c.review_status === 'REJECTED' ? 'rejected' : 'pending'"
+            >
+              {{ c.review_status }}
+            </span>
+            @if (c.is_simulated) {
+              <span class="misa-pill simulated">SIMULATED</span>
+            }
+            @if (c.duplicate_in_directory) {
+              <span class="misa-pill rejected">DUPLICATE IN DIRECTORY</span>
+            }
+          </div>
+          <div class="btn-row">
+            @if (c.review_status === 'PENDING') {
+              <button class="misa-danger misa-small" type="button" (click)="openSingleDecision(c, 'REJECTED')">Reject</button>
+              <button
+                class="misa-primary misa-small"
+                type="button"
+                [disabled]="c.duplicate_in_directory"
+                (click)="openSingleDecision(c, 'APPROVED')"
+              >
+                Approve to Directory
+              </button>
+            } @else if (c.review_status === 'APPROVED' && c.competitor_id) {
+              <a class="misa-quiet misa-small link-btn" [routerLink]="['/competitors', c.competitor_id]">Open Directory Profile →</a>
+            }
+          </div>
+        </div>
+
+        <p class="misa-muted cand-meta">
+          Website: {{ c.website || '—' }} · Location: {{ formatLocation(c.location) }} · Industry: {{ c.industry || '—' }} ·
+          Confidence: {{ c.confidence != null ? ((c.confidence * 100) | number: '1.0-0') + '%' : '—' }}
+        </p>
+        <p class="cand-reason">{{ c.classification_reason }}</p>
+        @if (c.product_service_overlap?.length) {
+          <div class="overlap-row">
+            @for (ov of c.product_service_overlap; track ov) {
+              <span class="misa-pill">{{ ov }}</span>
+            }
+          </div>
+        }
+        @if (c.uncertainty) {
+          <p class="misa-muted"><strong>Uncertainty:</strong> {{ c.uncertainty }}</p>
+        }
+
+        <div class="cand-foot">
+          <button
+            type="button"
+            class="misa-quiet misa-small"
+            (click)="expandedEvidenceId = expandedEvidenceId === c.id ? '' : c.id"
+          >
+            {{ expandedEvidenceId === c.id ? 'Hide Evidence & History' : 'View Evidence (' + (c.evidence?.length || 0) + ') & History' }}
+          </button>
+          @if (c.reviewed_at) {
+            <span class="misa-muted">Reviewed {{ c.reviewed_at | date: 'medium' }}</span>
+          }
+        </div>
+
+        @if (expandedEvidenceId === c.id) {
+          <div class="evidence-drawer">
+            <strong>Supporting Evidence</strong>
+            @for (ev of c.evidence; track ev.id) {
+              <div class="ev-item">
+                <div><strong>{{ ev.title || ev.source_reference }}</strong> <span class="misa-pill simulated">{{ ev.provider_mode }}</span></div>
+                <div class="misa-muted">{{ ev.source_reference }}</div>
+                <p style="margin: 4px 0 0;">{{ ev.excerpt }}</p>
+              </div>
+            } @empty {
+              <p class="misa-muted">No supporting evidence attached.</p>
+            }
+            @if (c.decision_history?.length) {
+              <strong style="display: block; margin-top: 10px;">Approval History</strong>
+              @for (d of c.decision_history; track d.id) {
+                <div class="misa-muted">
+                  {{ d.decision }} on {{ d.created_at | date: 'medium' }} {{ d.note ? '— ' + d.note : '' }}
+                </div>
+              }
+            }
+          </div>
+        }
+      </article>
+    } @empty {
+      <p class="misa-muted">No candidates in this filter. Run a geographic tier above to generate candidates.</p>
+    }
+  </section>
+}
+
+@if (singleTarget) {
+  <div class="misa-modal-backdrop" (click)="singleTarget = null">
+    <section class="misa-dialog" (click)="$event.stopPropagation()">
+      <p class="misa-eyebrow">CONFIRM CANDIDATE DECISION</p>
+      <h2>{{ singleDecision === 'APPROVED' ? 'Approve into Competitor Directory' : 'Reject Discovery Candidate' }}</h2>
+      <p class="misa-muted">
+        Target: <strong>{{ singleTarget.name }}</strong> ({{ singleTarget.classification }} · {{ singleTarget.geographic_tier }})
+      </p>
+      @if (singleDecision === 'APPROVED') {
+        <div class="misa-banner info">
+          Approval adds this competitor to your Competitor Directory only. It does NOT permit website crawling — crawl URLs must be approved separately.
+        </div>
+      } @else {
+        <div class="misa-banner info">
+          Rejected candidates remain in Discovery History and will not appear in your Competitor Directory.
+        </div>
+      }
+      <label class="note-label">
+        Decision note (optional)
+        <textarea class="misa-textarea" rows="2" [(ngModel)]="singleNote"></textarea>
+      </label>
+      <div class="modal-actions">
+        <button class="misa-quiet" type="button" (click)="singleTarget = null">Cancel</button>
+        <button
+          [ngClass]="singleDecision === 'APPROVED' ? 'misa-primary' : 'misa-danger'"
+          type="button"
+          [disabled]="saving"
+          (click)="submitSingleDecision()"
+        >
+          {{ saving ? 'Saving…' : singleDecision === 'APPROVED' ? 'Confirm Approval' : 'Confirm Rejection' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
+
+@if (bulkModalOpen && bulkPreview) {
+  <div class="misa-modal-backdrop" (click)="bulkModalOpen = false">
+    <section class="misa-dialog wide" (click)="$event.stopPropagation()">
+      <p class="misa-eyebrow">CONFIRMATION PREVIEW</p>
+      <h2>Bulk {{ bulkMode === 'APPROVED' ? 'Approval' : 'Rejection' }} Preview</h2>
+      <p class="misa-muted">{{ bulkPreview.note }}</p>
+
+      <div class="preview-stats">
+        <div><strong>{{ bulkPreview.approve_count }}</strong> to approve</div>
+        <div><strong>{{ bulkPreview.reject_count }}</strong> to reject</div>
+        <div><strong>{{ bulkPreview.conflicts?.length || 0 }}</strong> conflicts</div>
+      </div>
+
+      @if (bulkPreview.conflicts?.length) {
+        <div class="misa-banner error">
+          <strong>Conflicts detected (resolve selection before applying):</strong>
+          <ul>
+            @for (conf of bulkPreview.conflicts; track conf.candidate_id) {
+              <li>{{ conf.name || conf.candidate_id }}: {{ conf.reason }}</li>
+            }
+          </ul>
+        </div>
+      }
+
+      <label class="note-label">
+        Bulk decision note (optional)
+        <textarea class="misa-textarea" rows="2" [(ngModel)]="bulkNote"></textarea>
+      </label>
+
+      <div class="modal-actions">
+        <button class="misa-quiet" type="button" (click)="bulkModalOpen = false">Cancel</button>
+        <button
+          [ngClass]="bulkMode === 'APPROVED' ? 'misa-primary' : 'misa-danger'"
+          type="button"
+          [disabled]="!bulkPreview.can_apply || saving"
+          (click)="confirmBulkDecision()"
+        >
+          {{ saving ? 'Applying…' : 'Confirm & Apply' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}

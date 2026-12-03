@@ -1,0 +1,56 @@
+# Local credentials and generated secrets. Keep the blank template tracked.
+.env
+.env.*
+!.env.example
+*.secret
+*.pem
+*.key
+*.token
+.secrets/
+secrets/
+**/secrets/
+credentials.*
+!backend/app/modules/identity/credentials.py
+service-account*.json
+.npmrc
+.pypirc
+.ssh/
+id_rsa*
+id_ed25519*
+
+# Local databases, dumps, and uploaded/runtime data.
+/.misa-backups/
+*.db
+*.sqlite
+*.sqlite3
+*.sqlitedb
+*.mdb
+*.accdb
+*.dump
+*.backup
+*.bak
+*.sql.gz
+backend/storage_data/
+backend/uploads/
+uploads/
+storage_data/
+
+# Python and test environments/caches.
+venv/
+.venv/
+**/venv/
+**/.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# JavaScript dependencies and generated build output.
+node_modules/
+**/node_modules/
+dist/
+build/
+.angular/

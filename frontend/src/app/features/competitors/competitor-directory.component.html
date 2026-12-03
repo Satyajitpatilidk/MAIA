@@ -1,0 +1,304 @@
+<section class="dir-hero">
+  <div>
+    <p class="misa-eyebrow">APPROVED COMPETITOR DIRECTORY</p>
+    <h1>Competitor Directory</h1>
+    <p class="misa-muted">
+      Showing approved competitors only. Pending and rejected candidates remain in Discovery History.
+    </p>
+  </div>
+  <div class="hero-btns">
+    <a class="misa-quiet link-btn" routerLink="/competitor-discovery">Discover Competitors</a>
+    <button class="misa-primary" type="button" (click)="openCreateModal()">＋ Add Competitor</button>
+  </div>
+</section>
+
+@if (notice) {
+  <div class="misa-banner info" role="status">{{ notice }}</div>
+}
+@if (error) {
+  <div class="misa-banner error" role="alert">{{ error }}</div>
+}
+
+<section class="misa-glass filter-bar">
+  <div class="filter-row">
+    <input
+      class="misa-input search-input"
+      placeholder="Search name, website, or industry…"
+      [(ngModel)]="search"
+      (ngModelChange)="applyFilters()"
+      aria-label="Search competitors"
+    />
+    <select class="misa-select" [(ngModel)]="classification" (ngModelChange)="applyFilters()" aria-label="Filter by classification">
+      <option value="">All classifications</option>
+      <option value="DIRECT">Direct</option>
+      <option value="INDIRECT">Indirect</option>
+      <option value="POTENTIAL">Potential</option>
+    </select>
+    <select class="misa-select" [(ngModel)]="geographicTier" (ngModelChange)="applyFilters()" aria-label="Filter by geographic tier">
+      <option value="">All tiers</option>
+      <option value="LOCAL">Local</option>
+      <option value="CITY">City</option>
+      <option value="STATE">State</option>
+      <option value="NATIONAL">National</option>
+      <option value="GLOBAL">Global</option>
+    </select>
+    <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="applyFilters()" aria-label="Filter by Company Context">
+      <option value="">All contexts</option>
+      @for (ctx of contexts; track ctx.id) {
+        <option [value]="ctx.id">{{ ctx.name }}</option>
+      }
+    </select>
+  </div>
+
+  <div class="filter-row secondary">
+    <input
+      class="misa-input"
+      placeholder="Filter industry"
+      [(ngModel)]="industry"
+      (ngModelChange)="applyFilters()"
+      aria-label="Filter by industry"
+    />
+    <input
+      class="misa-input"
+      placeholder="Filter city, state, or country"
+      [(ngModel)]="locationFilter"
+      (ngModelChange)="applyFilters()"
+      aria-label="Filter by location"
+    />
+    <div class="sort-group">
+      <select class="misa-select" [(ngModel)]="sortBy" (ngModelChange)="loadDirectory()" aria-label="Sort by">
+        <option value="name">Sort: Name</option>
+        <option value="created_at">Sort: Added date</option>
+        <option value="approved_at">Sort: Approved date</option>
+        <option value="last_researched_at">Sort: Last researched</option>
+        <option value="classification">Sort: Classification</option>
+        <option value="geographic_tier">Sort: Geographic tier</option>
+      </select>
+      <button class="misa-quiet misa-small" type="button" (click)="toggleSortDir()">
+        {{ sortDir === 'asc' ? '↑ Asc' : '↓ Desc' }}
+      </button>
+      <button class="misa-quiet misa-small" type="button" (click)="clearFilters()">Reset</button>
+    </div>
+    <div class="view-toggle">
+      <button type="button" [class.selected]="viewMode === 'table'" (click)="viewMode = 'table'">Table</button>
+      <button type="button" [class.selected]="viewMode === 'cards'" (click)="viewMode = 'cards'">Cards</button>
+    </div>
+  </div>
+</section>
+
+@if (loading) {
+  <div class="misa-glass empty-box">
+    <p class="misa-muted">Loading approved competitors…</p>
+  </div>
+} @else if (!items.length) {
+  <div class="misa-glass empty-box">
+    <h2>No approved competitors yet</h2>
+    <p class="misa-muted">
+      Add a competitor manually or run Competitor Discovery and approve reviewed candidates into your directory.
+    </p>
+    <div class="empty-actions">
+      <a class="misa-quiet link-btn" routerLink="/competitor-discovery">Open Competitor Discovery</a>
+      <button class="misa-primary" type="button" (click)="openCreateModal()">Add Competitor</button>
+    </div>
+  </div>
+} @else {
+  @if (viewMode === 'table') {
+    <div class="misa-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Competitor</th>
+            <th>Classification</th>
+            <th>Geographic Tier</th>
+            <th>Website</th>
+            <th>Location</th>
+            <th>Industry</th>
+            <th>Added</th>
+            <th>Last Researched</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (item of items; track item.id) {
+            <tr>
+              <td>
+                <div class="name-cell">
+                  <button class="name-link" type="button" (click)="openProfile(item.id)">{{ item.name }}</button>
+                  @if (item.is_simulated) {
+                    <span class="misa-pill simulated">SIMULATED</span>
+                  }
+                </div>
+                <div class="misa-muted">{{ contextName(item.company_context_id) }}</div>
+              </td>
+              <td>
+                <span class="misa-pill" [ngClass]="classificationClass(item.classification)">
+                  {{ item.classification || 'UNCLASSIFIED' }}
+                </span>
+              </td>
+              <td>{{ item.geographic_tier || '—' }}</td>
+              <td>
+                @if (item.website) {
+                  <a class="ext-link" [href]="item.website" target="_blank" rel="noreferrer">{{ item.website }}</a>
+                } @else {
+                  <span class="misa-muted">—</span>
+                }
+              </td>
+              <td>{{ formatLocation(item.location) }}</td>
+              <td>{{ item.industry || '—' }}</td>
+              <td>{{ item.created_at | date: 'mediumDate' }}</td>
+              <td>
+                @if (item.last_researched_at) {
+                  {{ item.last_researched_at | date: 'mediumDate' }}
+                } @else {
+                  <span class="misa-muted">Not yet researched</span>
+                }
+              </td>
+              <td class="actions-cell">
+                <button class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
+                <button class="misa-primary misa-small" type="button" (click)="openProfile(item.id)">Profile →</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <div class="card-grid">
+      @for (item of items; track item.id) {
+        <article class="misa-glass comp-card">
+          <div class="card-head">
+            <span class="misa-pill" [ngClass]="classificationClass(item.classification)">
+              {{ item.classification || 'UNCLASSIFIED' }}
+            </span>
+            <div class="card-badges">
+              @if (item.geographic_tier) {
+                <span class="misa-pill">{{ item.geographic_tier }}</span>
+              }
+              @if (item.is_simulated) {
+                <span class="misa-pill simulated">SIMULATED</span>
+              }
+            </div>
+          </div>
+          <h3>{{ item.name }}</h3>
+          <p class="misa-muted">{{ item.industry || 'Industry not set' }} · {{ formatLocation(item.location) }}</p>
+          @if (item.website) {
+            <p class="site-line"><a class="ext-link" [href]="item.website" target="_blank" rel="noreferrer">{{ item.website }}</a></p>
+          }
+          <p class="misa-muted">
+            Added {{ item.created_at | date: 'mediumDate' }} ·
+            {{ item.last_researched_at ? ('Researched ' + (item.last_researched_at | date: 'mediumDate')) : 'Not yet researched' }}
+          </p>
+          <div class="card-foot">
+            <button class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
+            <button class="misa-primary misa-small" type="button" (click)="openProfile(item.id)">View Profile →</button>
+          </div>
+        </article>
+      }
+    </div>
+  }
+
+  <div class="pagination-bar">
+    <span class="misa-muted">Showing {{ items.length }} of {{ total }} approved competitors</span>
+    <div class="page-controls">
+      <select class="misa-select" [(ngModel)]="pageSize" (ngModelChange)="applyFilters()" aria-label="Items per page">
+        <option [ngValue]="10">10 / page</option>
+        <option [ngValue]="20">20 / page</option>
+        <option [ngValue]="50">50 / page</option>
+      </select>
+      <button class="misa-quiet misa-small" type="button" [disabled]="page <= 1" (click)="setPage(page - 1)">Prev</button>
+      <span class="misa-muted">Page {{ page }} of {{ totalPages }}</span>
+      <button class="misa-quiet misa-small" type="button" [disabled]="page >= totalPages" (click)="setPage(page + 1)">Next</button>
+    </div>
+  </div>
+}
+
+@if (modalOpen) {
+  <div class="misa-modal-backdrop" (click)="closeModal()">
+    <section class="misa-dialog" (click)="$event.stopPropagation()">
+      <div class="modal-head">
+        <div>
+          <p class="misa-eyebrow">{{ editingId ? 'EDIT COMPETITOR' : 'MANUAL COMPETITOR ENTRY' }}</p>
+          <h2>{{ editingId ? 'Edit Competitor' : 'Add Approved Competitor' }}</h2>
+        </div>
+        <button class="close-btn" type="button" (click)="closeModal()">×</button>
+      </div>
+      @if (formError) {
+        <div class="misa-banner error" role="alert">{{ formError }}</div>
+      }
+      <form class="modal-form" (ngSubmit)="saveCompetitor()">
+        <label>
+          Company name *
+          <input class="misa-input" name="name" [(ngModel)]="form.name" required maxlength="240" placeholder="e.g. Northstar Analytics" />
+        </label>
+        <div class="two-col">
+          <label>
+            Website URL
+            <input class="misa-input" name="website" [(ngModel)]="form.website" placeholder="https://example.com" />
+          </label>
+          <label>
+            Company Context
+            <select class="misa-select" name="company_context_id" [(ngModel)]="form.company_context_id">
+              <option value="">Independent (no linked context)</option>
+              @for (ctx of contexts; track ctx.id) {
+                <option [value]="ctx.id">{{ ctx.name }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <div class="two-col">
+          <label>
+            Classification
+            <select class="misa-select" name="classification" [(ngModel)]="form.classification">
+              <option value="DIRECT">Direct</option>
+              <option value="INDIRECT">Indirect</option>
+              <option value="POTENTIAL">Potential</option>
+            </select>
+          </label>
+          <label>
+            Geographic tier
+            <select class="misa-select" name="geographic_tier" [(ngModel)]="form.geographic_tier">
+              <option value="">Not specified</option>
+              <option value="LOCAL">Local</option>
+              <option value="CITY">City</option>
+              <option value="STATE">State</option>
+              <option value="NATIONAL">National</option>
+              <option value="GLOBAL">Global</option>
+            </select>
+          </label>
+        </div>
+        <div class="three-col">
+          <label>
+            City
+            <input class="misa-input" name="city" [(ngModel)]="form.city" />
+          </label>
+          <label>
+            State
+            <input class="misa-input" name="state" [(ngModel)]="form.state" />
+          </label>
+          <label>
+            Country
+            <input class="misa-input" name="country" [(ngModel)]="form.country" />
+          </label>
+        </div>
+        <label>
+          Industry
+          <input class="misa-input" name="industry" [(ngModel)]="form.industry" />
+        </label>
+        <label>
+          Description
+          <textarea class="misa-textarea" name="description" rows="2" [(ngModel)]="form.description"></textarea>
+        </label>
+        <label>
+          Classification reason
+          <textarea class="misa-textarea" name="classification_reason" rows="2" [(ngModel)]="form.classification_reason"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button class="misa-quiet" type="button" (click)="closeModal()">Cancel</button>
+          <button class="misa-primary" type="submit" [disabled]="saving">
+            {{ saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to Directory' }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+}

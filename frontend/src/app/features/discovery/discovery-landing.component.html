@@ -1,0 +1,291 @@
+<section class="disc-hero">
+  <div>
+    <p class="misa-eyebrow">EVIDENCE-BACKED COMPETITOR DISCOVERY</p>
+    <h1>Competitor Discovery</h1>
+    <p class="misa-muted">
+      Discover direct, indirect, and potential competitors across geographic tiers. Candidates enter your directory only after explicit approval.
+    </p>
+  </div>
+  <div class="hero-btns">
+    <a class="misa-quiet link-btn" routerLink="/competitors">Approved Directory</a>
+    <button class="misa-primary" type="button" (click)="showConfig = !showConfig">
+      {{ showConfig ? 'Hide Configuration' : '＋ New Discovery' }}
+    </button>
+  </div>
+</section>
+
+@if (providerStatus) {
+  <div class="misa-banner" [ngClass]="providerStatus.is_simulated_default ? 'mock' : 'info'">
+    <strong>Discovery Provider Status ({{ providerStatus.active_discovery_mode }}):</strong>
+    {{ providerStatus.notice }}
+    <div class="provider-pills">
+      <span class="misa-pill simulated">Mock Adapter: Available</span>
+      <span class="misa-pill">Exa: {{ providerStatus.providers?.exa?.status }}</span>
+      <span class="misa-pill">Firecrawl: {{ providerStatus.providers?.firecrawl?.status }}</span>
+      <span class="misa-pill">LLM: {{ providerStatus.providers?.llm?.status }}</span>
+    </div>
+  </div>
+}
+
+@if (error) {
+  <div class="misa-banner error" role="alert">{{ error }}</div>
+}
+
+@if (showConfig) {
+  <section class="misa-glass config-panel">
+    <div class="panel-head">
+      <div>
+        <p class="misa-eyebrow">NEW DISCOVERY CONFIGURATION</p>
+        <h2>Company Selection, Geographic Scope & Permitted Sources</h2>
+      </div>
+    </div>
+
+    <div class="config-grid">
+      <!-- Entry A / B -->
+      <div class="misa-solid block">
+        <h3>1. Company Entry Option</h3>
+        <div class="mode-switch">
+          <button
+            type="button"
+            class="misa-quiet misa-small"
+            [class.active-mode]="entryMode === 'context'"
+            (click)="onEntryModeChange('context')"
+          >
+            A. Saved Company Context
+          </button>
+          <button
+            type="button"
+            class="misa-quiet misa-small"
+            [class.active-mode]="entryMode === 'independent'"
+            (click)="onEntryModeChange('independent')"
+          >
+            B. Independent Company Entry
+          </button>
+        </div>
+
+        @if (entryMode === 'context') {
+          <label class="field-label">
+            Select Company Context *
+            <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="onContextChange()">
+              <option value="">Choose a saved Company Context</option>
+              @for (ctx of contexts; track ctx.id) {
+                <option [value]="ctx.id">{{ ctx.name }} ({{ ctx.industry || 'No industry' }})</option>
+              }
+            </select>
+          </label>
+          <p class="misa-muted">Uses the saved context profile and lets you select its approved URLs and documents below.</p>
+        } @else {
+          <div class="stack-fields">
+            <label class="field-label">
+              Company name *
+              <input class="misa-input" [(ngModel)]="seedCompanyName" placeholder="e.g. Solstice Coffee Roasters" />
+            </label>
+            <label class="field-label">
+              Website URL
+              <input class="misa-input" [(ngModel)]="seedWebsite" placeholder="https://example.com" />
+            </label>
+            <label class="field-label">
+              Industry
+              <input class="misa-input" [(ngModel)]="industry" placeholder="e.g. Specialty Coffee" />
+            </label>
+            <label class="field-label">
+              Short summary
+              <textarea class="misa-textarea" rows="2" [(ngModel)]="description"></textarea>
+            </label>
+            <p class="misa-muted">Independent discovery does NOT create a permanent Company Context.</p>
+          </div>
+        }
+      </div>
+
+      <!-- Geographic Scope -->
+      <div class="misa-solid block">
+        <h3>2. Geographic Scope & Tiers</h3>
+        <div class="three-col">
+          <label class="field-label">City <input class="misa-input" [(ngModel)]="city" placeholder="e.g. Austin" /></label>
+          <label class="field-label">State <input class="misa-input" [(ngModel)]="state" placeholder="e.g. TX" /></label>
+          <label class="field-label">Country <input class="misa-input" [(ngModel)]="country" placeholder="e.g. USA" /></label>
+        </div>
+        <p class="field-label" style="margin-top: 12px;">Supported Geographic Tiers *</p>
+        <div class="check-chips">
+          @for (tier of tierOrder; track tier) {
+            <label class="chip-check">
+              <input type="checkbox" [(ngModel)]="tiers[tier]" />
+              <span>{{ tier | titlecase }}</span>
+            </label>
+          }
+        </div>
+
+        <h3 style="margin-top: 18px;">3. Optional Approved Competitor Targets</h3>
+        <div class="mini-actions">
+          <button type="button" class="misa-quiet misa-small" (click)="selectAllApprovedCompetitors()">Select All Available</button>
+          <button type="button" class="misa-quiet misa-small" (click)="clearApprovedCompetitors()">Clear</button>
+        </div>
+        <div class="scroll-list">
+          @for (comp of availableSources.approved_competitors; track comp.id) {
+            <label class="list-check">
+              <input type="checkbox" [checked]="selectedTargetIds.has(comp.id)" (change)="toggleSet(selectedTargetIds, comp.id)" />
+              <span>{{ comp.name }} <small class="misa-muted">({{ comp.classification || 'Unclassified' }})</small></span>
+            </label>
+          } @empty {
+            <p class="misa-muted">No approved competitors in directory yet.</p>
+          }
+        </div>
+      </div>
+
+      <!-- Permitted Sources -->
+      <div class="misa-solid block">
+        <h3>4. Permitted Research Sources</h3>
+        <p class="misa-muted">Only explicitly selected URLs, accounts, and documents are permitted.</p>
+        <div class="check-chips">
+          <label class="chip-check"><input type="checkbox" [(ngModel)]="sourceCategories.websites" /> <span>Websites</span></label>
+          <label class="chip-check"><input type="checkbox" [(ngModel)]="sourceCategories.instagram" /> <span>Instagram</span></label>
+          <label class="chip-check"><input type="checkbox" [(ngModel)]="sourceCategories.documents" /> <span>Documents</span></label>
+        </div>
+
+        @if (sourceCategories.websites) {
+          <div class="source-subblock">
+            <strong>Approved Context Websites ({{ availableSources.websites.length }})</strong>
+            @for (ws of availableSources.websites; track ws.id) {
+              <label class="list-check">
+                <input type="checkbox" [checked]="selectedWebsiteSourceIds.has(ws.id)" (change)="toggleSet(selectedWebsiteSourceIds, ws.id)" />
+                <span>{{ ws.source_url }}</span>
+              </label>
+            } @empty {
+              <p class="misa-muted">No saved website sources on selected context.</p>
+            }
+            <div class="inline-add">
+              <input class="misa-input" [(ngModel)]="customUrlInput" placeholder="Add user-approved URL (https://...)" />
+              <button type="button" class="misa-quiet misa-small" (click)="addCustomUrl()">Add URL</button>
+            </div>
+            @for (u of customApprovedUrls; track u) {
+              <div class="tag-row">
+                <span>{{ u }}</span>
+                <button type="button" class="misa-quiet misa-small" (click)="removeCustomUrl(u)">×</button>
+              </div>
+            }
+          </div>
+        }
+
+        @if (sourceCategories.instagram) {
+          <div class="source-subblock">
+            <strong>Approved Instagram Handles</strong>
+            <div class="inline-add">
+              <input class="misa-input" [(ngModel)]="instagramHandleInput" placeholder="@handle" />
+              <button type="button" class="misa-quiet misa-small" (click)="addInstagramHandle()">Add</button>
+            </div>
+            @for (h of instagramHandles; track h) {
+              <div class="tag-row">
+                <span>@{{ h }}</span>
+                <button type="button" class="misa-quiet misa-small" (click)="removeInstagramHandle(h)">×</button>
+              </div>
+            }
+          </div>
+        }
+
+        @if (sourceCategories.documents) {
+          <div class="source-subblock">
+            <strong>Approved Context Documents ({{ availableSources.documents.length }})</strong>
+            @for (doc of availableSources.documents; track doc.id) {
+              <label class="list-check">
+                <input type="checkbox" [checked]="selectedDocumentIds.has(doc.id)" (change)="toggleSet(selectedDocumentIds, doc.id)" />
+                <span>{{ doc.filename }}</span>
+              </label>
+            } @empty {
+              <p class="misa-muted">No uploaded documents on selected context.</p>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Research Focus -->
+      <div class="misa-solid block">
+        <h3>5. Research Focus Areas</h3>
+        <p class="misa-muted">AI may suggest additional focus areas during discovery, but user approval is always required.</p>
+        <div class="mini-actions">
+          <button type="button" class="misa-quiet misa-small" (click)="selectAllFocus()">Select All</button>
+          <button type="button" class="misa-quiet misa-small" (click)="clearFocus()">Clear</button>
+        </div>
+        <div class="focus-list">
+          @for (f of focusOptions; track f.key) {
+            <label class="list-check">
+              <input type="checkbox" [checked]="selectedFocus.has(f.key)" (change)="toggleSet(selectedFocus, f.key)" />
+              <span><strong>{{ f.label }}</strong> — <small class="misa-muted">{{ f.description }}</small></span>
+            </label>
+          }
+        </div>
+      </div>
+    </div>
+
+    <div class="config-footer">
+      <button class="misa-quiet" type="button" [disabled]="submitting" (click)="createSession(false)">
+        Save Configuration
+      </button>
+      <button class="misa-primary" type="button" [disabled]="submitting" (click)="createSession(true)">
+        {{ submitting ? 'Running Discovery…' : 'Create & Run Discovery' }}
+      </button>
+    </div>
+  </section>
+}
+
+<section class="misa-glass history-panel">
+  <div class="panel-head">
+    <div>
+      <p class="misa-eyebrow">PREVIOUS DISCOVERIES & HISTORY</p>
+      <h2>Discovery Sessions ({{ sessions.length }})</h2>
+    </div>
+    <button class="misa-quiet misa-small" type="button" (click)="loadSessions()">Refresh</button>
+  </div>
+
+  @if (loading) {
+    <p class="misa-muted">Loading discovery history…</p>
+  } @else if (!sessions.length) {
+    <div class="empty-history">
+      <h3>No discovery sessions yet</h3>
+      <p class="misa-muted">Start a New Discovery from a saved Company Context or an independent company name.</p>
+      <button class="misa-primary" type="button" (click)="showConfig = true">Start New Discovery</button>
+    </div>
+  } @else {
+    <div class="misa-table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Target Company</th>
+            <th>Entry Mode</th>
+            <th>Geographic Tiers</th>
+            <th>Status</th>
+            <th>Provider</th>
+            <th>Candidates (P / A / R)</th>
+            <th>Created</th>
+            <th>Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (s of sessions; track s.id) {
+            <tr>
+              <td>
+                <strong>{{ s.seed_company_name }}</strong>
+                <div class="misa-muted">{{ s.seed_context?.industry || '—' }}</div>
+              </td>
+              <td>{{ s.company_context_id ? 'Saved Context' : 'Independent' }}</td>
+              <td>{{ s.geographic_tiers?.join(', ') }}</td>
+              <td><span class="misa-pill">{{ s.status }}</span></td>
+              <td>
+                <span class="misa-pill" [ngClass]="s.is_simulated ? 'simulated' : ''">{{ s.provider_mode }}</span>
+              </td>
+              <td>
+                <strong>{{ s.candidate_counts.total }}</strong>
+                <span class="misa-muted">
+                  ({{ s.candidate_counts.pending }} pending · {{ s.candidate_counts.approved }} approved · {{ s.candidate_counts.rejected }} rejected)
+                </span>
+              </td>
+              <td>{{ s.created_at | date: 'medium' }}</td>
+              <td>
+                <button class="misa-primary misa-small" type="button" (click)="openSession(s.id)">Open Review →</button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

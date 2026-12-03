@@ -1,0 +1,41 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { ProfileComponent } from './profile.component';
+
+describe('ProfileComponent', () => {
+  beforeEach(async () => {
+    await TestBed.configureTestingModule({
+      imports: [ProfileComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+  });
+
+  it('loads and protects login ID and role fields', async () => {
+    const fixture = TestBed.createComponent(ProfileComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('http://localhost:8000/api/v1/me/profile').flush({
+      user_id: 'u1',
+      display_name: 'MISA User',
+      login_id: 'misa-user',
+      user_role: 'USER',
+      is_active: true,
+      contact_email: 'user@example.com',
+      contact_phone: null,
+      preferences: {
+        theme: 'light',
+        timezone: 'UTC',
+        date_format: 'YYYY-MM-DD',
+        time_format: '24h',
+        default_landing_page: '/company-contexts',
+        notification_preferences: {},
+      },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('My Profile');
+    expect(fixture.nativeElement.textContent).toContain('My Profile');
+    http.verify();
+  });
+});

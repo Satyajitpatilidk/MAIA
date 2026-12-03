@@ -1,0 +1,5 @@
+Archived prototype revisions
+
+The old revision files identify the history of existing prototype databases.
+Active Alembic commands use alembic_revision13. For a legacy restore that needs
+the old runtime or migration environment, use a historical repository checkout.

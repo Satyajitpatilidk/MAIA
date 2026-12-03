@@ -1,0 +1,591 @@
+<section class="research-hero">
+  <div>
+    <p class="misa-eyebrow">LANGGRAPH-BASED RESEARCH WORKFLOWS</p>
+    <h1>{{ job ? 'Research Details' : 'Research Center' }}</h1>
+    <p class="misa-muted">
+      Plan research within your approved sources and scope, then follow each registered agent through execution.
+    </p>
+  </div>
+  @if (job) {
+    <button class="misa-quiet" type="button" (click)="backToCenter()">← Research Center</button>
+  }
+</section>
+
+@if (error) {
+  <div class="misa-banner error" role="alert">{{ error }}</div>
+}
+
+@if (loading) {
+  <section class="misa-glass loading-card" aria-live="polite">Loading private research data…</section>
+} @else if (!job) {
+  <div class="center-grid">
+    <section class="misa-glass form-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="misa-eyebrow">NEW RESEARCH</p>
+          <h2>Define the approved scope</h2>
+        </div>
+      </div>
+
+      <label class="field-label">
+        Research objective *
+        <textarea
+          class="misa-textarea"
+          rows="3"
+          [(ngModel)]="objective"
+          placeholder="Compare the positioning of selected competitors in our target market"
+        ></textarea>
+      </label>
+
+      <div class="selection-grid">
+        <label class="field-label">
+          Company Context
+          <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="selectedSourceIds.clear()">
+            <option value="">No Company Context</option>
+            @for (context of options.company_contexts; track context.id) {
+              <option [value]="context.id">{{ context.name }}</option>
+            }
+          </select>
+        </label>
+        <label class="field-label">
+          Geographic scope
+          <select class="misa-select" [(ngModel)]="geographicTier">
+            <option value="LOCAL">Local</option>
+            <option value="CITY">City</option>
+            <option value="STATE">State</option>
+            <option value="NATIONAL">National</option>
+            <option value="GLOBAL">Global</option>
+          </select>
+        </label>
+        <label class="field-label">Country <input class="misa-input" [(ngModel)]="country" /></label>
+        <label class="field-label">State / region <input class="misa-input" [(ngModel)]="state" /></label>
+        <label class="field-label">City <input class="misa-input" [(ngModel)]="city" /></label>
+      </div>
+
+      <div class="selection-block">
+        <h3>Approved competitors</h3>
+        <div class="choice-list">
+          @for (competitor of options.competitors; track competitor.id) {
+            <label class="choice">
+              <input
+                type="checkbox"
+                [checked]="selectedCompetitorIds.has(competitor.id)"
+                (change)="toggleSelection(selectedCompetitorIds, competitor.id)"
+              />
+              <span><strong>{{ competitor.name }}</strong><small>{{ competitor.industry || competitor.classification || 'Approved profile' }}</small></span>
+            </label>
+          } @empty {
+            <p class="misa-muted">No approved competitors are available.</p>
+          }
+        </div>
+      </div>
+
+      @if (companyContextId) {
+        <div class="selection-block">
+          <h3>Approved website sources</h3>
+          <div class="choice-list">
+            @for (source of visibleSources; track source.id) {
+              <label class="choice">
+                <input
+                  type="checkbox"
+                  [checked]="selectedSourceIds.has(source.id)"
+                  (change)="toggleSelection(selectedSourceIds, source.id)"
+                />
+                <span><strong>{{ source.url }}</strong><small>{{ source.status }}</small></span>
+              </label>
+            } @empty {
+              <p class="misa-muted">No approved website sources are available for this context.</p>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="selection-block">
+        <h3>Approved research focus</h3>
+        <div class="focus-grid">
+          @for (focus of options.research_focus; track focus.key) {
+            <label class="choice">
+              <input
+                type="checkbox"
+                [checked]="selectedFocus.has(focus.key)"
+                (change)="toggleSelection(selectedFocus, focus.key)"
+              />
+              <span><strong>{{ focus.label }}</strong><small>{{ focus.description }}</small></span>
+            </label>
+          }
+        </div>
+      </div>
+
+      <label class="field-label">
+        User constraints <span class="misa-muted">(one per line)</span>
+        <textarea class="misa-textarea" rows="2" [(ngModel)]="constraintsText" placeholder="Do not include unapproved sources"></textarea>
+      </label>
+      <label class="approval-choice">
+        <input type="checkbox" [(ngModel)]="requireApproval" />
+        <span>Require my approval before planned agent tasks execute</span>
+      </label>
+
+      <div class="form-footer">
+        <span class="misa-muted">Only selected sources and focus areas will be available to the Planner.</span>
+        <button class="misa-primary" type="button" [disabled]="submitting" (click)="createPlan()">
+          {{ submitting ? 'Creating plan…' : 'Generate research plan' }}
+        </button>
+      </div>
+    </section>
+
+    <aside class="history-column">
+      <section class="misa-banner mock-banner">
+        <strong>Deterministic mock research mode</strong>
+        <p>Current research adapters are simulated or read only. Results will be clearly labeled and are not live-provider findings.</p>
+      </section>
+      <section class="misa-glass history-panel">
+        <div class="panel-heading">
+          <div><p class="misa-eyebrow">PERSISTED HISTORY</p><h2>Recent research</h2></div>
+          <button class="misa-quiet misa-small" type="button" (click)="loadCenter()">Refresh</button>
+        </div>
+        @for (item of jobs; track item.id) {
+          <button class="history-row" type="button" (click)="openJob(item.id)">
+            <span class="history-main"><strong>{{ item.objective }}</strong><small>{{ item.created_at | date: 'medium' }}</small></span>
+            <span class="misa-pill" [class.pending]="item.status === 'RUNNING' || item.status === 'QUEUED'">{{ item.status }}</span>
+          </button>
+        } @empty {
+          <p class="misa-muted">Your research jobs will appear here.</p>
+        }
+      </section>
+    </aside>
+  </div>
+} @else {
+  <section class="misa-glass job-summary">
+    <div class="job-title">
+      <p class="misa-eyebrow">RESEARCH JOB · ITERATION {{ job.current_iteration }}</p>
+      <h2>{{ job.objective }}</h2>
+      <div class="badges">
+        <span class="misa-pill">{{ job.status }}</span>
+        <span class="misa-pill" [class.simulated]="isSimulated">{{ job.provider_mode || 'Provider pending' }}</span>
+        <span class="misa-muted">{{ job.provider_name }} · {{ job.model_name }}</span>
+      </div>
+    </div>
+    <div class="job-actions">
+      @if (job.status === 'PLANNED') {
+        <button class="misa-primary" type="button" [disabled]="busy" (click)="confirmPlan()">Confirm plan & start</button>
+      }
+      @if (canPause) { <button class="misa-quiet" type="button" [disabled]="busy" (click)="pause()">Pause</button> }
+      @if (canResume) { <button class="misa-primary" type="button" [disabled]="busy" (click)="resume()">Resume</button> }
+      @if (canStop) { <button class="misa-danger" type="button" [disabled]="busy" (click)="stop()">Stop</button> }
+      @if (['COMPLETED', 'PARTIAL', 'FAILED', 'STOPPED'].includes(job.status)) {
+        <button class="misa-quiet" type="button" [disabled]="busy" (click)="reanalyze()">Reanalyze as new iteration</button>
+      }
+    </div>
+    <div class="progress-track" role="progressbar" [attr.aria-valuenow]="job.progress_percent" aria-valuemin="0" aria-valuemax="100">
+      <span [style.width.%]="job.progress_percent"></span>
+    </div>
+    <div class="progress-caption"><span>{{ job.progress_percent }}% complete</span><span>{{ job.current_agent || 'No agent currently running' }}</span></div>
+  </section>
+
+  @if (isSimulated) {
+    <section class="misa-banner mock-banner" role="status">
+      <strong>Simulated result</strong>
+      <span>This iteration used deterministic/mock research adapters. No live LLM or external research findings are claimed.</span>
+    </section>
+  }
+
+  @if (job.iterations?.length > 1) {
+    <section class="iteration-select misa-glass">
+      <label class="field-label">Iteration history
+        <select class="misa-select" [ngModel]="selectedIterationId" (ngModelChange)="selectIteration($event)">
+          @for (item of job.iterations; track item.id) {
+            <option [value]="item.id">Iteration {{ item.iteration_number }} · {{ item.status }}</option>
+          }
+        </select>
+      </label>
+    </section>
+  }
+
+  @if (currentIteration; as iteration) {
+    <div class="detail-grid">
+      <section class="misa-glass detail-panel plan-panel">
+        <div class="panel-heading">
+          <div><p class="misa-eyebrow">DYNAMIC EXECUTION PLAN</p><h2>Agent workflow</h2></div>
+          <span class="misa-muted">{{ iteration.plan_explanation }}</span>
+        </div>
+        @if (iteration.limitations?.length) {
+          <ul class="limitations">
+            @for (limitation of iteration.limitations; track limitation) { <li>{{ limitation }}</li> }
+          </ul>
+        }
+        <div class="task-list">
+          @for (task of iteration.tasks; track task.id) {
+            <article class="task-card">
+              <div class="task-top">
+                <div><span class="agent-mark">{{ task.agent.slice(0, 1) | uppercase }}</span><div class="task-title"><strong>{{ task.agent }}</strong><small>{{ task.objective }}</small></div></div>
+                <span class="misa-pill" [class.pending]="task.status === 'WAITING_APPROVAL' || task.status === 'RUNNING'">{{ task.status }}</span>
+              </div>
+              <p class="task-explanation">{{ task.explanation }}</p>
+              <div class="task-meta">
+                @if (task.dependencies?.length) { <span>Depends on: {{ task.dependencies.join(', ') }}</span> }
+                @if (task.parallelizable) { <span>Can run in parallel</span> }
+                @if (task.approval_required) { <span>User approval required</span> }
+                @if (task.retry_count) { <span>Retries: {{ task.retry_count }}</span> }
+              </div>
+              @if (task.error_message) { <p class="task-error">{{ task.error_message }}</p> }
+              <div class="task-actions">
+                @if (task.status === 'WAITING_APPROVAL') {
+                  <button class="misa-primary misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, true)">Approve task</button>
+                  <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, false)">Reject</button>
+                }
+                @if (task.status === 'FAILED') {
+                  <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="retryTask(task.id)">Retry failed task</button>
+                }
+              </div>
+            </article>
+          }
+        </div>
+      </section>
+
+      <section class="misa-glass detail-panel timeline-panel">
+        <div class="panel-heading"><div><p class="misa-eyebrow">EXECUTION VISIBILITY</p><h2>Timeline</h2></div></div>
+        <ol class="timeline">
+          @for (event of iteration.events; track event.id) {
+            <li><span class="timeline-dot"></span><div><strong>{{ event.message }}</strong><small>{{ event.created_at | date: 'medium' }}</small></div></li>
+          } @empty {
+            <li class="misa-muted">Execution events will appear here.</li>
+          }
+        </ol>
+        @if (iteration.agent_runs?.length) {
+          <div class="run-history">
+            <h3>Agent attempts</h3>
+            @for (run of iteration.agent_runs; track run.id) {
+              <div class="run-row"><strong>{{ run.agent }}</strong><span>Attempt {{ run.attempt }}</span><span class="misa-pill">{{ run.status }}</span><small>{{ run.provider_mode || 'Provider metadata unavailable' }}</small></div>
+            }
+          </div>
+        }
+      </section>
+    </div>
+
+    @if (iteration.result; as result) {
+      <section class="misa-glass result-panel">
+        <div class="panel-heading">
+          <div><p class="misa-eyebrow">SYNTHESIZED RESULT</p><h2>Research summary</h2></div>
+          <span class="misa-pill" [class.simulated]="result.is_simulated">{{ result.is_simulated ? 'SIMULATED' : result.provider_mode }}</span>
+        </div>
+        <p class="result-summary">{{ result.summary }}</p>
+        <div class="citations"><strong>Source references</strong>
+          @for (source of result.source_refs; track source) { <span class="source-chip">{{ source }}</span> }
+          @empty { <span class="misa-muted">No source references</span> }
+        </div>
+        @if (result.review_status === 'PENDING') {
+          <div class="review-actions">
+            <button class="misa-primary misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'ACCEPTED')">Accept result</button>
+            <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'REJECTED')">Reject result</button>
+          </div>
+        } @else { <span class="misa-pill">{{ result.review_status }}</span> }
+      </section>
+    }
+
+    <section class="misa-glass findings-panel">
+      <div class="panel-heading">
+        <div>
+          <p class="misa-eyebrow">EVIDENCE & FINDINGS</p>
+          <h2>Structured findings ({{ findingPage?.summary?.total || 0 }})</h2>
+        </div>
+        <span class="misa-muted">Iteration {{ iteration.iteration_number }}</span>
+      </div>
+      @if (findingError) { <div class="misa-banner error" role="alert">{{ findingError }}</div> }
+
+      <div class="finding-overview">
+        <article><strong>{{ findingPage?.summary?.total || 0 }}</strong><span>Findings</span></article>
+        <article><strong>{{ findingPage?.summary?.with_evidence || 0 }}</strong><span>With evidence</span></article>
+        <article><strong>{{ findingPage?.summary?.with_conflicts || 0 }}</strong><span>In conflicts</span></article>
+        <article><strong>{{ findingPage?.summary?.by_review_status?.ACCEPTED || 0 }}</strong><span>Accepted</span></article>
+      </div>
+      @if (findingPage?.summary?.by_category) {
+        <div class="category-summary">
+          <strong>Category summary</strong>
+          @for (entry of (findingPage?.summary?.by_category | keyvalue); track entry.key) {
+            <span class="source-chip">{{ categoryLabel(entry.key) }} · {{ entry.value }}</span>
+          }
+        </div>
+      }
+
+      <div class="finding-filters" aria-label="Finding filters">
+        <label class="field-label">Search
+          <input class="misa-input" [(ngModel)]="findingSearch" (ngModelChange)="onFindingFiltersChanged()" placeholder="Search title, statement or explanation" />
+        </label>
+        <label class="field-label">Category
+          <select class="misa-select" [(ngModel)]="findingCategory" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="">All categories</option>
+            @for (category of findingCategories; track category.key) { <option [value]="category.key">{{ category.label }}</option> }
+          </select>
+        </label>
+        <label class="field-label">Finding type
+          <select class="misa-select" [(ngModel)]="findingType" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="">All types</option>
+            <option value="OBSERVED_FACT">Observed fact</option>
+            <option value="ANALYSIS">Analysis</option>
+            <option value="INFERENCE">Inference</option>
+            <option value="UNCERTAIN">Uncertain</option>
+            <option value="CONFLICTING">Conflicting</option>
+          </select>
+        </label>
+        <label class="field-label">Confidence
+          <select class="misa-select" [(ngModel)]="findingConfidence" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="">All levels</option>
+            <option value="HIGH">High</option>
+            <option value="MEDIUM">Medium</option>
+            <option value="LOW">Low</option>
+            <option value="UNKNOWN">Unknown</option>
+          </select>
+        </label>
+        <label class="field-label">Review status
+          <select class="misa-select" [(ngModel)]="findingReviewStatus" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="">All statuses</option>
+            <option value="PENDING">Pending</option>
+            <option value="ACCEPTED">Accepted</option>
+            <option value="REJECTED">Rejected</option>
+            <option value="NEEDS_RESEARCH">Needs further research</option>
+          </select>
+        </label>
+        <label class="field-label">Sort by
+          <select class="misa-select" [(ngModel)]="findingSortBy" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="created_at">Date observed</option>
+            <option value="title">Title</option>
+            <option value="category">Category</option>
+            <option value="confidence_level">Confidence</option>
+            <option value="review_status">Review status</option>
+          </select>
+        </label>
+        <label class="field-label">Order
+          <select class="misa-select" [(ngModel)]="findingSortOrder" (ngModelChange)="onFindingFiltersChanged()">
+            <option value="desc">Newest first</option>
+            <option value="asc">Oldest first</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="bulk-review">
+        <label class="choice select-page">
+          <input type="checkbox" [checked]="allPageFindingsSelected" (change)="togglePageFindings($any($event.target).checked)" />
+          <span><strong>Select this page</strong><small>{{ selectedFindingIds.size }} selected</small></span>
+        </label>
+        <label class="field-label">Bulk decision
+          <select class="misa-select" [(ngModel)]="bulkDecision">
+            <option value="ACCEPTED">Accept</option>
+            <option value="REJECTED">Reject</option>
+            <option value="NEEDS_RESEARCH">Needs further research</option>
+          </select>
+        </label>
+        <label class="field-label bulk-note">Review note
+          <input class="misa-input" [(ngModel)]="bulkNote" maxlength="1000" placeholder="Optional note for this review" />
+        </label>
+        <button class="misa-quiet misa-small" type="button" [disabled]="selectedFindingIds.size === 0" (click)="previewBulkReview()">Preview bulk review</button>
+      </div>
+      @if (bulkPreview) {
+        <div class="bulk-preview" role="status">
+          <span>Preview: {{ bulkPreview.decision }} {{ bulkPreview.count }} finding(s); {{ bulkPreview.previously_accepted_count }} were previously accepted. Existing decisions will be retained in review history.</span>
+          <button class="misa-primary misa-small" type="button" [disabled]="bulkApplying" (click)="applyBulkReview()">
+            {{ bulkApplying ? 'Applying…' : 'Confirm and apply' }}
+          </button>
+        </div>
+      }
+
+      @if (findingLoading) {
+        <p class="misa-muted" aria-live="polite">Loading findings…</p>
+      } @else {
+        <div class="finding-grid">
+          @for (finding of findingPage?.items || []; track finding.id) {
+            <article class="finding-card">
+              <div class="finding-head">
+                <label class="finding-select" [attr.aria-label]="'Select ' + finding.title">
+                  <input type="checkbox" [checked]="selectedFindingIds.has(finding.id)" (change)="toggleFindingSelection(finding.id)" />
+                </label>
+                <button class="finding-open" type="button" (click)="openFinding(finding.id)">
+                  <span class="finding-title">{{ finding.title }}</span>
+                </button>
+                <span class="misa-pill" [class.simulated]="finding.is_simulated">{{ finding.is_simulated ? 'SIMULATED' : finding.review_status }}</span>
+              </div>
+              <div class="finding-tags">
+                <span class="source-chip">{{ categoryLabel(finding.category) }}</span>
+                <span class="source-chip">{{ finding.finding_type.replace('_', ' ') }}</span>
+                <span class="source-chip">Confidence {{ finding.confidence_level.toLowerCase() }}</span>
+              </div>
+              <p>{{ finding.statement }}</p>
+              <p class="confidence-note">{{ finding.confidence_explanation }}</p>
+              <div class="finding-meta">
+                <span>{{ finding.evidence_count }} evidence record(s)</span>
+                <span>{{ finding.conflict_count }} conflict(s)</span>
+                <span>Observed {{ finding.first_observed_at | date: 'mediumDate' }}</span>
+              </div>
+              <div class="review-actions">
+                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'ACCEPTED')">Accept</button>
+                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'REJECTED')">Reject</button>
+                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'NEEDS_RESEARCH')">Needs research</button>
+              </div>
+            </article>
+          } @empty {
+            <p class="empty-findings misa-muted">No findings match this iteration and filter.</p>
+          }
+        </div>
+      }
+      <div class="finding-pagination">
+        <span>{{ findingPage?.total || 0 }} total · Page {{ findingPageNumber }} of {{ findingPageCount }}</span>
+        <div>
+          <button class="misa-quiet misa-small" type="button" [disabled]="findingOffset === 0 || findingLoading" (click)="previousFindingPage()">Previous</button>
+          <button class="misa-quiet misa-small" type="button" [disabled]="!findingPage || findingOffset + findingLimit >= findingPage.total || findingLoading" (click)="nextFindingPage()">Next</button>
+        </div>
+      </div>
+    </section>
+
+    @if (findingDetail; as detail) {
+      <section class="misa-glass finding-detail">
+        <div class="panel-heading">
+          <div><p class="misa-eyebrow">FINDING DETAIL</p><h2>{{ detail.title }}</h2></div>
+          <button class="misa-quiet misa-small" type="button" (click)="closeFindingDetail()">Close</button>
+        </div>
+        <div class="finding-detail-grid">
+          <div>
+            <h3>Statement</h3>
+            <p class="detail-statement">{{ detail.statement }}</p>
+            <h3>Explanation</h3>
+            <p>{{ detail.explanation }}</p>
+            <div class="finding-tags">
+              <span class="source-chip">{{ categoryLabel(detail.category) }}</span>
+              <span class="source-chip">{{ detail.finding_type.replace('_', ' ') }}</span>
+              <span class="source-chip">{{ detail.confidence_level }} confidence</span>
+              <span class="source-chip">{{ detail.evidence_strength }} evidence strength</span>
+            </div>
+            <p class="confidence-note">{{ detail.confidence_explanation }}</p>
+            <p class="finding-meta">Iteration {{ detail.iteration_id }} · First observed {{ detail.first_observed_at | date: 'medium' }} · Last observed {{ detail.last_observed_at | date: 'medium' }}</p>
+            @if (detail.related_findings?.length) {
+              <h3>Related finding history</h3>
+              @for (related of detail.related_findings; track related.id) {
+                <p class="related-row">{{ related.relation_type.replace('_', ' ') }} · {{ related.title }}</p>
+              }
+            }
+            @if (detail.review_history?.length) {
+              <h3>Review history</h3>
+              @for (review of detail.review_history; track review.id) {
+                <p class="review-history-row">{{ review.previous_decision }} → {{ review.decision }} · {{ review.reviewed_at | date: 'medium' }} · {{ review.note || 'No note' }}</p>
+              }
+            }
+          </div>
+          <div>
+            <h3>Evidence ({{ detail.evidence_records.length }})</h3>
+            @for (evidence of detail.evidence_records; track evidence.id) {
+              <article class="evidence-card">
+                <strong>{{ evidence.source_label || evidence.source_ref }}</strong>
+                @if (evidence.original_url) { <a [href]="evidence.original_url" target="_blank" rel="noopener noreferrer">{{ evidence.original_url }}</a> }
+                @if (evidence.original_post_permalink) { <a [href]="evidence.original_post_permalink" target="_blank" rel="noopener noreferrer">Original post</a> }
+                @if (evidence.document_reference) { <span>Document: {{ evidence.document_reference }}</span> }
+                @if (evidence.content_location) { <span>Location: {{ evidence.content_location }}</span> }
+                @if (evidence.relevant_excerpt) { <blockquote>{{ evidence.relevant_excerpt }}</blockquote> }
+                <span>Collected {{ evidence.collected_at | date: 'medium' }}</span>
+                <span>Published {{ evidence.published_at ? (evidence.published_at | date: 'medium') : 'Date unavailable' }}</span>
+                <span>Access: {{ evidence.access_status }} · Agent: {{ evidence.agent_name }}</span>
+                @if (evidence.access_limitation) { <span class="access-limitation">{{ evidence.access_limitation }}</span> }
+                @if (evidence.is_simulated) { <span class="misa-pill simulated">SIMULATED EVIDENCE</span> }
+              </article>
+            } @empty {
+              <p class="misa-muted">No structured evidence records are available. Legacy evidence: {{ detail.legacy_evidence.length }}</p>
+            }
+          </div>
+        </div>
+        @for (conflict of detail.conflicts; track conflict.id) {
+          <p class="conflict-inline">This finding is part of a {{ conflict.status.toLowerCase().replace('_', ' ') }} conflict.</p>
+        }
+      </section>
+    }
+
+    @if (conflicts.length) {
+      <section class="misa-glass conflict-panel">
+        <div class="panel-heading"><div><p class="misa-eyebrow">CONFLICT REVIEW</p><h2>Contradictory claims ({{ conflicts.length }})</h2></div></div>
+        @for (conflict of conflicts; track conflict.id) {
+          <article class="conflict-card">
+            <div class="panel-heading">
+              <div><strong>{{ conflict.summary }}</strong><small>{{ conflict.status }} · {{ conflict.claim_key }}</small></div>
+              <span class="misa-pill">{{ conflict.review_status }}</span>
+            </div>
+            <div class="conflict-claims">
+              @for (claim of conflict.claims; track claim.id) {
+                <article class="conflict-claim">
+                  <strong>{{ claim.title }}</strong>
+                  <p>{{ claim.statement }}</p>
+                  <span>{{ claim.category }} · {{ claim.finding_type }} · {{ claim.confidence_level }}</span>
+                  @for (evidence of claim.evidence_records; track evidence.id) {
+                    <blockquote>
+                      <strong>{{ evidence.source_label || evidence.source_ref }}</strong>
+                      @if (evidence.original_url) { <a [href]="evidence.original_url" target="_blank" rel="noopener noreferrer">{{ evidence.original_url }}</a> }
+                      @if (evidence.relevant_excerpt) { <span>{{ evidence.relevant_excerpt }}</span> }
+                      <small>Collected {{ evidence.collected_at | date: 'medium' }} · Published {{ evidence.published_at ? (evidence.published_at | date: 'mediumDate') : 'unknown' }}</small>
+                      @if (evidence.source_authority) { <small>Source authority: {{ evidence.source_authority }}</small> }
+                    </blockquote>
+                  }
+                </article>
+              }
+            </div>
+            <label class="field-label">Conflict review note
+              <input class="misa-input" [(ngModel)]="conflictNote" maxlength="1000" placeholder="Record how the claims were assessed" />
+            </label>
+            <div class="review-actions">
+              <button class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'NEEDS_RESEARCH')">Needs further research</button>
+              <button class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'UNRESOLVED')">Leave unresolved</button>
+              <button class="misa-primary misa-small" type="button" (click)="reviewConflict(conflict.id, 'RESOLVED')">Mark resolved</button>
+            </div>
+            @for (review of conflict.review_history; track review.id) {
+              <p class="review-history-row">{{ review.previous_status }} → {{ review.new_status }} · {{ review.reviewed_at | date: 'medium' }} · {{ review.note || 'No note' }}</p>
+            }
+          </article>
+        }
+      </section>
+    }
+
+    @if (job.iterations?.length > 1) {
+      <section class="misa-glass comparison-panel">
+        <div class="panel-heading"><div><p class="misa-eyebrow">ITERATION-AWARE RESEARCH</p><h2>Compare iterations</h2></div></div>
+        <div class="comparison-controls">
+          <label class="field-label">Earlier iteration
+            <select class="misa-select" [(ngModel)]="compareFromIterationId">
+              @for (item of job.iterations; track item.id) { <option [value]="item.id">Iteration {{ item.iteration_number }}</option> }
+            </select>
+          </label>
+          <label class="field-label">Later iteration
+            <select class="misa-select" [(ngModel)]="compareToIterationId">
+              @for (item of job.iterations; track item.id) { <option [value]="item.id">Iteration {{ item.iteration_number }}</option> }
+            </select>
+          </label>
+          <button class="misa-primary misa-small" type="button" [disabled]="comparisonLoading" (click)="compareIterations()">
+            {{ comparisonLoading ? 'Comparing…' : 'Compare' }}
+          </button>
+        </div>
+        @if (comparisonError) { <div class="misa-banner error" role="alert">{{ comparisonError }}</div> }
+        @if (comparison; as changes) {
+          <div class="finding-overview">
+            <article><strong>{{ changes.summary.new }}</strong><span>New</span></article>
+            <article><strong>{{ changes.summary.repeated }}</strong><span>Repeated</span></article>
+            <article><strong>{{ changes.summary.updated }}</strong><span>Updated</span></article>
+            <article><strong>{{ changes.summary.uncertain }}</strong><span>Uncertain</span></article>
+          </div>
+          @for (change of changes.updated; track change.current.id) {
+            <div class="comparison-row">
+              <article><strong>Earlier</strong><p>{{ change.previous.statement }}</p><small>{{ change.previous.review_status }} · {{ change.previous.first_observed_at | date: 'mediumDate' }}</small></article>
+              <article><strong>Later{{ change.conflicting ? ' · conflict' : '' }}</strong><p>{{ change.current.statement }}</p><small>{{ change.current.review_status }} · {{ change.current.first_observed_at | date: 'mediumDate' }}</small></article>
+            </div>
+          }
+          @if (changes.evidence_added?.length) {
+            <h3>Evidence added</h3>
+            @for (evidence of changes.evidence_added; track evidence.finding_id + evidence.content_hash) {
+              <p class="review-history-row">{{ evidence.source_ref }} · {{ evidence.content_hash }}</p>
+            }
+          }
+          @if (changes.not_reobserved?.length) {
+            <h3>Not observed again (not automatically marked outdated)</h3>
+            @for (item of changes.not_reobserved; track item.id) { <p class="review-history-row">{{ item.title }} · {{ item.comparison_note }}</p> }
+          }
+          @if (changes.uncomparable?.length) {
+            <h3>Items without a stable claim key</h3>
+            @for (item of changes.uncomparable; track item.current?.id || item.previous?.id) { <p class="review-history-row">{{ item.current?.title || item.previous?.title }} · {{ item.comparison_note }}</p> }
+          }
+        }
+      </section>
+    }
+  }
+}

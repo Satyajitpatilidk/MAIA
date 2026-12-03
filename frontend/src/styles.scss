@@ -1,0 +1,356 @@
+:root,
+:root[data-theme='light'] {
+  --misa-bg: #f6f7fc;
+  --misa-surface: #ffffff;
+  --misa-surface-glass: #ffffffd9;
+  --misa-surface-muted: #f1f3f9;
+  --misa-text: #22233d;
+  --misa-text-secondary: #687087;
+  --misa-border: #e4e7f0;
+  --misa-input-bg: #fcfcff;
+  --misa-accent-bg: #f0edfc;
+  --misa-accent-text: #5a49b1;
+  --misa-toast-bg: #ffffff;
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --misa-bg: #111421;
+  --misa-surface: #1a2030;
+  --misa-surface-glass: #1a2030e6;
+  --misa-surface-muted: #232b3d;
+  --misa-text: #f4f6fc;
+  --misa-text-secondary: #aab2c5;
+  --misa-border: #313b50;
+  --misa-input-bg: #151a28;
+  --misa-accent-bg: #2a2452;
+  --misa-accent-text: #c9bcff;
+  --misa-toast-bg: #1a2030;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --misa-bg: #111421;
+    --misa-surface: #1a2030;
+    --misa-surface-glass: #1a2030e6;
+    --misa-surface-muted: #232b3d;
+    --misa-text: #f4f6fc;
+    --misa-text-secondary: #aab2c5;
+    --misa-border: #313b50;
+    --misa-input-bg: #151a28;
+    --misa-accent-bg: #2a2452;
+    --misa-accent-text: #c9bcff;
+    --misa-toast-bg: #1a2030;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--misa-bg);
+  color: var(--misa-text);
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* Shared Phase 3 & Shell Utility Classes */
+.misa-glass {
+  background: var(--misa-surface-glass);
+  border: 1px solid var(--misa-border);
+  border-radius: 17px;
+  box-shadow: 0 6px 24px rgba(52, 55, 112, 0.06);
+  backdrop-filter: blur(18px);
+}
+
+.misa-solid {
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: 14px;
+}
+
+.misa-eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  color: #827cae;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.misa-muted {
+  color: var(--misa-text-secondary);
+  font-size: 12px;
+}
+
+.misa-primary {
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 15px;
+  font-size: 12px;
+  font-weight: 700;
+  background: linear-gradient(110deg, #7057d9, #3978e8);
+  color: #fff;
+  box-shadow: 0 6px 16px rgba(98, 89, 206, 0.2);
+}
+
+.misa-primary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.misa-quiet {
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 15px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--misa-surface-muted);
+  color: var(--misa-text);
+}
+
+.misa-quiet:hover {
+  filter: brightness(0.96);
+}
+
+.misa-danger {
+  border: 0;
+  border-radius: 9px;
+  padding: 10px 15px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #fdebec;
+  color: #b52d43;
+}
+
+.misa-small {
+  padding: 7px 10px;
+  font-size: 11px;
+}
+
+.misa-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.misa-pill.direct {
+  background: #e6f7f0;
+  color: #1f7a56;
+}
+
+.misa-pill.indirect {
+  background: #e7f0ff;
+  color: #295eb8;
+}
+
+.misa-pill.potential {
+  background: #f5effe;
+  color: #6a44b8;
+}
+
+.misa-pill.simulated {
+  background: #fff5df;
+  color: #9e630b;
+}
+
+.misa-pill.rejected {
+  background: #fdebec;
+  color: #b52d43;
+}
+
+.misa-pill.pending {
+  background: #fff4e0;
+  color: #9b6010;
+}
+
+.misa-table-wrap {
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: 14px;
+  overflow: auto;
+}
+
+.misa-table-wrap table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.misa-table-wrap th,
+.misa-table-wrap td {
+  padding: 13px 15px;
+  text-align: left;
+  border-bottom: 1px solid var(--misa-border);
+  vertical-align: middle;
+}
+
+.misa-table-wrap th {
+  font-size: 10px;
+  color: var(--misa-text-secondary);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.misa-input,
+.misa-select,
+.misa-textarea {
+  border: 1px solid var(--misa-border);
+  background: var(--misa-input-bg);
+  border-radius: 9px;
+  padding: 10px 11px;
+  color: var(--misa-text);
+  font-size: 12px;
+  outline-color: #7057d9;
+}
+
+.misa-banner {
+  padding: 12px 16px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 16px;
+}
+
+.misa-banner.mock {
+  background: #fff8e6;
+  border: 1px solid #f0d794;
+  color: #6f4908;
+}
+
+.misa-banner.error {
+  background: #fff0f1;
+  border: 1px solid #f2b7c0;
+  color: #9b2639;
+}
+
+.misa-banner.info {
+  background: var(--misa-accent-bg);
+  border: 1px solid var(--misa-border);
+  color: var(--misa-accent-text);
+}
+
+.misa-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 18, 42, 0.55);
+  backdrop-filter: blur(5px);
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.misa-dialog {
+  width: min(560px, 100%);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 24px;
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: 17px;
+  color: var(--misa-text);
+}
+
+.misa-dialog.wide {
+  width: min(780px, 100%);
+}
+
+.notification-menu {
+  position: relative;
+}
+
+.account-button {
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+
+.notification-popover {
+  position: absolute;
+  right: 0;
+  top: 42px;
+  width: min(340px, calc(100vw - 28px));
+  max-height: 420px;
+  overflow: auto;
+  padding: 12px;
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(37, 36, 82, 0.15);
+  z-index: 10;
+}
+
+.notification-popover h3 {
+  margin: 4px 5px 9px;
+  font-size: 12px;
+}
+
+.notification-entry,
+.all-notifications {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  gap: 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  padding: 9px 7px;
+  color: var(--misa-text);
+  cursor: pointer;
+}
+
+.notification-entry:hover,
+.all-notifications:hover {
+  background: var(--misa-accent-bg);
+}
+
+.notification-entry b {
+  font-size: 11px;
+}
+
+.notification-entry small {
+  color: var(--misa-text-secondary);
+  font-size: 9px;
+  white-space: nowrap;
+}
+
+.notification-popover p {
+  padding: 9px;
+  font-size: 11px;
+  color: var(--misa-text-secondary);
+}
+
+.all-notifications {
+  color: var(--misa-accent-text);
+  font-size: 10px;
+  font-weight: 700;
+}

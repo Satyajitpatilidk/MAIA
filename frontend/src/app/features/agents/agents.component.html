@@ -1,0 +1,159 @@
+<section class="agents-hero">
+  <div>
+    <p class="agent-eyebrow">REGISTERED RESEARCH TOOLS</p>
+    <h1>Research Agents</h1>
+    <p class="agent-muted">Run a supported agent by itself against your approved research scope.</p>
+  </div>
+</section>
+
+@if (error) {
+  <div class="agent-alert" role="alert">{{ error }}</div>
+}
+
+@if (loading) {
+  <section class="agent-panel agent-loading" aria-live="polite">Loading registered agents…</section>
+} @else {
+  <section class="agent-list" aria-label="Registered research agents">
+    @for (agent of agents; track agent.name) {
+      <article class="agent-card" [class.selected]="selectedAgentName === agent.name">
+        <div class="agent-card-heading">
+          <div>
+            <h2>{{ agent.name.replace('_', ' ') }}</h2>
+            <p>{{ agent.responsibility }}</p>
+          </div>
+          <span class="agent-status" [class.unavailable]="!agent.available">
+            {{ agent.available ? 'Available' : 'Unavailable' }}
+          </span>
+        </div>
+        @if (!agent.available && agent.reason) {
+          <p class="agent-reason">{{ agent.reason }}</p>
+        }
+        @if (!agent.independent_run_supported && agent.independent_run_reason !== agent.reason) {
+          <p class="agent-reason">{{ agent.independent_run_reason || 'This agent is only available as part of a research workflow.' }}</p>
+        }
+        <button
+          type="button"
+          class="agent-select"
+          [disabled]="!agent.available || !agent.independent_run_supported"
+          (click)="selectedAgentName = agent.name"
+        >
+          {{ !agent.available ? 'Unavailable' : agent.independent_run_supported ? (selectedAgentName === agent.name ? 'Selected' : 'Use this agent') : 'Workflow only' }}
+        </button>
+      </article>
+    } @empty {
+      <p class="agent-panel">No research agents are registered.</p>
+    }
+  </section>
+
+  @if (selectedAgent?.available && selectedAgent?.independent_run_supported) {
+    <section class="agent-panel agent-form">
+      <div>
+        <p class="agent-eyebrow">RUN {{ selectedAgent?.name?.replace('_', ' ') | uppercase }}</p>
+        <h2>Choose the approved scope</h2>
+        <p class="agent-muted">This creates a private research run. Findings and evidence are saved with the run.</p>
+      </div>
+
+      <label class="agent-field">
+        Objective *
+        <textarea rows="3" [(ngModel)]="objective" placeholder="Describe what this agent should examine"></textarea>
+      </label>
+
+      <div class="agent-grid">
+        <label class="agent-field">
+          Company Context
+          <select [(ngModel)]="companyContextId" (ngModelChange)="changeCompanyContext()">
+            <option value="">No Company Context</option>
+            @for (context of options.company_contexts; track context.id) {
+              <option [value]="context.id">{{ context.name }}</option>
+            }
+          </select>
+        </label>
+        @if (selectedAgent?.name === 'discover') {
+          <label class="agent-field">
+            Geographic scope *
+            <select [(ngModel)]="geographicTier">
+              <option value="LOCAL">Local</option>
+              <option value="CITY">City</option>
+              <option value="STATE">State</option>
+              <option value="NATIONAL">National</option>
+              <option value="GLOBAL">Global</option>
+            </select>
+          </label>
+          <label class="agent-field">Country <input [(ngModel)]="country" /></label>
+          <label class="agent-field">State / region <input [(ngModel)]="state" /></label>
+          <label class="agent-field">City <input [(ngModel)]="city" /></label>
+        }
+      </div>
+
+      @if (selectedAgent?.name !== 'instagram') {
+        <div class="agent-selection">
+          <h3>Approved competitors</h3>
+          <div class="agent-choices">
+            @for (competitor of options.competitors; track competitor.id) {
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="selectedCompetitorIds.has(competitor.id)"
+                  (change)="toggleSelection(selectedCompetitorIds, competitor.id)"
+                />
+                <span>{{ competitor.name }}</span>
+              </label>
+            } @empty {
+              <p class="agent-muted">No approved competitors are available.</p>
+            }
+          </div>
+        </div>
+      }
+
+      @if (selectedAgent?.name === 'crawler' || companyContextId) {
+        <div class="agent-selection">
+          <h3>Approved website sources @if (selectedAgent?.name === 'crawler') { * }</h3>
+          <div class="agent-choices">
+            @for (source of visibleSources; track source.id) {
+              <label>
+                <input
+                  type="checkbox"
+                  [checked]="selectedSourceIds.has(source.id)"
+                  (change)="toggleSelection(selectedSourceIds, source.id)"
+                />
+                <span>{{ source.url }} <small>{{ source.status }}</small></span>
+              </label>
+            } @empty {
+              <p class="agent-muted">Select a Company Context with approved website sources.</p>
+            }
+          </div>
+        </div>
+      }
+
+      <div class="agent-selection">
+        <h3>Research focus *</h3>
+        <div class="agent-focus-grid">
+          @for (focus of options.research_focus; track focus.key) {
+            <label>
+              <input
+                type="checkbox"
+                [checked]="selectedFocus.has(focus.key)"
+                (change)="toggleSelection(selectedFocus, focus.key)"
+              />
+              <span>{{ focus.label }}</span>
+            </label>
+          }
+        </div>
+      </div>
+
+      @if (selectedAgent?.name === 'instagram') {
+        <p class="agent-note">Instagram runs use the configured shared account and are read-only. Select a Company Context to associate this run with your workspace.</p>
+      }
+      @if (selectedAgent?.name === 'discover') {
+        <p class="agent-note">Competitor Discovery uses deterministic mock data; generated candidate findings are labeled as simulated.</p>
+      }
+
+      <div class="agent-form-footer">
+        <span class="agent-muted">Only the selected context, approved sources, and focus areas are passed to this agent.</span>
+        <button type="button" class="agent-primary" [disabled]="!canSubmit" (click)="runAgent()">
+          {{ submitting ? 'Starting…' : 'Run agent independently' }}
+        </button>
+      </div>
+    </section>
+  }
+}

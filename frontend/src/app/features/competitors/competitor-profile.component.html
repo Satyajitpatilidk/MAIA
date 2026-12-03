@@ -1,0 +1,396 @@
+<div class="back-bar">
+  <a class="misa-quiet link-btn" routerLink="/competitors">← Back to Competitor Directory</a>
+  <span class="misa-muted">Approved competitor profile</span>
+</div>
+
+@if (notice) {
+  <div class="misa-banner info" role="status">{{ notice }}</div>
+}
+@if (error) {
+  <div class="misa-banner error" role="alert">{{ error }}</div>
+}
+
+@if (loading) {
+  <div class="misa-glass empty-box"><p class="misa-muted">Loading competitor profile…</p></div>
+} @else if (data && competitor) {
+  <section class="misa-glass profile-hero">
+    <div class="avatar-box">{{ competitor.name.slice(0, 1).toUpperCase() }}</div>
+    <div class="hero-main">
+      <div class="badge-row">
+        <span class="misa-pill" [ngClass]="(competitor.classification || 'potential').toLowerCase()">
+          {{ competitor.classification || 'UNCLASSIFIED' }}
+        </span>
+        @if (competitor.geographic_tier) {
+          <span class="misa-pill">{{ competitor.geographic_tier }}</span>
+        }
+        @if (competitor.is_simulated) {
+          <span class="misa-pill simulated">MOCK / SIMULATED ORIGIN</span>
+        }
+      </div>
+      <h1>{{ competitor.name }}</h1>
+      <p class="misa-muted">
+        {{ competitor.industry || 'Industry not set' }}
+        @if (data.overview.location_label) {
+          · {{ data.overview.location_label }}
+        }
+        @if (competitor.website) {
+          · <a class="ext-link" [href]="competitor.website" target="_blank" rel="noreferrer">{{ competitor.website }}</a>
+        }
+      </p>
+      <p class="misa-muted meta-line">
+        Added {{ competitor.created_at | date: 'mediumDate' }}
+        · Approved {{ competitor.approved_at ? (competitor.approved_at | date: 'mediumDate') : 'Manual entry' }}
+        · {{ competitor.last_researched_at ? ('Last researched ' + (competitor.last_researched_at | date: 'medium')) : 'Not yet researched' }}
+      </p>
+    </div>
+    <button class="misa-primary" type="button" (click)="activeTab = 'Company Information'; startEditInfo()">
+      Edit Information
+    </button>
+  </section>
+
+  <!-- Desktop Horizontal Tabs -->
+  <nav class="desktop-tabs" aria-label="Competitor profile sections">
+    @for (t of tabs; track t) {
+      <button type="button" [class.current]="activeTab === t" (click)="activeTab = t">{{ t }}</button>
+    }
+  </nav>
+
+  <!-- Mobile Compact Dropdown Navigation -->
+  <div class="mobile-tab-bar">
+    <label class="misa-muted" for="mobile-profile-tab">Profile Section</label>
+    <select id="mobile-profile-tab" class="misa-select" [(ngModel)]="activeTab">
+      @for (t of tabs; track t) {
+        <option [value]="t">{{ t }}</option>
+      }
+    </select>
+  </div>
+
+  <!-- 1. Overview -->
+  @if (activeTab === 'Overview') {
+    <div class="two-col-grid">
+      <section class="misa-glass panel">
+        <p class="misa-eyebrow">PROFILE OVERVIEW</p>
+        <h2>Summary & Research Status</h2>
+        <p class="body-copy">{{ data.overview.summary_note }}</p>
+        @if (competitor.classification_reason) {
+          <div class="reason-box">
+            <strong>Classification rationale:</strong> {{ competitor.classification_reason }}
+          </div>
+        }
+        @if (data.overview.uncertainty) {
+          <p class="misa-muted">{{ data.overview.uncertainty }}</p>
+        }
+      </section>
+
+      <section class="misa-glass panel">
+        <p class="misa-eyebrow">COVERAGE METRICS</p>
+        <h2>Recorded Footprint</h2>
+        <div class="stat-grid">
+          <div><b>{{ data.overview.offerings_count }}</b><small>Products & Services</small></div>
+          <div><b>{{ data.overview.evidence_count }}</b><small>Discovery Evidence</small></div>
+          <div><b>{{ data.overview.approved_crawl_urls_count }}</b><small>Approved Crawl URLs</small></div>
+          <div><b>{{ data.overview.researched ? 'Yes' : 'No' }}</b><small>Deep Research Run</small></div>
+        </div>
+        @if (competitor.product_service_overlap?.length) {
+          <p class="misa-muted">Overlap areas: {{ competitor.product_service_overlap.join(', ') }}</p>
+        }
+      </section>
+    </div>
+  }
+
+  <!-- 2. Company Information -->
+  @if (activeTab === 'Company Information') {
+    <section class="misa-glass panel">
+      <div class="panel-head">
+        <div>
+          <p class="misa-eyebrow">COMPETITOR PROFILE</p>
+          <h2>Company Information</h2>
+        </div>
+        @if (!editingInfo) {
+          <button class="misa-quiet" type="button" (click)="startEditInfo()">Edit details</button>
+        } @else {
+          <div class="btn-row">
+            <button class="misa-quiet" type="button" (click)="cancelEditInfo()">Cancel</button>
+            <button class="misa-primary" type="button" [disabled]="saving" (click)="saveInfo()">
+              {{ saving ? 'Saving…' : 'Save changes' }}
+            </button>
+          </div>
+        }
+      </div>
+
+      <details class="info-section" open>
+        <summary>Basic Information</summary>
+        <div class="form-grid">
+          <label>Company name <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.name" /></label>
+          <label>Website <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.website" /></label>
+          <label>Industry <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.industry" /></label>
+          <label>
+            Classification
+            <select class="misa-select" [disabled]="!editingInfo" [(ngModel)]="infoForm.classification">
+              <option value="DIRECT">Direct</option>
+              <option value="INDIRECT">Indirect</option>
+              <option value="POTENTIAL">Potential</option>
+            </select>
+          </label>
+          <label>
+            Geographic Tier
+            <select class="misa-select" [disabled]="!editingInfo" [(ngModel)]="infoForm.geographic_tier">
+              <option value="">Not specified</option>
+              <option value="LOCAL">Local</option>
+              <option value="CITY">City</option>
+              <option value="STATE">State</option>
+              <option value="NATIONAL">National</option>
+              <option value="GLOBAL">Global</option>
+            </select>
+          </label>
+          <label>City <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.city" /></label>
+          <label>State <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.state" /></label>
+          <label>Country <input class="misa-input" [disabled]="!editingInfo" [(ngModel)]="infoForm.country" /></label>
+        </div>
+      </details>
+
+      <details class="info-section" open>
+        <summary>Business Identity</summary>
+        <div class="form-grid">
+          <label>Short description <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.description"></textarea></label>
+          <label>Business description <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.business_description"></textarea></label>
+          <label>Mission <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.mission"></textarea></label>
+          <label>Vision <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.vision"></textarea></label>
+          <label>Background <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.background"></textarea></label>
+          <label>Founded year <input class="misa-input" type="number" [disabled]="!editingInfo" [(ngModel)]="infoForm.profile.founded_year" /></label>
+        </div>
+      </details>
+
+      <details class="info-section" open>
+        <summary>Market Positioning</summary>
+        <div class="form-grid">
+          <label>Market positioning <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.market_positioning"></textarea></label>
+          <label>Differentiators <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.profile.differentiators"></textarea></label>
+          <label>Classification reason <textarea class="misa-textarea" [disabled]="!editingInfo" rows="2" [(ngModel)]="infoForm.classification_reason"></textarea></label>
+        </div>
+      </details>
+
+      <div class="misa-banner info">
+        {{ data.company_information.reader_suggestions.note }}
+      </div>
+    </section>
+  }
+
+  <!-- 3. Products & Services -->
+  @if (activeTab === 'Products & Services') {
+    <section class="misa-glass panel">
+      <div class="panel-head">
+        <div>
+          <p class="misa-eyebrow">OFFERINGS</p>
+          <h2>Products & Services</h2>
+        </div>
+        <div class="btn-row">
+          <button class="misa-quiet" type="button" (click)="openAddOffering('PRODUCT')">＋ Add Product</button>
+          <button class="misa-primary" type="button" (click)="openAddOffering('SERVICE')">＋ Add Service</button>
+        </div>
+      </div>
+
+      <div class="offering-block">
+        <h3>Products ({{ products().length }})</h3>
+        <div class="offering-grid">
+          @for (item of products(); track item.id) {
+            <article class="misa-solid offering-card">
+              <span class="misa-pill">PRODUCT</span>
+              <h4>{{ item.name }}</h4>
+              <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
+              <div class="btn-row">
+                <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
+                <button class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
+              </div>
+            </article>
+          } @empty {
+            <p class="misa-muted">No products recorded for this competitor yet.</p>
+          }
+        </div>
+      </div>
+
+      <div class="offering-block">
+        <h3>Services ({{ services().length }})</h3>
+        <div class="offering-grid">
+          @for (item of services(); track item.id) {
+            <article class="misa-solid offering-card">
+              <span class="misa-pill">SERVICE</span>
+              <h4>{{ item.name }}</h4>
+              <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
+              <div class="btn-row">
+                <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
+                <button class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
+              </div>
+            </article>
+          } @empty {
+            <p class="misa-muted">No services recorded for this competitor yet.</p>
+          }
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- 4. Website Analysis -->
+  @if (activeTab === 'Website Analysis') {
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">WEBSITE ANALYSIS BOUNDARY</p>
+      <h2>Website Analysis</h2>
+      <div class="misa-banner info">{{ data.website_analysis.note }}</div>
+      <p class="misa-muted">
+        Status: <strong>{{ data.website_analysis.status }}</strong> · Collected pages: {{ data.website_analysis.pages.length }}
+      </p>
+      <h3>Explicitly Approved Crawl URLs ({{ data.website_analysis.approved_crawl_urls.length }})</h3>
+      @if (data.website_analysis.approved_crawl_urls.length) {
+        <div class="misa-table-wrap">
+          <table>
+            <thead><tr><th>URL</th><th>Scope</th><th>Status</th><th>Approved At</th></tr></thead>
+            <tbody>
+              @for (u of data.website_analysis.approved_crawl_urls; track u.id) {
+                <tr>
+                  <td>{{ u.url }}</td>
+                  <td>{{ u.scope }}</td>
+                  <td><span class="misa-pill">{{ u.status }}</span></td>
+                  <td>{{ u.approved_at | date: 'medium' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="misa-muted">No crawl URLs have been approved for this competitor. Approve URLs in the Sources & Evidence tab.</p>
+      }
+    </section>
+  }
+
+  <!-- 5. Social Media -->
+  @if (activeTab === 'Social Media') {
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">SOCIAL MEDIA BOUNDARY</p>
+      <h2>Social Media</h2>
+      <div class="misa-banner info">{{ data.social_media.note }}</div>
+      <p class="misa-muted">Supported platforms: {{ data.social_media.platforms.join(', ') }} · Accounts: 0 · Posts collected: 0</p>
+    </section>
+  }
+
+  <!-- 6. Marketing Insights -->
+  @if (activeTab === 'Marketing Insights') {
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">MARKETING INSIGHTS BOUNDARY</p>
+      <h2>Marketing Insights</h2>
+      <div class="misa-banner info">{{ data.marketing_insights.note }}</div>
+      <p class="misa-muted">Status: {{ data.marketing_insights.status }} · Persisted insights: 0</p>
+    </section>
+  }
+
+  <!-- 7. Research History -->
+  @if (activeTab === 'Research History') {
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">RESEARCH HISTORY BOUNDARY</p>
+      <h2>Research History</h2>
+      <div class="misa-banner info">{{ data.research_history.note }}</div>
+      <p class="misa-muted">Status: {{ data.research_history.status }} · Completed runs: 0</p>
+    </section>
+  }
+
+  <!-- 8. Sources & Evidence -->
+  @if (activeTab === 'Sources & Evidence') {
+    <section class="misa-glass panel">
+      <p class="misa-eyebrow">DISCOVERY PROVENANCE & URL PERMISSIONS</p>
+      <h2>Sources & Evidence</h2>
+
+      <div class="url-approval-box misa-solid">
+        <h3>Explicit Crawl-URL Approval</h3>
+        <p class="misa-muted">
+          Approving a competitor into the directory is NOT permission to crawl its website. Explicitly approve or revoke crawl URLs below.
+        </p>
+        <div class="url-form-row">
+          <input class="misa-input url-input" [(ngModel)]="crawlUrlInput" placeholder="https://competitor.example" />
+          <button class="misa-primary" type="button" [disabled]="saving || !crawlUrlInput.trim()" (click)="approveCrawlUrl()">
+            Approve URL for Crawl
+          </button>
+        </div>
+
+        @if (data.sources_evidence.url_approvals.length) {
+          <div class="misa-table-wrap" style="margin-top: 14px;">
+            <table>
+              <thead><tr><th>Approved URL</th><th>Scope</th><th>Status</th><th>Approved At</th><th>Action</th></tr></thead>
+              <tbody>
+                @for (u of data.sources_evidence.url_approvals; track u.id) {
+                  <tr>
+                    <td>{{ u.url }}</td>
+                    <td>{{ u.scope }}</td>
+                    <td><span class="misa-pill" [ngClass]="u.status === 'REVOKED' ? 'rejected' : 'direct'">{{ u.status }}</span></td>
+                    <td>{{ u.approved_at | date: 'medium' }}</td>
+                    <td>
+                      @if (u.status === 'APPROVED') {
+                        <button class="misa-danger misa-small" type="button" (click)="revokeCrawlUrl(u.id)">Revoke</button>
+                      } @else {
+                        <span class="misa-muted">Revoked</span>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
+      </div>
+
+      <h3 style="margin-top: 22px;">Supporting Discovery Evidence ({{ data.sources_evidence.evidence.length }})</h3>
+      @if (data.sources_evidence.evidence.length) {
+        <div class="misa-table-wrap">
+          <table>
+            <thead><tr><th>Reference</th><th>Mode</th><th>Excerpt</th><th>Captured</th></tr></thead>
+            <tbody>
+              @for (ev of data.sources_evidence.evidence; track ev.id) {
+                <tr>
+                  <td>
+                    <strong>{{ ev.title || ev.source_reference }}</strong>
+                    <div class="misa-muted">{{ ev.source_reference }}</div>
+                  </td>
+                  <td>
+                    <span class="misa-pill" [ngClass]="ev.is_simulated ? 'simulated' : ''">{{ ev.provider_mode }}</span>
+                  </td>
+                  <td>{{ ev.excerpt || '—' }}</td>
+                  <td>{{ ev.captured_at | date: 'medium' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p class="misa-muted">No discovery evidence attached to this competitor yet.</p>
+      }
+    </section>
+  }
+}
+
+@if (offeringModalOpen) {
+  <div class="misa-modal-backdrop" (click)="offeringModalOpen = false">
+    <section class="misa-dialog" (click)="$event.stopPropagation()">
+      <p class="misa-eyebrow">{{ editingOfferingId ? 'EDIT OFFERING' : 'ADD OFFERING' }}</p>
+      <h2>{{ offeringForm.offering_type === 'PRODUCT' ? 'Competitor Product' : 'Competitor Service' }}</h2>
+      <form class="offering-form" (ngSubmit)="saveOffering()">
+        <label>
+          Type
+          <select class="misa-select" name="offering_type" [(ngModel)]="offeringForm.offering_type">
+            <option value="PRODUCT">Product</option>
+            <option value="SERVICE">Service</option>
+          </select>
+        </label>
+        <label>
+          Name *
+          <input class="misa-input" name="name" [(ngModel)]="offeringForm.name" required />
+        </label>
+        <label>
+          Description
+          <textarea class="misa-textarea" name="description" rows="3" [(ngModel)]="offeringForm.description"></textarea>
+        </label>
+        <div class="btn-row end">
+          <button class="misa-quiet" type="button" (click)="offeringModalOpen = false">Cancel</button>
+          <button class="misa-primary" type="submit" [disabled]="saving">Save</button>
+        </div>
+      </form>
+    </section>
+  </div>
+}

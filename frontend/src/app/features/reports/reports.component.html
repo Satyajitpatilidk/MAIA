@@ -1,0 +1,266 @@
+<section class="reports-page">
+  <header class="hero">
+    <div>
+      <p class="eyebrow">{{ mode === 'reports' ? 'EVIDENCE-BACKED OUTPUTS' : 'PRIVATE STORAGE' }}</p>
+      <h1>{{ mode === 'reports' ? 'Reports & Analysis' : 'Files & Downloads' }}</h1>
+      <p class="muted">
+        {{ mode === 'reports'
+          ? 'Create versioned reports from saved, accepted research findings and their evidence.'
+          : 'Browse private company documents and generated research exports.' }}
+      </p>
+    </div>
+    <div class="page-actions">
+      <button class="quiet" [class.active]="mode === 'reports'" (click)="navigate('reports')">Reports</button>
+      <button class="quiet" [class.active]="mode === 'files'" (click)="navigate('files')">Files</button>
+      @if (mode === 'reports' && !selectedReport) {
+        <button class="primary" (click)="startReport()" [disabled]="!canCreateReport">＋ New report</button>
+      }
+    </div>
+  </header>
+
+  @if (error) { <div class="error-banner" role="alert">{{ error }}</div> }
+  @if (notice) { <div class="notice-banner" role="status">{{ notice }}</div> }
+  @if (loading) {
+    <div class="panel glass loading-state" role="status">Loading your private records…</div>
+  } @else if (mode === 'reports') {
+    @if (selectedReport) {
+      <div class="back-row">
+        <button class="quiet" (click)="closeReport()">← All reports</button>
+        <div class="page-actions">
+          <span class="status-chip" [class.failed]="selectedReport.status === 'FAILED'">{{ selectedReport.status }}</span>
+          <button class="primary" (click)="startNewVersion()">＋ New version</button>
+        </div>
+      </div>
+      <section class="panel glass report-detail">
+        <div class="panel-heading">
+          <div>
+            <p class="eyebrow">{{ selectedReport.report_type.replaceAll('_', ' ') }}</p>
+            <h2>{{ selectedReport.title }}</h2>
+            <p class="muted">Updated {{ selectedReport.updated_at | date:'medium' }}</p>
+          </div>
+        </div>
+        @if (selectedReport.versions?.length) {
+          <div class="version-strip" aria-label="Report versions">
+            @for (version of selectedReport.versions; track version.id) {
+              <button class="version-chip" [class.selected]="selectedVersion?.version_id === version.id"
+                (click)="selectVersion(version)">
+                Version {{ version.version_number }} · {{ version.status }}
+              </button>
+            }
+          </div>
+        }
+        @if (selectedVersion) {
+          <div class="version-summary">
+            <span>Iteration {{ selectedVersion.content?.iteration_number || selectedVersion.version_number }}</span>
+            <span>{{ selectedVersion.content?.counts?.selected_findings || 0 }} accepted findings</span>
+            @if (selectedVersion.content?.is_simulated) { <span class="simulated">SIMULATED DATA INCLUDED</span> }
+          </div>
+          @if (selectedVersion.status === 'GENERATING') {
+            <p class="muted" role="status">Exports are still being generated. Refresh to check again.</p>
+          }
+          @if (selectedVersion.status === 'FAILED') {
+            <p class="error-inline">{{ selectedVersion.error_message || 'Export generation failed.' }}</p>
+          }
+          <div class="export-list">
+            @for (file of selectedVersion.files || []; track file.id) {
+              <div class="export-row">
+                <div><strong>{{ file.format }}</strong><small>{{ file.filename }} · {{ file.size_bytes | number }} bytes</small></div>
+                <button class="quiet small" (click)="download(file)">Download</button>
+              </div>
+            } @empty {
+              <p class="muted">No completed export files are available for this version.</p>
+            }
+          </div>
+          @for (section of selectedVersion.content?.sections || []; track section.key) {
+            <article class="content-section">
+              <h3>{{ section.title }}</h3>
+              @for (paragraph of section.paragraphs || []; track $index) { <p>{{ paragraph }}</p> }
+              @for (item of section.items || []; track item.id || item.reference || item.title || $index) {
+                <div class="content-item">
+                  @if (item.title) { <strong>{{ item.title }}</strong> }
+                  @if (item.statement) { <p>{{ item.statement }}</p> }
+                  @if (item.note) { <p>{{ item.note }}</p> }
+                  @if (item.reference) {
+                    <p><b>{{ item.reference }}</b> · {{ item.label }} <span>{{ item.url }}</span></p>
+                  }
+                </div>
+              }
+            </article>
+          }
+          @if (selectedVersion.content?.sources?.length) {
+            <section class="sources">
+              <h3>Evidence sources</h3>
+              @for (source of selectedVersion.content.sources; track source.id) {
+                <article class="source-row">
+                  <b>{{ source.reference }}</b>
+                  <div><strong>{{ source.label }}</strong><small>{{ source.source_type }} · {{ source.access_status }}</small>
+                    @if (source.url) { <small>{{ source.url }}</small> }
+                    @if (source.excerpt) { <p>{{ source.excerpt }}</p> }
+                  </div>
+                  @if (source.is_simulated) { <span class="simulated">SIMULATED</span> }
+                </article>
+              }
+            </section>
+          }
+        }
+      </section>
+    } @else {
+      <div class="toolbar glass">
+        <label class="search">⌕ <input aria-label="Search reports" placeholder="Search reports by title"
+          [(ngModel)]="reportSearch" (keyup.enter)="searchReports()"></label>
+        <select aria-label="Filter reports by type" [(ngModel)]="reportTypeFilter" (ngModelChange)="searchReports()">
+          <option value="">All report types</option>
+          @for (type of options.report_types; track type) { <option [value]="type">{{ type.replaceAll('_', ' ') }}</option> }
+        </select>
+        <select aria-label="Filter reports by status" [(ngModel)]="reportStatusFilter" (ngModelChange)="searchReports()">
+          <option value="">All statuses</option><option value="READY">Ready</option>
+          <option value="GENERATING">Generating</option><option value="FAILED">Failed</option>
+        </select>
+        <button class="quiet" (click)="searchReports()">Apply</button>
+      </div>
+      <section class="panel glass">
+        <div class="panel-heading"><div><h2>Saved reports</h2><p class="muted">Private to your account · {{ reportTotal }} total</p></div></div>
+        @for (report of reports; track report.id) {
+          <article class="report-row">
+            <div class="report-mark">▤</div>
+            <div class="report-info">
+              <button class="report-title" (click)="openReport(report.id)">{{ report.title }}</button>
+              <small>{{ report.report_type.replaceAll('_', ' ') }} · Updated {{ report.updated_at | date:'mediumDate' }}</small>
+              @if (report.latest_version) {
+                <small>Version {{ report.latest_version.version_number }} · {{ report.latest_version.files?.length || 0 }} export(s)</small>
+              }
+            </div>
+            <span class="status-chip" [class.failed]="report.status === 'FAILED'">{{ report.status }}</span>
+            <button class="quiet small" (click)="openReport(report.id)">Open</button>
+          </article>
+        } @empty {
+          <div class="empty-state">
+            <div class="empty-icon">▤</div><h3>No reports yet</h3>
+            <p class="muted">Reports use saved, accepted findings and their linked evidence. No new research is run during report creation.</p>
+            <button class="primary" (click)="startReport()" [disabled]="!canCreateReport">Create a report</button>
+            @if (!canCreateReport) { <p class="muted">Complete a research job with accepted findings before creating a compatible report.</p> }
+          </div>
+        }
+        @if (reportTotal > pageSize) {
+          <div class="pagination">
+            <span>Showing {{ reportOffset + 1 }}–{{ reportOffset + reports.length }} of {{ reportTotal }}</span>
+            <div><button class="quiet small" [disabled]="reportOffset === 0" (click)="previousPage()">Previous</button>
+              <button class="quiet small" [disabled]="reportOffset + pageSize >= reportTotal" (click)="nextPage()">Next</button></div>
+          </div>
+        }
+      </section>
+    }
+  } @else {
+    @if (selectedFile) {
+      <div class="back-row"><button class="quiet" (click)="closeFile()">← All files</button></div>
+      <section class="panel glass file-preview">
+        <div class="panel-heading">
+          <div><p class="eyebrow">{{ selectedFile.file.category.replaceAll('_', ' ') }}</p>
+            <h2>{{ selectedFile.file.filename }}</h2><p class="muted">{{ selectedFile.file.size_bytes | number }} bytes · {{ selectedFile.file.content_type || 'Unknown type' }}</p>
+          </div>
+          <button class="primary" (click)="download(selectedFile.file)">Download</button>
+        </div>
+        @if (selectedFile.text) {
+          <pre class="document-text">{{ selectedFile.text }}</pre>
+        } @else if (selectedFile.content) {
+          <p class="muted">This preview is the saved report snapshot; download the file to view its exported layout.</p>
+          @for (section of selectedFile.content.sections || []; track section.key) {
+            <article class="content-section"><h3>{{ section.title }}</h3>
+              @for (paragraph of section.paragraphs || []; track $index) { <p>{{ paragraph }}</p> }
+              @for (item of section.items || []; track item.id || item.reference || item.title || $index) {
+                <div class="content-item"><strong>{{ item.title || item.reference || item.label }}</strong><p>{{ item.statement || item.note || item.excerpt }}</p></div>
+              }
+            </article>
+          }
+        } @else {
+          <p class="muted">No text preview is available for this file.</p>
+        }
+      </section>
+    } @else {
+      <div class="toolbar glass">
+        <label class="search">⌕ <input aria-label="Search files" placeholder="Search filenames"
+          [(ngModel)]="fileSearch" (keyup.enter)="searchFiles()"></label>
+        <select aria-label="Filter by category" [(ngModel)]="fileCategory">
+          <option value="">All file types</option><option value="COMPANY_DOCUMENT">Company documents</option>
+          <option value="GENERATED_REPORT">Generated reports</option>
+        </select>
+        <button class="quiet" (click)="searchFiles()">Apply</button>
+      </div>
+      <section class="panel glass">
+        <div class="panel-heading"><div><h2>Private files</h2><p class="muted">Company documents and generated reports · {{ fileTotal }} total</p></div></div>
+        @for (file of files; track file.id) {
+          <article class="report-row">
+            <div class="report-mark">▧</div><div class="report-info">
+              <button class="report-title" (click)="openFile(file)">{{ file.filename }}</button>
+              <small>{{ file.category.replaceAll('_', ' ') }} · {{ file.created_at | date:'medium' }}</small>
+              <small>{{ file.content_type || 'Unknown type' }} · {{ file.size_bytes | number }} bytes</small>
+            </div>
+            @if (file.format) { <span class="format-tag">{{ file.format }}</span> }
+            <button class="quiet small" (click)="openFile(file)">Preview</button>
+            <button class="quiet small" (click)="download(file)">Download</button>
+          </article>
+        } @empty {
+          <div class="empty-state"><div class="empty-icon">▧</div><h3>No files found</h3>
+            <p class="muted">Generated report exports and private company documents appear here.</p></div>
+        }
+        @if (fileTotal > pageSize) {
+          <div class="pagination">
+            <span>Showing {{ fileOffset + 1 }}–{{ fileOffset + files.length }} of {{ fileTotal }}</span>
+            <div><button class="quiet small" [disabled]="fileOffset === 0" (click)="previousPage()">Previous</button>
+              <button class="quiet small" [disabled]="fileOffset + pageSize >= fileTotal" (click)="nextPage()">Next</button></div>
+          </div>
+        }
+      </section>
+    }
+  }
+</section>
+
+@if (reportFormOpen) {
+  <div class="modal-backdrop" (click)="closeReportForm()">
+    <section class="dialog glass wide-dialog" role="dialog" aria-modal="true" aria-labelledby="report-form-title"
+      (click)="$event.stopPropagation()">
+      <div class="panel-heading"><div><p class="eyebrow">{{ creatingVersion ? 'VERSIONED SNAPSHOT' : 'FROM SAVED RESEARCH' }}</p>
+        <h2 id="report-form-title">{{ creatingVersion ? 'Create a new report version' : 'Create a report' }}</h2></div>
+        <button class="quiet small" (click)="closeReportForm()">Close</button>
+      </div>
+      @if (!creatingVersion) {
+        <label class="field-label">Completed research job
+          <select [(ngModel)]="formJobId" (ngModelChange)="onJobChanged()">
+            @for (job of options.jobs; track job.id) { <option [value]="job.id">{{ job.objective }}</option> }
+          </select>
+        </label>
+        <label class="field-label">Report title<input [(ngModel)]="formTitle" maxlength="240" placeholder="e.g. Q2 competitor analysis"></label>
+        <label class="field-label">Report type
+          <select [(ngModel)]="formReportType">
+            @for (type of selectedJob?.available_report_types || []; track type) { <option [value]="type">{{ type.replaceAll('_', ' ') }}</option> }
+          </select>
+        </label>
+      } @else {
+        <div class="selected-job"><strong>{{ selectedReport.title }}</strong><small>Research job: {{ selectedJob?.objective || selectedReport.research_job_id }}</small></div>
+      }
+      @if (selectedJob?.competitors?.length) {
+        <fieldset class="selection-block"><legend>Approved competitors in this research scope</legend>
+          @for (competitor of selectedJob.competitors; track competitor.id) {
+            <label class="check-label"><input type="checkbox" [checked]="selectedCompetitorIds.has(competitor.id)"
+              (change)="toggleCompetitor(competitor.id)"><span>{{ competitor.name }}</span></label>
+          }
+        </fieldset>
+      }
+      <fieldset class="selection-block"><legend>Export formats</legend>
+        <div class="format-options">
+          @for (format of options.formats; track format) {
+            <label class="check-label"><input type="checkbox" [checked]="selectedFormats.has(format)"
+              (change)="toggleFormat(format)"><span>{{ format }}</span></label>
+          }
+        </div>
+      </fieldset>
+      <p class="hint">Only accepted findings and their persisted evidence are included. Report creation does not rerun research. Simulated data remains labeled.</p>
+      <div class="dialog-actions">
+        <button class="quiet" (click)="closeReportForm()">Cancel</button>
+        <button class="primary" [disabled]="submitting" (click)="submitReport()">
+          {{ submitting ? 'Saving…' : creatingVersion ? 'Create version' : 'Generate report' }}
+        </button>
+      </div>
+    </section>
+  </div>
+}
