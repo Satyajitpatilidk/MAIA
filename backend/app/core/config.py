@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from typing import Literal
 
-from pydantic import AliasChoices, Field, SecretStr, field_validator
+from pydantic import AliasChoices, Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL, make_url
 from sqlalchemy.exc import ArgumentError
@@ -16,6 +16,7 @@ from dotenv import dotenv_values
 # Project root = the folder holding docker-compose.yml and .env
 # (this file lives at backend/app/core/config.py, so the root is 3 levels up)
 ROOT_DIR = Path(__file__).resolve().parents[3]
+POSTGRESQL_DRIVER = "postgresql+psycopg"
 
 
 def _environment_value(name: str, default: str = "") -> str:
@@ -117,8 +118,22 @@ def _validate_database_url(value: str) -> str:
     except (ArgumentError, TypeError, ValueError):
         raise ValueError("DATABASE_URL must be a valid SQLAlchemy database URL") from None
     dialect = url.drivername.partition("+")[0]
-    if dialect not in {"sqlite", "mssql"}:
-        raise ValueError("DATABASE_URL is not allowed for application database access; SQL Server MISA is required")
+    if dialect not in {"sqlite", "mssql", "postgresql"}:
+        raise ValueError("Unsupported application database URL")
+    if dialect == "postgresql":
+        if url.drivername != POSTGRESQL_DRIVER:
+            raise ValueError("PostgreSQL URLs must use postgresql+psycopg")
+        if not url.host or not url.username or not url.database or url.database in {"postgres", "template0", "template1"}:
+            raise ValueError("PostgreSQL URLs must name a host, role and dedicated application database")
+        if set(url.query) - {"sslmode", "sslrootcert", "connect_timeout", "application_name"} or any(
+            not isinstance(option, str) for option in url.query.values()
+        ):
+            raise ValueError("PostgreSQL URL contains an unsupported or repeated connection option")
+        if url.query.get("sslmode") != "verify-full":
+            environment = _environment_value("APP_ENV") or _environment_value("ENVIRONMENT", "development")
+            local_dev = environment.strip().casefold() == "development" and url.host in {"localhost", "127.0.0.1", "::1"}
+            if not local_dev:
+                raise ValueError("PostgreSQL URLs require sslmode=verify-full outside local development")
     if dialect == "mssql":
         if url.drivername != "mssql+pyodbc":
             raise ValueError("SQL Server DATABASE_URL must use the pyodbc driver")
@@ -154,12 +169,29 @@ def _validate_database_url(value: str) -> str:
 
 
 def get_database_url() -> str:
-    """Resolve only the explicitly validated SQL Server MISA target."""
-    database_type = (_environment_value("DATABASE_TYPE", "sqlserver").strip() or "sqlserver").casefold()
-    if database_type not in {"sqlserver", "mssql"}:
-        raise ValueError("The application database must be SQL Server MISA")
-    value = _sqlserver_url()
-    return _validate_database_url(value)
+    """Resolve the migration connection independently of the runtime role."""
+    database_type = _environment_value("DATABASE_TYPE").strip().casefold()
+    value = _environment_value("DATABASE_URL").strip()
+    if database_type in {"sqlserver", "mssql"} or (not database_type and _legacy_database_configured()):
+        return _validate_database_url(_sqlserver_url())
+    if database_type not in {"", "postgres", "postgresql"}:
+        raise ValueError("DATABASE_TYPE must be postgresql or sqlserver")
+    if not value:
+        raise ValueError("Set DATABASE_URL to the PostgreSQL migration connection")
+    return _validate_postgresql_url(value)
+
+
+def _legacy_database_configured() -> bool:
+    return any(_environment_value(name) for name in (
+        "DB_SERVER", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD", "SQLSERVER_HOST",
+    ))
+
+
+def _validate_postgresql_url(value: str) -> str:
+    _validate_database_url(value)
+    if make_url(value).drivername != POSTGRESQL_DRIVER:
+        raise ValueError("The PostgreSQL database URL must use postgresql+psycopg")
+    return value
 
 
 def verify_misa_database_name(current_database: str | None) -> None:
@@ -184,7 +216,8 @@ class Settings(BaseSettings):
     DB_DATABASE: str = ""
     DB_USERNAME: str = ""
     DB_PASSWORD: str = ""
-    # SQL Server is primary; explicit SQLite URLs remain available for isolated tests.
+    # Runtime processes can start with only the restricted PostgreSQL connection.
+    APP_DATABASE_URL: str | None = None
     DATABASE_URL: str = ""
     # Redis is only needed from Phase 3 (Celery); default points at local Docker
     REDIS_URL: str = "redis://localhost:6379/0"
@@ -202,8 +235,6 @@ class Settings(BaseSettings):
     # Files go to a local folder until object storage is added (Phase 7)
     STORAGE_LOCAL_DIR: str = "storage_data"
     FILE_MAX_UPLOAD_BYTES: int = Field(default=25 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
-    # Separate least-privilege runtime connection. DB_* settings are for database operations.
-    APP_DATABASE_URL: str | None = None
     ENVIRONMENT: str = Field(
         default="development",
         validation_alias=AliasChoices("APP_ENV", "ENVIRONMENT"),
@@ -239,16 +270,21 @@ class Settings(BaseSettings):
 
     @field_validator("DATABASE_URL")
     @classmethod
-    def validate_database_url(cls, value: str) -> str:
+    def validate_database_url(cls, value: str, info: ValidationInfo) -> str:
         """Validate without echoing credentials or connecting to the database."""
-        explicit_misa_keys = any(
-            _environment_value(name)
-            for name in ("DB_SERVER", "DB_DATABASE", "DB_USERNAME", "DB_PASSWORD")
-        )
-        if explicit_misa_keys:
+        database_type = _environment_value("DATABASE_TYPE").strip().casefold()
+        if database_type in {"", "sqlserver", "mssql"} and _legacy_database_configured():
             return get_database_url()
+        if database_type not in {"", "postgres", "postgresql", "sqlserver", "mssql"}:
+            raise ValueError("DATABASE_TYPE must be postgresql or sqlserver")
         if not value.strip():
+            runtime_url = info.data.get("APP_DATABASE_URL")
+            if runtime_url and database_type not in {"sqlserver", "mssql"}:
+                _validate_postgresql_url(runtime_url)
+                return ""
             return get_database_url()
+        if database_type in {"postgres", "postgresql"}:
+            return _validate_postgresql_url(value)
         return _validate_database_url(value)
 
 

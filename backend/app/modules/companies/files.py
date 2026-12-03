@@ -81,7 +81,9 @@ async def save_company_document(
         created_at=now,
     )
     try:
-        db.add_all([asset, document])
+        db.add(asset)
+        db.flush()
+        db.add(document)
         db.flush()
         return asset, document
     except Exception:

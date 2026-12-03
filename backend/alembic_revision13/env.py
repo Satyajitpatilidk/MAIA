@@ -11,11 +11,12 @@ from pathlib import Path
 
 from alembic import context
 from alembic.script import ScriptDirectory
-from sqlalchemy import engine_from_config, event, pool, text
+from sqlalchemy import engine_from_config, event, pool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app.core.config import get_database_url  # noqa: E402
+from app.db.session import verify_database_target  # noqa: E402
 from app.db.revision13.base import (  # noqa: E402
     ALEMBIC_VERSION_TABLE,
     Revision13Base,
@@ -89,10 +90,8 @@ def run_migrations_online() -> None:
     if test_target is not None:
         guard_disposable_sqlserver_engine(connectable, test_target)
     with connectable.connect() as connection:
-        if connection.dialect.name == "mssql" and test_target is None:
-            current_database = connection.execute(text("SELECT DB_NAME()")).scalar()
-            if str(current_database).casefold() != "misa":
-                raise RuntimeError("Database connection verification failed: current database is not MISA")
+        if test_target is None:
+            verify_database_target(connection)
         timeout_seconds = int(os.environ.get("MISA_MIGRATION_LOCK_TIMEOUT_SECONDS", "60"))
         listener = None
         if connection.dialect.name == "mssql":
@@ -112,7 +111,8 @@ def run_migrations_online() -> None:
                 connection.rollback()
                 pending = bool(state.pending_revisions)
                 main_sqlserver = connection.dialect.name == "mssql" and test_target is None
-                if main_sqlserver and pending and not config.attributes.get("allow_main_misa_migration"):
+                main_database = main_sqlserver or connection.dialect.name == "postgresql"
+                if main_database and pending and not config.attributes.get("allow_main_misa_migration"):
                     raise RuntimeError("Use the dedicated MISA migration command with explicit approval")
                 if pending and (current is not None or main_sqlserver):
                     verification = _backup_verification()

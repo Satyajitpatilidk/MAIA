@@ -80,7 +80,7 @@ def load_research_job(
         ResearchJob.owner_user_id == actor.id,
     )
     if for_update:
-        query = query.with_hint(ResearchJob, "WITH (UPDLOCK, ROWLOCK)", dialect_name="mssql")
+        query = query.with_for_update().with_hint(ResearchJob, "WITH (UPDLOCK, ROWLOCK)", dialect_name="mssql")
     job = db.scalar(query)
     if job is None:
         raise HTTPException(status_code=404, detail="Research job not found")

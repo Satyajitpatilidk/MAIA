@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from app.db.revision13.base import ALEMBIC_VERSION_TABLE, APPLICATION_TABLE_PREFIX
 from app.db.revision13.disposable_sqlserver import verify_disposable_sqlserver_connection
+from app.db.session import verify_database_target
 from app.db.revision13.schema_state import SchemaPreflightError, inspect_schema_state
 
 
@@ -55,10 +56,11 @@ def inspect_database(
         with engine.connect() as connection:
             if disposable_sqlserver_target is not None:
                 verify_disposable_sqlserver_connection(connection, disposable_sqlserver_target)
-            elif connection.dialect.name == "mssql":
-                current_database = connection.scalar(text("SELECT DB_NAME()"))
-                if str(current_database).casefold() != "misa":
-                    raise DatabaseDoctorError("Database connection verification failed: current database is not MISA")
+            else:
+                try:
+                    verify_database_target(connection)
+                except RuntimeError as exc:
+                    raise DatabaseDoctorError(str(exc)) from exc
             connection.execute(text("SELECT 1"))
             inspector = inspect(connection)
             table_names = sorted(inspector.get_table_names())

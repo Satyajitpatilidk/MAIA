@@ -8,6 +8,7 @@ from sqlalchemy.engine import Connection
 from alembic.autogenerate import compare_metadata
 from alembic.migration import MigrationContext
 
+import app.db.revision13.models  # noqa: F401
 from app.db.revision13.base import (
     ALEMBIC_VERSION_TABLE,
     APPLICATION_TABLE_PREFIX,

@@ -1,30 +1,104 @@
-# MISA
+# MISA setup
 
-MISA is a marketing intelligence application built with Angular, FastAPI, SQLAlchemy, and Alembic. Users own their company contexts, competitor research, chat, and reports. Super Admin provisions accounts and grants scoped access.
+MISA is the marketing intelligence app in MAIA. FastAPI and its research worker use PostgreSQL for application data. Angular connects to the FastAPI API. The steps below install into a fresh database. Transfer and verify existing SQL Server data separately before switching an existing deployment.
 
-## Run on Windows
+## 1. Prepare PostgreSQL on the server
 
-Use Microsoft SQL Server with ODBC Driver 18. The application database is `MISA`. Create it through SSMS or your DBA?s provisioning process. Use the `DB_*` settings for database operations and a separate restricted `APP_DATABASE_URL` login for API and worker traffic. Keep real credentials in local configuration and leave the committed template blank.
+Run these commands from the server's shell. Create the roles once. If the roles already exist, start with the password prompts.
 
-Certificate validation is enabled by default. Use a trusted SQL Server certificate and its matching name, or configure `SQLSERVER_HOST_NAME_IN_CERTIFICATE` for the expected name when connecting by IP. The development-only bypass is opt-in and is rejected for disposable integration tests. See the [SQL Server operations guide](docs/local-phase1-databases.md).
-
-From `backend`, inspect the configured application database and run isolated tests.
-
-```powershell
-.env\Scripts\python.exe -m app.cli db doctor
-.env\Scripts\python.exe -m pytest -q
+```sh
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+  -c 'CREATE ROLE misa_migrator LOGIN' \
+  -c 'CREATE ROLE misa_app LOGIN'
 ```
 
-From `frontend`, build and test the application.
+Run each password command on its own and complete both prompts before running the next command.
 
-```powershell
-npm.cmd ci
-npm.cmd run build
-npm.cmd test -- --watch=false
+```sh
+sudo -u postgres psql -X -d postgres -c '\password misa_migrator'
 ```
 
-## Database release status
+```sh
+sudo -u postgres psql -X -d postgres -c '\password misa_app'
+```
 
-Active Alembic commands use `alembic_revision13` and `misa_alembic_version`. The current repository head is `r13_0012`. Keep the main database out of test fixtures. An approved main-database upgrade requires a verified backup and a separate restore rehearsal. See the [progress log](docs/PROGRESS.md) for the distinction between historical migrations, local checks, and pending live acceptance.
+Create the database once, then apply the permissions. If the database already exists with `misa_migrator` as owner, start with the permissions block.
 
-PostgreSQL is a future project. Current development and validation use native Windows tooling and do not require Docker. The historical prototype revisions remain in `backend/alembic/versions` for recovery reference.
+```sh
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d postgres \
+  -c 'CREATE DATABASE misa OWNER misa_migrator'
+```
+
+```sh
+sudo -u postgres psql -X -v ON_ERROR_STOP=1 -1 -d misa -f - <<'SQL'
+REVOKE CONNECT ON DATABASE misa FROM PUBLIC;
+GRANT CONNECT ON DATABASE misa TO misa_app;
+ALTER SCHEMA public OWNER TO misa_migrator;
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+GRANT USAGE ON SCHEMA public TO misa_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE misa_migrator IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO misa_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE misa_migrator IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO misa_app;
+SQL
+```
+
+Verify both database roles. Run each command separately and enter its password when prompted.
+
+```sh
+psql -X -h 127.0.0.1 -U misa_migrator -d misa -c 'SELECT current_user, current_database()'
+```
+
+```sh
+psql -X -h 127.0.0.1 -U misa_app -d misa -c 'SELECT current_user, current_database()'
+```
+
+Allow the FastAPI host to reach the PostgreSQL host and port (usually `5432`) through your firewall and PostgreSQL client-authentication rules. Configure PostgreSQL TLS and install the trusted CA certificate on the FastAPI host. Keep both roles scoped to the dedicated database. [PostgreSQL client authentication](https://www.postgresql.org/docs/current/client-authentication.html)
+
+## 2. Configure and migrate the backend
+
+Use Python 3.12 and install the backend dependencies in a virtual environment. Copy [`.env.example`](.env.example) to `.env` at the repository root or set the equivalent environment variables in your deployment. Use your server hostname, actual roles and passwords, and trusted CA path. Percent-encode URL characters in passwords, such as `@` as `%40`.
+
+```dotenv
+APP_ENV=production
+DATABASE_TYPE=postgresql
+DATABASE_URL=postgresql+psycopg://misa_migrator:MIGRATOR_PASSWORD@db.example.com:5432/misa?sslmode=verify-full&sslrootcert=/path/to/postgres-ca.pem
+APP_DATABASE_URL=postgresql+psycopg://misa_app:APP_PASSWORD@db.example.com:5432/misa?sslmode=verify-full&sslrootcert=/path/to/postgres-ca.pem
+```
+
+Set `APP_SIGNING_SECRET` to a long random value, for example one generated by `python -c "import secrets; print(secrets.token_urlsafe(48))"`. Set `CREDENTIAL_ENCRYPTION_KEY` to a Fernet key if you will store integration credentials in MISA. Generate it with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` after installing the dependencies. Preserve these secrets across restarts. Set `CORS_ORIGINS` to the browser-facing Angular origin when it differs from the development default.
+
+Run from `backend` using the virtual environment.
+
+```sh
+python -m pip install -r requirements.lock
+python -m app.cli db doctor
+python -m app.cli db migrate --confirm-main-misa
+python -m app.cli db doctor
+python -m app.cli identity bootstrap-super-admin
+```
+
+The doctor should report `r13_0012` and no missing application tables after migration. Give the runtime role read-only access to the migration record by running this in `psql`, connected to `misa` as `misa_migrator`.
+
+```sql
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.misa_alembic_version FROM misa_app;
+```
+
+## 3. Start the application
+
+Give the deployed API and research worker `APP_DATABASE_URL` only. Supply `DATABASE_URL` separately to the DBA or release job for schema checks and migrations. Point `STORAGE_LOCAL_DIR` and `RESEARCH_CHECKPOINT_URL` at persistent, writable storage on the backend host. Keep the API, its runtime files, and the separate SQLite research checkpoint file in your backup plan alongside PostgreSQL.
+
+```sh
+# From backend
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+For local frontend development, use Node.js 22.22.3 or a supported newer version, then run `npm ci` and `npm start` from `frontend`. The development UI defaults to `http://localhost:8000/api/v1`. For a hosted UI, set `globalThis.__MISA_API_URL__` to the deployed HTTPS API URL ending in `/api/v1` before the Angular bundles load.
+
+To enable live providers, set `DEFAULT_LLM_PROVIDER=gemini`, `DEFAULT_LLM_MODEL` and `GEMINI_API_KEY` for chat and planning. Set `DISCOVERY_PROVIDER=exa` and `EXA_API_KEY` for live competitor discovery, and configure `FIRECRAWL_API_KEY` for the Crawler. Instagram requires the [Meta connection flow](docs/instagram-facebook-login.md). `RESEARCH_TASK_MODE=background` runs research within the API process. Celery mode requires Redis and a separate worker.
+
+## Database verification and legacy installations
+
+The active migration chain is `backend/alembic_revision13` and uses `misa_alembic_version`. Later upgrades to an existing schema require backup and restore verification evidence. SQLite is used by the default test suite and as a separate research checkpoint store. PostgreSQL API tests run against the migrated disposable database `misa_postgres_test` using `TEST_POSTGRESQL_URL` and `TEST_POSTGRESQL_APP_URL`. The PostgreSQL test suite uses loopback URLs and resets application rows between tests.
+
+For an existing SQL Server installation, see the [legacy SQL Server operations guide](docs/local-phase1-databases.md). Switching the connection settings to PostgreSQL starts with the PostgreSQL data supplied to that deployment. A separate transfer is required to carry over SQL Server records, private files and research checkpoints.

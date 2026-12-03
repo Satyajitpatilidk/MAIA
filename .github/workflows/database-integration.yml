@@ -22,3 +22,54 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - run: python -m pip install -r requirements.txt
       - run: python -m pytest -q
+
+  postgresql-tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: misa_ci_admin
+          POSTGRES_PASSWORD: disposable-ci-admin
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U misa_ci_admin"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.lock
+      - run: python -m pip install -r requirements.lock
+      - name: Provision disposable PostgreSQL roles and database
+        env:
+          TEST_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          docker exec -i "$TEST_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U misa_ci_admin -d postgres <<'SQL'
+          CREATE ROLE misa_migrator LOGIN PASSWORD 'disposable-ci-migrator';
+          CREATE ROLE misa_app LOGIN PASSWORD 'disposable-ci-app';
+          CREATE DATABASE misa_postgres_test OWNER misa_migrator;
+          REVOKE CONNECT ON DATABASE misa_postgres_test FROM PUBLIC;
+          GRANT CONNECT ON DATABASE misa_postgres_test TO misa_app;
+          \connect misa_postgres_test
+          ALTER SCHEMA public OWNER TO misa_migrator;
+          REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+          GRANT USAGE ON SCHEMA public TO misa_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE misa_migrator IN SCHEMA public
+            GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO misa_app;
+          ALTER DEFAULT PRIVILEGES FOR ROLE misa_migrator IN SCHEMA public
+            GRANT USAGE, SELECT ON SEQUENCES TO misa_app;
+          SQL
+      - name: Run API tests against the migrated PostgreSQL database
+        env:
+          TEST_POSTGRESQL_URL: postgresql+psycopg://misa_migrator:disposable-ci-migrator@127.0.0.1:${{ job.services.postgres.ports[5432] }}/misa_postgres_test?sslmode=disable
+          TEST_POSTGRESQL_APP_URL: postgresql+psycopg://misa_app:disposable-ci-app@127.0.0.1:${{ job.services.postgres.ports[5432] }}/misa_postgres_test?sslmode=disable
+        run: python -m pytest -q

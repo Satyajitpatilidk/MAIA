@@ -31,7 +31,10 @@ def upgrade() -> None:
         sa.Column("is_enabled", sa.Boolean(), nullable=False),
         sa.Column("changed_by_user_id", sa.Uuid(), nullable=False),
         sa.Column("changed_at", UTCDateTime(), nullable=False),
-        sa.CheckConstraint("is_enabled IN (0, 1)", name="ck_misa_user_permission_enabled"),
+        sa.CheckConstraint(
+            sa.column("is_enabled", sa.Boolean()).in_([sa.false(), sa.true()]),
+            name="ck_misa_user_permission_enabled",
+        ),
         sa.ForeignKeyConstraint(["changed_by_user_id"], ["misa_user_accounts.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["owner_user_id"], ["misa_user_accounts.id"], ondelete="RESTRICT"),
         sa.PrimaryKeyConstraint("id"),

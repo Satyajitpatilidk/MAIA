@@ -873,7 +873,7 @@ def test_sqlserver_api_workflows(dialect, request, monkeypatch, tmp_path) -> Non
         url = _safe_disposable_url(variable, raw_url)
         engine = _live_engine(url)
     else:
-        engine = request.getfixturevalue("engine")
+        engine = request.getfixturevalue("sqlite_engine")
         with engine.connect() as connection:
             connection.exec_driver_sql("PRAGMA foreign_keys=ON")
             assert connection.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1

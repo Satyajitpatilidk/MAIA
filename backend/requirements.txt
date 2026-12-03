@@ -4,6 +4,7 @@ uvicorn[standard]
 sqlalchemy
 alembic
 PyMySQL[rsa]
+psycopg[binary]>=3.2,<4
 pydantic-settings
 email-validator
 PyJWT

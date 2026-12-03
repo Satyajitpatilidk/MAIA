@@ -15,15 +15,16 @@ from dotenv import dotenv_values
 from alembic import command
 from alembic.config import Config
 from alembic.script import ScriptDirectory
-from sqlalchemy import create_engine, insert, inspect, select, text
+from sqlalchemy import create_engine, insert, inspect, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from app.core.config import get_database_url, verify_misa_database_name
+from app.core.config import get_database_url
 from app.db.doctor import DatabaseDoctorError, inspect_database
 from app.db.revision13.adoption import SchemaAdoptionError, validate_schema_for_adoption
 from app.db.revision13.disposable_sqlserver import guard_disposable_sqlserver_engine
 from app.db.revision13.schema_state import SchemaPreflightError, inspect_schema_state
+from app.db.session import verify_database_target
 from app.db.revision13.base import Revision13Base
 import app.db.revision13.models  # noqa: F401
 from app.db.revision13.models import AuditEvent, SystemState, UserAccount
@@ -88,12 +89,11 @@ def run_db_migrate(*, confirm_main_misa: bool = False) -> int:
         scripts = ScriptDirectory.from_config(config)
         engine = create_engine(url, pool_pre_ping=True)
         with engine.connect() as connection:
-            if connection.dialect.name == "mssql":
-                verify_misa_database_name(connection.execute(text("SELECT DB_NAME()")).scalar())
+            verify_database_target(connection)
             state = inspect_schema_state(connection, scripts)
         if not state.pending_revisions:
             print(json.dumps({
-                "database": "MISA",
+                "database": engine.url.database,
                 "revision": state.current_revision,
                 "status": "database already up to date",
             }))
@@ -102,15 +102,14 @@ def run_db_migrate(*, confirm_main_misa: bool = False) -> int:
         config.attributes["allow_main_misa_migration"] = True
         command.upgrade(config, "head")
         with engine.connect() as connection:
-            if connection.dialect.name == "mssql":
-                verify_misa_database_name(connection.execute(text("SELECT DB_NAME()")).scalar())
+            verify_database_target(connection)
             result = inspect_schema_state(connection, scripts)
         if result.pending_revisions:
             raise SchemaPreflightError("The upgrade did not reach the expected MISA revision")
         print(
             json.dumps(
                 {
-                    "database": "MISA",
+                    "database": engine.url.database,
                     "revision": result.current_revision,
                     "status": "migration completed",
                 }
@@ -167,8 +166,8 @@ def run_db_adoption(
         if _disposable_sqlserver_target is not None:
             guard_disposable_sqlserver_engine(engine, _disposable_sqlserver_target)
         with engine.connect() as connection:
-            if connection.dialect.name == "mssql" and _disposable_sqlserver_target is None:
-                verify_misa_database_name(connection.execute(text("SELECT DB_NAME()")).scalar())
+            if _disposable_sqlserver_target is None:
+                verify_database_target(connection)
             adopted_tables = validate_schema_for_adoption(connection)
         # The exact r13_0001 baseline includes the audit table. Record the
         # restore-verification attestation before stamping or applying DDL.
@@ -248,8 +247,7 @@ def run_bootstrap_super_admin() -> int:
     try:
         engine = create_engine(url, pool_pre_ping=True)
         with engine.connect() as connection:
-            if connection.dialect.name == "mssql":
-                verify_misa_database_name(connection.execute(text("SELECT DB_NAME()")).scalar())
+            verify_database_target(connection)
         with Session(engine) as db:
             if db.get(SystemState, "bootstrap.super_admin_id") is not None or db.scalar(
                 select(UserAccount.id).where(UserAccount.user_role == "SUPER_ADMIN")

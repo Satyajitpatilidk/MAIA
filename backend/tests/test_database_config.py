@@ -186,3 +186,24 @@ def test_main_migration_requires_approval_before_resolving_connection(monkeypatc
 
     monkeypatch.setattr(cli, "get_database_url", unexpected_connection)
     assert cli.run_db_migrate() == 2
+
+
+def test_postgresql_runtime_settings_need_only_the_app_role(monkeypatch):
+    monkeypatch.setenv("DATABASE_TYPE", "postgresql")
+    url = "postgresql+psycopg://misa_app:secret@db.example.test/misa?sslmode=verify-full"
+    settings = Settings(DATABASE_URL="", APP_DATABASE_URL=url)
+
+    assert settings.APP_DATABASE_URL == url
+    assert settings.DATABASE_URL == ""
+    monkeypatch.setenv("DATABASE_URL", "")
+    with pytest.raises(ValueError, match="PostgreSQL migration connection"):
+        get_database_url()
+
+
+@pytest.mark.parametrize("options", ["sslmode=require", "sslmode=verify-full&host=elsewhere", "sslmode=verify-full&sslmode=disable"])
+def test_postgresql_rejects_unverified_or_ambiguous_server_urls(monkeypatch, options):
+    monkeypatch.setenv("DATABASE_TYPE", "postgresql")
+    with pytest.raises(ValidationError) as error:
+        Settings(DATABASE_URL=f"postgresql+psycopg://misa_migrator:private-password@db.example.test/misa?{options}")
+
+    assert "private-password" not in str(error.value)

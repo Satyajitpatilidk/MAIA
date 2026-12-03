@@ -110,31 +110,30 @@ def test_delete_competitor_preserves_discovery_history_without_competitor_links(
         review_status="APPROVED",
         is_simulated=True,
     )
-    db_session.add_all(
-        [
-            DiscoverySession(
-                id=session_id,
-                owner_user_id=owner.id,
-                seed_company_name="Owner company",
-            ),
-            DiscoveryTierRun(
-                id=tier_run_id,
-                owner_user_id=owner.id,
-                session_id=session_id,
-                tier="LOCAL",
-                status="COMPLETED",
-                provider_mode="MOCK",
-            ),
-            candidate,
-            DiscoveryCandidateDecision(
-                owner_user_id=owner.id,
-                candidate_id=candidate_id,
-                competitor_id=competitor.id,
-                actor_user_id=owner.id,
-                decision="APPROVED",
-            ),
-        ]
-    )
+    db_session.add(DiscoverySession(
+        id=session_id,
+        owner_user_id=owner.id,
+        seed_company_name="Owner company",
+    ))
+    db_session.flush()
+    db_session.add(DiscoveryTierRun(
+        id=tier_run_id,
+        owner_user_id=owner.id,
+        session_id=session_id,
+        tier="LOCAL",
+        status="COMPLETED",
+        provider_mode="MOCK",
+    ))
+    db_session.flush()
+    db_session.add(candidate)
+    db_session.flush()
+    db_session.add(DiscoveryCandidateDecision(
+        owner_user_id=owner.id,
+        candidate_id=candidate_id,
+        competitor_id=competitor.id,
+        actor_user_id=owner.id,
+        decision="APPROVED",
+    ))
     db_session.commit()
 
     response = client.delete(

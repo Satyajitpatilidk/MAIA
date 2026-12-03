@@ -7,19 +7,68 @@ from threading import RLock
 from typing import Iterator
 
 from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.engine import make_url
 
-from app.core.config import _validate_database_url, get_settings, verify_misa_database_name
+from app.core.config import (
+    POSTGRESQL_DRIVER, _validate_database_url, _validate_postgresql_url, get_settings,
+    verify_misa_database_name,
+)
+
+
+def verify_database_target(connection: Connection) -> None:
+    """Confirm that management commands landed on the configured application target."""
+    if connection.dialect.name == "mssql":
+        verify_misa_database_name(connection.exec_driver_sql("SELECT DB_NAME()").scalar())
+    elif connection.dialect.name == "postgresql":
+        database, schema = connection.exec_driver_sql("SELECT current_database(), current_schema()").one()
+        if (database, schema) != (connection.engine.url.database, "public"):
+            raise RuntimeError("PostgreSQL must connect to the configured database and public schema")
+
+
+def _postgresql_engine(migration_url: str, runtime_url: str | None) -> Engine:
+    if not runtime_url:
+        raise RuntimeError("Set APP_DATABASE_URL to the restricted PostgreSQL runtime connection")
+    runtime = make_url(_validate_postgresql_url(runtime_url))
+    if migration_url:
+        migration = make_url(migration_url)
+        if (runtime.host.casefold(), runtime.port or 5432, runtime.database) != (
+            migration.host.casefold(), migration.port or 5432, migration.database,
+        ):
+            raise RuntimeError("PostgreSQL runtime and migration URLs must target the same database and endpoint")
+        if runtime.username == migration.username:
+            raise RuntimeError("Use a PostgreSQL runtime role separate from the migration role")
+    engine = create_engine(runtime, pool_pre_ping=True)
+
+    @event.listens_for(engine, "connect")
+    def verify_runtime_role(dbapi_connection, connection_record):
+        with dbapi_connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT current_database(), current_schema(), current_user, "
+                "rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls, "
+                "has_database_privilege(current_database(), 'CREATE'), "
+                "has_schema_privilege('public', 'CREATE') "
+                "FROM pg_roles WHERE rolname = current_user"
+            )
+            identity = cursor.fetchone()
+            if not identity or identity[:3] != (runtime.database, "public", runtime.username):
+                raise RuntimeError("PostgreSQL runtime did not connect as the configured role to the expected database and schema")
+            if any(identity[3:]):
+                raise RuntimeError("The PostgreSQL runtime role must have data privileges only")
+        dbapi_connection.rollback()
+
+    return engine
 
 
 @lru_cache
 def get_engine() -> Engine:
-    """Create the shared engine only for the validated SQL Server MISA target."""
+    """Create the shared engine using the restricted application connection."""
     # DB: pre-ping drops dead connections, e.g. after the database restarts
     settings = get_settings()
-    url = make_url(settings.DATABASE_URL)
+    url = make_url(settings.DATABASE_URL or settings.APP_DATABASE_URL)
+    if url.drivername == POSTGRESQL_DRIVER:
+        return _postgresql_engine(settings.DATABASE_URL, settings.APP_DATABASE_URL)
     if url.drivername not in {"mssql+pyodbc"}:
         if (
             url.get_backend_name() == "sqlite"
@@ -31,7 +80,7 @@ def get_engine() -> Engine:
                 if app_url.get_backend_name() != "sqlite":
                     raise RuntimeError("Restricted application database access is restricted to isolated SQLite tests")
             return create_engine(settings.APP_DATABASE_URL or settings.DATABASE_URL, pool_pre_ping=True)
-        raise RuntimeError("Application database access is restricted to SQL Server MISA")
+        raise RuntimeError("Unsupported application database connection")
     if (url.database or "").casefold() != "misa":
         raise RuntimeError("Database connection is restricted to MISA")
     if not settings.APP_DATABASE_URL:

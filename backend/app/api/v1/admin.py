@@ -564,7 +564,7 @@ def get_database_schema(
     try:
         connection = db.connection()
         dialect = connection.dialect.name
-        schema = "dbo" if dialect == "mssql" else None
+        schema = {"mssql": "dbo", "postgresql": "public"}.get(dialect)
         database_name = None
         version_info = connection.dialect.server_version_info
         server_version = ".".join(map(str, version_info)) if version_info else None
@@ -572,6 +572,10 @@ def get_database_schema(
             database_name, server_version = connection.execute(text(
                 "SELECT DB_NAME(), CONVERT(nvarchar(128), SERVERPROPERTY('ProductVersion'))"
             )).one()
+        elif dialect == "postgresql":
+            database_name, server_version = connection.exec_driver_sql(
+                "SELECT current_database(), current_setting('server_version')"
+            ).one()
         visible = set(inspect(connection).get_table_names(schema=schema))
     except SQLAlchemyError:
         raise HTTPException(status_code=503, detail="Database schema inspection is unavailable") from None

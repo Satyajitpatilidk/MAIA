@@ -470,17 +470,19 @@ async def upload_company_document(
 ) -> DocumentDTO:
     context = load_context(db, context_id, actor, write=True); ensure_context_version(context, expected_context_version)
     asset, document = await save_company_document(db, actor=actor, context=context, upload=file)
+    stored_path = file_path(asset)
     try:
         _audit(db, actor, context, "company_context.document_uploaded", "company_document", document.id,
                {"file_asset_id": str(asset.id), "filename": asset.original_filename})
         append_revision(db, context, actor, changed_fields=["documents"], summary="Uploaded company document",
                         source_reference=f"file:{asset.id}")
         db.commit()
-        db.refresh(document); db.refresh(asset); db.refresh(context)
     except Exception:
         db.rollback()
-        file_path(asset).unlink(missing_ok=True)
+        stored_path.unlink(missing_ok=True)
         raise
+    db.refresh(document)
+    db.refresh(asset)
     return _document_dto(document, asset)
 
 

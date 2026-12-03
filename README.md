@@ -1,5 +1,7 @@
 # Marketing Intelligence SaaS
 
+For current application setup and PostgreSQL deployment, see [MISA setup](README-MISA.md). This README records the original architecture proposal.
+
 A multi-tenant SaaS platform that lets an organization maintain its company context, discover and research competitors, analyze publicly accessible social content, and collaborate on research outputs in a shared workspace.
 
 > **Status:** Proposed architecture baseline. Open decisions (see [Risks & Open Decisions](#risks--open-decisions)) should be validated with small proofs-of-concept before production implementation.

@@ -72,6 +72,15 @@ def test_database_schema_is_super_admin_only_and_reports_runtime_visibility(clie
 
     initial = client.get(path, headers=_headers(root))
     assert initial.status_code == 200
+    if db_session.bind.dialect.name == "postgresql":
+        payload = initial.json()
+        assert payload["dialect"] == "postgresql"
+        assert payload["database_name"] == "misa_postgres_test"
+        assert payload["server_version"]
+        assert payload["migration_table_visible"] is True
+        assert payload["migration_revisions"] == ["r13_0012"]
+        assert payload["missing_or_not_visible_tables"] == []
+        return
     assert initial.json()["migration_revisions"] is None
     assert initial.json()["migration_table_visible"] is False
     assert initial.json()["missing_or_not_visible_tables"] == []

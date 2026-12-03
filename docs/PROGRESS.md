@@ -1,5 +1,11 @@
 # Build Progress
 
+## PostgreSQL deployment
+
+New deployments use PostgreSQL. The Revision 13 chain reached `r13_0012` on a fresh PostgreSQL 18.3 database. The API suite passed against a separate, migrated PostgreSQL database using the restricted runtime role. A production-mode smoke check used certificate-validated TLS and verified Super Admin bootstrap, login, health and schema inspection. External provider coverage in the suite uses test adapters and mocked responses. Follow the [current setup guide](../README-MISA.md) for server provisioning and connection settings.
+
+The SQL Server deployment history below describes the earlier database target.
+
 ## Revision 13 baseline
 
 Revision 13 is the controlling specification. Its implementation sequence starts with repository/environment setup, then database and identity, API foundation, Company Context, competitor research, research execution, findings, reports/files, dashboard features, administration, UI completion, and release hardening.

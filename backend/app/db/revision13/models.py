@@ -20,7 +20,10 @@ from sqlalchemy import (
     UniqueConstraint,
     Unicode,
     Uuid,
+    column,
+    false,
     text,
+    true,
 )
 from sqlalchemy.dialects.mssql import NVARCHAR
 from sqlalchemy.orm import Mapped, mapped_column
@@ -84,7 +87,10 @@ class UserPermissionOverride(Revision13Base):
     __tablename__ = "misa_user_permission_overrides"
     __table_args__ = (
         UniqueConstraint("owner_user_id", "feature", "action", name="uq_misa_user_permission_key"),
-        CheckConstraint("is_enabled IN (0, 1)", name="ck_misa_user_permission_enabled"),
+        CheckConstraint(
+            column("is_enabled", Boolean()).in_([false(), true()]),
+            name="ck_misa_user_permission_enabled",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
@@ -447,7 +453,7 @@ class Competitor(Revision13Base):
         UniqueConstraint("owner_user_id", "id", name="uq_misa_competitor_owner_id"),
         UniqueConstraint(
             "owner_user_id", "normalized_key", name="uq_misa_competitor_owner_key"
-        ).ddl_if(dialect=("sqlite", "mysql")),
+        ).ddl_if(dialect=("sqlite", "mysql", "postgresql")),
         Index(
             "ux_misa_competitor_owner_key", "owner_user_id", "normalized_key",
             unique=True, mssql_where=text("normalized_key IS NOT NULL"),
@@ -1523,7 +1529,7 @@ class ChatMessage(Revision13Base):
         UniqueConstraint("conversation_id", "sequence", name="uq_misa_chat_message_sequence"),
         UniqueConstraint(
             "owner_user_id", "conversation_id", "idempotency_key", name="uq_misa_chat_message_idempotency"
-        ).ddl_if(dialect=("sqlite", "mysql")),
+        ).ddl_if(dialect=("sqlite", "mysql", "postgresql")),
         Index(
             "ux_misa_chat_message_idempotency", "owner_user_id", "conversation_id", "idempotency_key",
             unique=True, mssql_where=text("idempotency_key IS NOT NULL"),
