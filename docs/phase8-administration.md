@@ -32,4 +32,4 @@ Phase 8 uses the existing MISA identity, ownership, audit and research infrastru
 
 ## Verification boundary
 
-Disposable SQLite verifies migrations, API authorization, credential masking, fake/simulated tests, notification persistence, mocked Instagram Graph API behavior and Angular component/build behavior. It does not verify SQL Server runtime behavior or live provider/external API credentials.
+Disposable SQLite verifies migrations, API authorization, credential masking, fake/simulated tests, notification persistence, mocked Instagram Graph API behavior and Angular component/build behavior. It does not verify a production PostgreSQL deployment or live provider/external API credentials.

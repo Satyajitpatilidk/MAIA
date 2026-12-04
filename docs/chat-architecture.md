@@ -2,7 +2,7 @@
 
 ## Scope and provider boundary
 
-The chatbot is a conversational feature, not a research orchestrator. LangGraph-based research planning and execution remain Phase 5 work. The Angular client talks to the FastAPI chat routes; conversation rules, authorization, tool execution, persistence, and provider selection stay in the backend.
+The chatbot is a conversational feature, separate from LangGraph research planning and execution. The Angular client talks to the FastAPI chat routes; conversation rules, authorization, tool execution, persistence, and provider selection stay in the backend.
 
 `backend/app/modules/chat/providers.py` defines the normalized streaming contract (`ChatProvider`, `ChatProviderRequest`, and `ChatProviderEvent`). The development-only `deterministic_fake` adapter remains available. The Gemini adapter uses the Google Generative Language streaming API, keeps the key in an HTTP header, supports JSON-mode planning and the registered Company Context function, and never exposes provider error bodies or credentials.
 
@@ -34,4 +34,4 @@ Citations are created only after the referenced Company Context, approved websit
 
 Runtime settings include provider/model selection, message/history/output limits, request/tool timeouts, retry limits, and tool-round limits. Gemini credentials and optional default-model settings are read from `.env` or the ignored `.env.discovery.local`; `.env.example` contains names only. Gemini receives the submitted conversation and, when selected by the user, the bound Company Context returned by the registered read-only tool. Do not send information that should not be processed by Google.
 
-Mocked tests cover Gemini streaming, tool-call round trips, request failures, and deterministic-fake behavior. Live Gemini connectivity is verified separately with a generic prompt; it does not certify SQL Server compatibility or every production deployment setting.
+Mocked tests cover Gemini streaming, tool-call round trips, request failures, and deterministic-fake behavior. Live Gemini connectivity is verified separately with a generic prompt; it does not certify database compatibility or every production deployment setting.

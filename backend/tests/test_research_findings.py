@@ -2,6 +2,7 @@
 
 import math
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -10,6 +11,10 @@ from sqlalchemy import select
 
 from app.core.config import Settings
 from app.core.security import create_access_token, hash_password
+from app.modules.competitors.discovery_provider import (
+    company_website_reference,
+    exa_evidence_reference,
+)
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
     Competitor,
@@ -25,6 +30,7 @@ from app.modules.research import execution as research_execution
 from app.modules.research import graph as research_graph
 from app.modules.research.agents import AgentResult, FindingDraft
 from app.modules.research.embeddings import EmbeddingManager, EmbeddingVector, VectorMatch
+from app.modules.research.findings import EvidenceManager
 
 
 def _user(db, login: str):
@@ -70,6 +76,67 @@ def _competitor(db, owner_id):
     db.add(row)
     db.commit()
     return row
+
+
+def test_exa_evidence_requires_discover_agent_and_matching_public_url(db_session) -> None:
+    manager = EvidenceManager()
+    url = "https://competitor.example.com/products"
+    source_ref = exa_evidence_reference(url)
+    arguments = {
+        "db": db_session,
+        "owner_id": uuid.uuid4(),
+        "job": SimpleNamespace(),
+        "task": SimpleNamespace(agent_name="discover", permitted_sources=[]),
+        "source_ref": source_ref,
+        "supplied_url": url,
+        "provider_mode": "EXA",
+    }
+
+    source = manager._resolve_source(**arguments)
+
+    assert source.source_type == "public_web_search"
+    assert source.original_url == url
+    assert source.simulated is False
+
+    with pytest.raises(ValueError, match="validated public search result"):
+        manager._resolve_source(**{**arguments, "supplied_url": "http://127.0.0.1/private"})
+    with pytest.raises(ValueError, match="validated public search result"):
+        manager._resolve_source(
+            **{
+                **arguments,
+                "task": SimpleNamespace(agent_name="crawler", permitted_sources=[]),
+            }
+        )
+
+
+def test_standalone_company_website_evidence_is_bound_to_submitted_site(db_session) -> None:
+    manager = EvidenceManager()
+    url = "https://acme.example/products"
+    source_ref = company_website_reference(url)
+    arguments = {
+        "db": db_session,
+        "owner_id": uuid.uuid4(),
+        "job": SimpleNamespace(
+            context_snapshot={"entry_mode": "standalone", "website": url},
+        ),
+        "task": SimpleNamespace(
+            agent_name="discover",
+            permitted_sources=[source_ref],
+        ),
+        "source_ref": source_ref,
+        "supplied_url": url,
+        "provider_mode": "SAFE_HTTP",
+    }
+
+    source = manager._resolve_source(**arguments)
+
+    assert source.source_type == "user_supplied_company_website"
+    assert source.original_url == url
+    assert source.simulated is False
+    with pytest.raises(ValueError, match="match the website submitted"):
+        manager._resolve_source(
+            **{**arguments, "supplied_url": "https://other.example/products"}
+        )
 
 
 def _create_job(client, headers, competitor):

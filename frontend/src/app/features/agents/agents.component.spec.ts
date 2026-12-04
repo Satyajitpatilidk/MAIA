@@ -8,21 +8,37 @@ import { AgentsComponent } from './agents.component';
 describe('AgentsComponent', () => {
   const runResearchAgent = vi.fn().mockReturnValue(of({ id: 'job-1' }));
   const api = {
-    listResearchAgents: () => of([{
-      name: 'reader',
-      responsibility: 'Read selected approved research sources.',
-      available: true,
-      optional: false,
-      dependencies: [],
-      timeout_seconds: 30,
-      max_retries: 1,
-      independent_run_supported: true,
-    }]),
+    listResearchAgents: () => of([
+      {
+        name: 'reader',
+        responsibility: 'Read selected approved research sources.',
+        available: true,
+        optional: false,
+        dependencies: [],
+        timeout_seconds: 30,
+        max_retries: 1,
+        independent_run_supported: true,
+      },
+      {
+        name: 'discover',
+        responsibility: 'Find potential competitors.',
+        available: true,
+        optional: true,
+        dependencies: [],
+        timeout_seconds: 30,
+        max_retries: 1,
+        independent_run_supported: true,
+      },
+    ]),
     getResearchOptions: () => of({
       company_contexts: [{ id: 'context-1', name: 'Acme' }],
       sources: [],
       competitors: [{ id: 'competitor-1', name: 'Northwind' }],
-      research_focus: [{ key: 'Market positioning', label: 'Market positioning' }],
+      research_focus: [
+        { key: 'Market positioning', label: 'Market positioning' },
+        { key: 'Company overview', label: 'Company overview' },
+        { key: 'Products and Services', label: 'Products and Services' },
+      ],
     }),
     runResearchAgent,
   };
@@ -61,8 +77,80 @@ describe('AgentsComponent', () => {
     expect(runResearchAgent).toHaveBeenCalledWith('reader', expect.objectContaining({
       objective: 'Review the approved competitor profile',
       competitor_ids: ['competitor-1'],
-      research_focus: ['Market positioning'],
+      research_focus: ['Market positioning', 'Company overview'],
     }));
     expect(navigate).toHaveBeenCalledWith(['/research', 'job-1']);
+  });
+
+  it('lets Discover run with inline company details and India location without a saved context', () => {
+    const fixture = TestBed.createComponent(AgentsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.selectAgent('discover');
+    component.companyName = 'Acme Systems';
+    component.companyWebsite = 'https://acme.example';
+    component.companyProductsText = 'Inventory ERP\nFactory analytics';
+    component.state = 'Maharashtra';
+    component.city = 'Kolhapur';
+
+    expect(component.canSubmit).toBe(true);
+
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.runAgent();
+
+    expect(runResearchAgent).toHaveBeenCalledWith('discover', expect.objectContaining({
+      company_context_id: null,
+      company_snapshot: {
+        name: 'Acme Systems',
+        website: 'https://acme.example',
+        products: ['Inventory ERP', 'Factory analytics'],
+      },
+      geographic_scope: {
+        tier: 'CITY',
+        country: 'India',
+        state: 'Maharashtra',
+        city: 'Kolhapur',
+      },
+    }));
+    expect(navigate).toHaveBeenCalledWith(['/research', 'job-1']);
+  });
+
+  it('accepts a bare company domain and submits it with HTTPS', () => {
+    const fixture = TestBed.createComponent(AgentsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.selectAgent('discover');
+    component.companyName = 'Acme Systems';
+    component.companyWebsite = 'compservtech.com';
+    component.companyProductsText = 'Inventory ERP';
+    const router = TestBed.inject(Router);
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    expect(component.canSubmit).toBe(true);
+
+    component.runAgent();
+
+    expect(runResearchAgent).toHaveBeenCalledWith('discover', expect.objectContaining({
+      company_snapshot: {
+        name: 'Acme Systems',
+        website: 'https://compservtech.com',
+        products: ['Inventory ERP'],
+      },
+    }));
+    expect(navigate).toHaveBeenCalledWith(['/research', 'job-1']);
+  });
+
+  it('clears the selected city when the Discover state changes', () => {
+    const fixture = TestBed.createComponent(AgentsComponent);
+    const component = fixture.componentInstance;
+    component.state = 'Maharashtra';
+    component.city = 'Kolhapur';
+
+    component.changeState('Gujarat');
+
+    expect(component.city).toBe('');
+    expect(component.availableCities).toContain('Ahmedabad');
+    expect(component.availableCities).not.toContain('Kolhapur');
   });
 });

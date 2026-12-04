@@ -634,8 +634,11 @@ def execute_discovery_session(
     requested_tiers = list(dict.fromkeys(t.upper() for t in (tiers_to_run or session_row.geographic_tiers or [])))
     if not requested_tiers:
         raise HTTPException(status_code=422, detail="At least one geographic tier is required")
+    allowed_tiers = set(GEOGRAPHIC_TIERS)
+    if "GLOBAL" in configured_tiers:
+        allowed_tiers.add("GLOBAL")
     for tier in requested_tiers:
-        if tier not in GEOGRAPHIC_TIERS:
+        if tier not in allowed_tiers:
             raise HTTPException(status_code=422, detail=f"Unsupported geographic tier: {tier}")
         if tier not in configured_tiers:
             raise HTTPException(status_code=422, detail=f"Geographic tier was not selected for this discovery: {tier}")

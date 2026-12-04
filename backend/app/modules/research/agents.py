@@ -22,8 +22,10 @@ from app.core.config import get_settings
 from app.modules.companies.reader import DeterministicFakeReaderProvider
 from app.modules.companies.sources import check_approved_website
 from app.modules.competitors.discovery_provider import (
-    DeterministicMockDiscoveryProvider,
     DiscoveryTierRequest,
+    company_website_reference,
+    exa_evidence_reference,
+    resolve_discovery_provider,
 )
 from app.modules.research.registry import AgentRegistry
 from app.modules.research.tools import ResearchScope, ResearchToolRegistry, ToolFailure
@@ -276,17 +278,30 @@ def _crawler(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
 
 
 def _discover(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
-    if context.job.company_context_id is None:
+    job_snapshot = context.job.context_snapshot or {}
+    if context.job.company_context_id is not None:
+        context_data = context.tools.execute(
+            name="read_selected_context",
+            arguments={},
+            scope=context.scope,
+        )["data"]
+    else:
+        if job_snapshot.get("entry_mode") != "standalone":
+            return AgentResult(
+                findings=[],
+                limitations=["Discover requires a selected Company Context or standalone company details."],
+                is_simulated=True,
+            )
+        context_data = {
+            **job_snapshot,
+            "products": job_snapshot.get("products") or [],
+        }
+    if not context_data.get("name") or not context_data.get("website"):
         return AgentResult(
             findings=[],
-            limitations=["Competitor discovery requires a selected Company Context."],
+            limitations=["Discover requires a company name and website."],
             is_simulated=True,
         )
-    context_data = context.tools.execute(
-        name="read_selected_context",
-        arguments={},
-        scope=context.scope,
-    )["data"]
     scope = context.job.geographic_scope or {}
     tier = scope.get("tier")
     if not tier:
@@ -295,6 +310,18 @@ def _discover(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
             limitations=["Competitor discovery was skipped because no geographic tier was approved."],
             is_simulated=True,
         )
+    provider = resolve_discovery_provider()
+    company_site_content: str | None = None
+    company_site_title: str | None = None
+    company_site_mode: str | None = None
+    company_site_status: str | None = None
+    company_site_ref: str | None = None
+    if job_snapshot.get("entry_mode") == "standalone" and not provider.is_simulated:
+        company_site_status, company_site_mode, company_site_title, company_site_content = (
+            check_approved_website(context_data["website"])
+        )
+        if company_site_status == "HEALTHY" and company_site_content:
+            company_site_ref = company_website_reference(context_data["website"])
     source_urls = []
     for source_ref in context.task.permitted_sources:
         source_type, _, source_id = source_ref.partition(":")
@@ -306,12 +333,17 @@ def _discover(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
                     scope=context.scope,
                 )["data"]["url"]
             )
-    discovery = DeterministicMockDiscoveryProvider().discover_tier(
+    website_description = (
+        company_site_content[:1200]
+        if company_site_content
+        else context_data.get("description")
+    )
+    discovery = provider.discover_tier(
         DiscoveryTierRequest(
             seed_company_name=context_data["name"],
             seed_website=context_data["website"],
             industry=context_data["industry"],
-            description=context_data["description"],
+            description=website_description,
             offerings=[item["name"] for item in context_data["products"]],
             geography={
                 "country": scope.get("country"),
@@ -319,34 +351,90 @@ def _discover(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
                 "city": scope.get("city"),
             },
             tier=tier,
-            permitted_sources={"approved_urls": source_urls},
+            permitted_sources={
+                "categories": [] if provider.is_simulated else ["websites"],
+                "approved_urls": source_urls,
+            },
             selected_research_focus=context.job.research_focus or [],
         )
     )
-    findings = [
-        FindingDraft(
-            title=f"[MOCK / SIMULATED] Discovery candidate: {candidate.name}",
-            summary=candidate.classification_reason,
-            evidence=[
-                {
-                    "source_ref": item.source_reference,
-                    "title": item.title,
-                    "excerpt": item.excerpt,
-                    "provider_mode": item.provider_mode,
-                }
-                for item in candidate.evidence
-            ],
-            source_refs=[item.source_reference for item in candidate.evidence],
-            confidence=candidate.confidence,
+    findings = []
+    limitations = []
+    if company_site_status and company_site_status != "HEALTHY":
+        limitations.append(
+            f"The submitted company website could not be fetched ({company_site_status}); discovery continued using the supplied products."
         )
-        for candidate in discovery.candidates
-    ]
+    if company_site_ref and company_site_content:
+        findings.append(
+            FindingDraft(
+                title=f"Company website information: {company_site_title or context_data['name']}",
+                summary=company_site_content[:5000],
+                finding_type="OBSERVED_FACT",
+                evidence=[
+                    {
+                        "source_ref": company_site_ref,
+                        "url": context_data["website"],
+                        "title": company_site_title or context_data["name"],
+                        "excerpt": company_site_content[:4000],
+                        "provider_mode": company_site_mode,
+                        "access_status": "AVAILABLE",
+                    }
+                ],
+                source_refs=[company_site_ref],
+            )
+        )
+    for candidate in discovery.candidates:
+        evidence = []
+        source_refs = []
+        for item in candidate.evidence:
+            if discovery.is_simulated:
+                source_ref = item.source_reference
+            elif item.source_url:
+                source_ref = exa_evidence_reference(item.source_url)
+            else:
+                continue
+            source_refs.append(source_ref)
+            evidence_item = {
+                "source_ref": source_ref,
+                "title": item.title,
+                "excerpt": item.excerpt,
+                "provider_mode": item.provider_mode,
+            }
+            if not discovery.is_simulated:
+                evidence_item.update(
+                    {
+                        "url": item.source_url,
+                        "access_status": "NOT_CHECKED",
+                        "access_limitation": (
+                            "Suggested by Exa; the source page was not fetched or independently verified."
+                        ),
+                    }
+                )
+            evidence.append(evidence_item)
+        title_prefix = "[MOCK / SIMULATED] " if discovery.is_simulated else ""
+        findings.append(
+            FindingDraft(
+                title=f"{title_prefix}Discovery candidate: {candidate.name}",
+                summary=candidate.classification_reason,
+                explanation=candidate.uncertainty,
+                finding_type="UNCERTAIN",
+                evidence=evidence,
+                source_refs=source_refs,
+                confidence=candidate.confidence,
+            )
+        )
     return AgentResult(
         findings=findings,
-        limitations=[
-            "Competitor Discovery ran in deterministic mock mode; candidate names and evidence are synthetic."
-        ],
-        is_simulated=True,
+        limitations=limitations + (
+            [
+                "Competitor Discovery ran in deterministic mock mode; candidate names and evidence are synthetic."
+            ]
+            if discovery.is_simulated
+            else [
+                "Exa results are public-web suggestions; verify competitor relevance and source pages before relying on them."
+            ]
+        ),
+        is_simulated=discovery.is_simulated,
     )
 
 

@@ -76,7 +76,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   selectedCompetitorIds = new Set<string>();
   selectedSourceIds = new Set<string>();
   selectedFocus = new Set<string>(['Company overview', 'Market positioning']);
-  geographicTier: 'LOCAL' | 'CITY' | 'STATE' | 'NATIONAL' | 'GLOBAL' = 'NATIONAL';
+  geographicTier: 'LOCAL' | 'CITY' | 'STATE' | 'NATIONAL' = 'NATIONAL';
   country = '';
   state = '';
   city = '';

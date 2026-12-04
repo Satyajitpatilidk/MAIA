@@ -15,7 +15,11 @@ from app.modules.chat.providers import (
     chat_provider_configuration,
 )
 from app.modules.companies import sources
-from app.modules.competitors.discovery_provider import get_provider_availability
+from app.modules.competitors.discovery_provider import (
+    DiscoveryTierRequest,
+    ExaDiscoveryAdapter,
+    get_provider_availability,
+)
 from app.modules.research import agents
 from app.modules.research.agents import AgentExecutionContext, execute_registered_agent
 from app.modules.research.planner import _provider_plan
@@ -30,6 +34,38 @@ def _mock_client(monkeypatch, handler):
 
     monkeypatch.setattr(chat_providers.httpx, "Client", create_client)
     monkeypatch.setattr(sources.httpx, "Client", create_client)
+
+
+def test_exa_query_uses_company_website_products_and_selected_indian_location(monkeypatch):
+    seen = {}
+
+    def post(url, *, headers, json, timeout):
+        seen.update(url=url, headers=headers, payload=json, timeout=timeout)
+        return httpx.Response(200, json={"results": []})
+
+    monkeypatch.setattr("app.modules.competitors.discovery_provider.httpx.post", post)
+    adapter = ExaDiscoveryAdapter(SecretStr("test-exa-key"))
+
+    adapter.discover_tier(
+        DiscoveryTierRequest(
+            seed_company_name="Acme Systems",
+            seed_website="https://acme.example/products",
+            industry="Enterprise Software",
+            description="Inventory and analytics software for factories.",
+            offerings=["Inventory ERP", "Factory analytics"],
+            geography={"country": "India", "state": "Maharashtra", "city": "Kolhapur"},
+            tier="CITY",
+            permitted_sources={"categories": ["websites"], "approved_urls": []},
+            selected_research_focus=["Products and Services"],
+        )
+    )
+
+    query = seen["payload"]["query"]
+    assert "Acme Systems" in query
+    assert "Inventory ERP" in query
+    assert "Factory analytics" in query
+    assert "acme.example" in query
+    assert "Kolhapur, Maharashtra, India" in query
 
 
 def test_chat_configuration_uses_configured_gemini_default(monkeypatch):

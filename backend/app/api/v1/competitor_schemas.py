@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 CompetitorStatus = Literal["candidate", "confirmed", "archived"]
 ApprovalStatus = Literal["APPROVED", "PENDING", "REJECTED"]
 ClassificationType = Literal["DIRECT", "INDIRECT", "POTENTIAL"]
-GeographicTierType = Literal["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"]
+GeographicTierType = Literal["LOCAL", "CITY", "STATE", "NATIONAL"]
 OfferingType = Literal["PRODUCT", "SERVICE"]
 DecisionType = Literal["APPROVED", "REJECTED"]
 

@@ -44,9 +44,8 @@ export class DiscoveryLandingComponent implements OnInit {
     CITY: true,
     STATE: false,
     NATIONAL: false,
-    GLOBAL: false,
   };
-  readonly tierOrder = ['LOCAL', 'CITY', 'STATE', 'NATIONAL', 'GLOBAL'];
+  readonly tierOrder = ['LOCAL', 'CITY', 'STATE', 'NATIONAL'];
 
   selectedTargetIds = new Set<string>();
   sourceCategories: Record<'websites' | 'instagram' | 'documents', boolean> = {

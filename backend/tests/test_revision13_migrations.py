@@ -402,6 +402,60 @@ def test_super_admin_bootstrap_is_hidden_one_time_and_audited(tmp_path, monkeypa
         engine.dispose()
 
 
+def test_super_admin_password_reset_is_confirmed_and_audited(tmp_path, monkeypatch, capsys) -> None:
+    import builtins
+    import getpass
+    from app import cli
+    from app.core.security import verify_password
+
+    db_path = tmp_path / "super-admin-reset.sqlite3"
+    url = f"sqlite:///{db_path.as_posix()}"
+    _migrate(url)
+    monkeypatch.setattr(cli, "get_database_url", lambda: url)
+    engine = create_engine(url)
+    with Session(engine) as db:
+        db.add(
+            UserAccount(
+                username="Platform Operator",
+                user_role="SUPER_ADMIN",
+                login_id="misa-admin",
+                password_hash=hash_password("old-super-admin-password"),
+                is_active=1,
+                datecreated=utc_now(),
+                datetimepc=utc_now(),
+            )
+        )
+        db.commit()
+    engine.dispose()
+
+    prompts = iter(["misa-admin", "RESET"])
+    passwords = iter(["new-super-admin-password", "new-super-admin-password"])
+    monkeypatch.setattr(builtins, "input", lambda _prompt: next(prompts))
+    monkeypatch.setattr(getpass, "getpass", lambda _prompt: next(passwords))
+
+    assert cli.run_reset_super_admin_password() == 0
+    output = capsys.readouterr().out
+    assert '"reset": true' in output
+    assert "new-super-admin-password" not in output
+
+    engine = create_engine(url)
+    try:
+        with Session(engine) as db:
+            account = db.scalar(select(UserAccount).where(UserAccount.login_id == "misa-admin"))
+            assert account is not None
+            assert verify_password("new-super-admin-password", account.password_hash)
+            assert not verify_password("old-super-admin-password", account.password_hash)
+            assert db.scalar(
+                select(AuditEvent.id).where(
+                    AuditEvent.action == "account.super_admin_password_reset",
+                    AuditEvent.actor_user_id.is_(None),
+                    AuditEvent.subject_owner_id == account.id,
+                )
+            ) is not None
+    finally:
+        engine.dispose()
+
+
 def _sqlserver_variable(url: str) -> str | None:
     parsed = make_url(url)
     if parsed.get_backend_name() != "mssql":

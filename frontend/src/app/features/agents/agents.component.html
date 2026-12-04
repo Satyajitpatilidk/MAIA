@@ -2,7 +2,7 @@
   <div>
     <p class="agent-eyebrow">REGISTERED RESEARCH TOOLS</p>
     <h1>Research Agents</h1>
-    <p class="agent-muted">Run a supported agent by itself against your approved research scope.</p>
+    <p class="agent-muted">Run a supported agent independently using the company details and scope you provide.</p>
   </div>
 </section>
 
@@ -35,7 +35,7 @@
           type="button"
           class="agent-select"
           [disabled]="!agent.available || !agent.independent_run_supported"
-          (click)="selectedAgentName = agent.name"
+          (click)="selectAgent(agent.name)"
         >
           {{ !agent.available ? 'Unavailable' : agent.independent_run_supported ? (selectedAgentName === agent.name ? 'Selected' : 'Use this agent') : 'Workflow only' }}
         </button>
@@ -49,43 +49,80 @@
     <section class="agent-panel agent-form">
       <div>
         <p class="agent-eyebrow">RUN {{ selectedAgent?.name?.replace('_', ' ') | uppercase }}</p>
-        <h2>Choose the approved scope</h2>
+        <h2>{{ selectedAgent?.name === 'discover' ? 'Company and search scope' : 'Choose the approved scope' }}</h2>
         <p class="agent-muted">This creates a private research run. Findings and evidence are saved with the run.</p>
       </div>
 
-      <label class="agent-field">
+      @if (selectedAgent?.name !== 'discover') {
+        <label class="agent-field">
         Objective *
         <textarea rows="3" [(ngModel)]="objective" placeholder="Describe what this agent should examine"></textarea>
-      </label>
+        </label>
+      }
 
       <div class="agent-grid">
-        <label class="agent-field">
-          Company Context
-          <select [(ngModel)]="companyContextId" (ngModelChange)="changeCompanyContext()">
-            <option value="">No Company Context</option>
-            @for (context of options.company_contexts; track context.id) {
-              <option [value]="context.id">{{ context.name }}</option>
-            }
-          </select>
-        </label>
         @if (selectedAgent?.name === 'discover') {
           <label class="agent-field">
-            Geographic scope *
-            <select [(ngModel)]="geographicTier">
-              <option value="LOCAL">Local</option>
-              <option value="CITY">City</option>
-              <option value="STATE">State</option>
-              <option value="NATIONAL">National</option>
-              <option value="GLOBAL">Global</option>
+            Company name *
+            <input [(ngModel)]="companyName" placeholder="Your company name" />
+          </label>
+          <label class="agent-field">
+            Company website *
+            <input
+              type="url"
+              [(ngModel)]="companyWebsite"
+              (blur)="normalizeCompanyWebsite()"
+              placeholder="https://yourcompany.com"
+              aria-describedby="discover-website-help"
+            />
+            <span id="discover-website-help" class="agent-field-hint">
+              Enter a domain such as compservtech.com; HTTPS is added automatically.
+            </span>
+            @if (companyWebsite.trim() && !isCompanyWebsiteValid) {
+              <span class="agent-field-error" role="alert">Enter a public website domain or HTTP(S) URL.</span>
+            }
+          </label>
+          <label class="agent-field agent-field-wide">
+            Products and services *
+            <textarea rows="3" [(ngModel)]="companyProductsText" placeholder="Enter one product or service per line"></textarea>
+          </label>
+          <label class="agent-field">
+            Country
+            <input value="India" readonly />
+          </label>
+          <label class="agent-field">
+            State / union territory
+            <select [ngModel]="state" (ngModelChange)="changeState($event)">
+              <option value="">All India</option>
+              @for (item of indiaStates; track item.name) {
+                <option [value]="item.name">{{ item.name }}</option>
+              }
             </select>
           </label>
-          <label class="agent-field">Country <input [(ngModel)]="country" /></label>
-          <label class="agent-field">State / region <input [(ngModel)]="state" /></label>
-          <label class="agent-field">City <input [(ngModel)]="city" /></label>
+          <label class="agent-field">
+            Major city
+            <select [(ngModel)]="city" [disabled]="!state">
+              <option value="">{{ state ? 'All cities in selected state' : 'Select a state first' }}</option>
+              @for (item of availableCities; track item) {
+                <option [value]="item">{{ item }}</option>
+              }
+            </select>
+          </label>
+          <p class="agent-muted agent-field-wide">India is selected by default. Choose a state and optionally a major city to narrow the search.</p>
+        } @else {
+          <label class="agent-field">
+            Company Context
+            <select [(ngModel)]="companyContextId" (ngModelChange)="changeCompanyContext()">
+              <option value="">No Company Context</option>
+              @for (context of options.company_contexts; track context.id) {
+                <option [value]="context.id">{{ context.name }}</option>
+              }
+            </select>
+          </label>
         }
       </div>
 
-      @if (selectedAgent?.name !== 'instagram') {
+      @if (selectedAgent?.name !== 'instagram' && selectedAgent?.name !== 'discover') {
         <div class="agent-selection">
           <h3>Approved competitors</h3>
           <div class="agent-choices">
@@ -105,7 +142,7 @@
         </div>
       }
 
-      @if (selectedAgent?.name === 'crawler' || companyContextId) {
+      @if (selectedAgent?.name === 'crawler' || (selectedAgent?.name !== 'discover' && companyContextId)) {
         <div class="agent-selection">
           <h3>Approved website sources @if (selectedAgent?.name === 'crawler') { * }</h3>
           <div class="agent-choices">
@@ -145,11 +182,21 @@
         <p class="agent-note">Instagram runs use the configured shared account and are read-only. Select a Company Context to associate this run with your workspace.</p>
       }
       @if (selectedAgent?.name === 'discover') {
-        <p class="agent-note">Competitor Discovery uses deterministic mock data; generated candidate findings are labeled as simulated.</p>
+        @if (options.discovery_provider?.active_discovery_mode === 'LIVE') {
+          <p class="agent-note">Live Exa search uses your company name, website domain, products, and selected India location. The site is fetched through the configured website adapter, and a short excerpt may be sent to Exa. Results are suggestions—review each source before relying on them.</p>
+        } @else {
+          <p class="agent-note">Live Exa discovery is not selected. Results may be simulated; configure Exa for live competitor searches. Review every source before relying on results.</p>
+        }
       }
 
       <div class="agent-form-footer">
-        <span class="agent-muted">Only the selected context, approved sources, and focus areas are passed to this agent.</span>
+        <span class="agent-muted">
+          @if (selectedAgent?.name === 'discover') {
+            Company details are stored with this research run and are not saved as a permanent Company Context.
+          } @else {
+            Only the selected context, approved sources, and focus areas are passed to this agent.
+          }
+        </span>
         <button type="button" class="agent-primary" [disabled]="!canSubmit" (click)="runAgent()">
           {{ submitting ? 'Starting…' : 'Run agent independently' }}
         </button>

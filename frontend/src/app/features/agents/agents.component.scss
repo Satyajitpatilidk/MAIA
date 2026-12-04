@@ -110,6 +110,10 @@
   gap: 12px;
 }
 
+.agent-field-wide {
+  grid-column: 1 / -1;
+}
+
 .agent-field {
   display: flex;
   flex-direction: column;
@@ -129,6 +133,18 @@
   background: #fcfcff;
   color: #34354f;
   font: inherit;
+}
+
+.agent-field-hint {
+  color: #85869d;
+  font-size: 10px;
+  font-weight: 400;
+}
+
+.agent-field-error {
+  color: #ad4054;
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .agent-selection h3 {

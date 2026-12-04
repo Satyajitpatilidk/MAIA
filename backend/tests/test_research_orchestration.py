@@ -2,17 +2,26 @@
 
 import uuid
 from threading import Event, Thread
+from types import SimpleNamespace
 
 import pytest
 
+from sqlalchemy import select
+
 from app.core.config import Settings
 from app.core.security import create_access_token, hash_password
+from app.modules.competitors.discovery_provider import (
+    ProviderUnavailableError,
+    company_website_reference,
+    exa_evidence_reference,
+)
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
     CompanyContext,
     Competitor,
     ResearchAgentAvailability,
     ResearchAgentRun,
+    ResearchEvidence,
     ResearchFinding,
     ResearchJob,
     ResearchResult,
@@ -21,9 +30,21 @@ from app.db.revision13.models import (
     UserAccount,
 )
 from app.modules.research import execution as research_execution
+from app.modules.research import agents as research_agents
 from app.modules.research import graph as research_graph
 from app.modules.research import service as research_service
+from app.modules.research.schemas import CompanySnapshot
 from app.modules.research.tools import ResearchScope, ResearchToolRegistry, ToolFailure
+
+
+def test_company_snapshot_adds_https_to_bare_public_domain() -> None:
+    snapshot = CompanySnapshot(
+        name="Acme Systems",
+        website="compservtech.com",
+        products=["Inventory ERP"],
+    )
+
+    assert snapshot.website == "https://compservtech.com/"
 
 
 def _user(db, login: str):
@@ -52,6 +73,329 @@ def _configure_research(monkeypatch, tmp_path, *, max_retries=1):
     )
     monkeypatch.setattr(research_service, "get_settings", lambda: settings)
     monkeypatch.setattr(research_execution, "get_settings", lambda: settings)
+
+
+def test_discover_agent_uses_live_provider_and_marks_results_unverified(monkeypatch) -> None:
+    company_context_id = uuid.uuid4()
+    result_url = "https://competitor.example.com/products"
+    candidate = SimpleNamespace(
+        name="Northwind Competitor",
+        classification_reason="Suggested by Exa public company search.",
+        uncertainty="Competitor overlap and location have not been verified.",
+        confidence=0.0,
+        evidence=[
+            SimpleNamespace(
+                source_reference=result_url,
+                source_url=result_url,
+                title="Northwind Competitor",
+                excerpt="Search result highlight.",
+                provider_mode="EXA",
+            )
+        ],
+    )
+    discovery_result = SimpleNamespace(
+        is_simulated=False,
+        candidates=[candidate],
+    )
+
+    class LiveProvider:
+        is_simulated = False
+
+        def discover_tier(self, request):
+            self.request = request
+            return discovery_result
+
+    provider = LiveProvider()
+    monkeypatch.setattr(research_agents, "resolve_discovery_provider", lambda: provider)
+
+    class Tools:
+        def execute(self, *, name, arguments, scope):
+            assert name == "read_selected_context"
+            return {
+                "data": {
+                    "name": "Northwind Analytics",
+                    "website": "https://northwind.example.com",
+                    "industry": "Analytics",
+                    "description": "Analytics platform",
+                    "products": [],
+                }
+            }
+
+    task = SimpleNamespace(
+        agent_name="discover",
+        permitted_sources=[f"context:{company_context_id}"],
+    )
+    job = SimpleNamespace(
+        company_context_id=company_context_id,
+        context_snapshot=None,
+        geographic_scope={"tier": "CITY", "country": "US", "city": "Seattle"},
+        research_focus=["Market positioning"],
+    )
+    context = SimpleNamespace(job=job, task=task, tools=Tools(), scope=None)
+
+    output = research_agents._discover(context, None)
+
+    assert provider.request.permitted_sources == {
+        "categories": ["websites"],
+        "approved_urls": [],
+    }
+    assert output.is_simulated is False
+    assert output.findings[0].source_refs == [exa_evidence_reference(result_url)]
+    assert output.findings[0].evidence[0]["url"] == result_url
+    assert output.findings[0].evidence[0]["access_status"] == "NOT_CHECKED"
+    assert any("verify competitor relevance" in item for item in output.limitations)
+    research_graph._validate_agent_output(task, output)
+
+
+def test_exa_discover_results_persist_as_live_web_evidence(
+    client, db_session, monkeypatch, tmp_path
+) -> None:
+    _configure_research(monkeypatch, tmp_path)
+    owner, headers = _user(db_session, "research-exa-owner")
+    context = CompanyContext(
+        owner_user_id=owner.id,
+        name="Northwind Analytics",
+        website="https://northwind.example.com",
+        industry="Analytics",
+        description="Business analytics software.",
+        version=1,
+    )
+    db_session.add(context)
+    db_session.commit()
+    result_url = "https://contoso-analytics.example.com/products"
+    candidate = SimpleNamespace(
+        name="Contoso Analytics",
+        classification_reason="Suggested by Exa public company search.",
+        uncertainty="Competitor overlap and location have not been verified.",
+        confidence=0.0,
+        evidence=[
+            SimpleNamespace(
+                source_reference=result_url,
+                source_url=result_url,
+                title="Contoso Analytics",
+                excerpt="Search result highlight.",
+                provider_mode="EXA",
+            )
+        ],
+    )
+
+    class LiveProvider:
+        is_simulated = False
+
+        def discover_tier(self, _request):
+            return SimpleNamespace(is_simulated=False, candidates=[candidate])
+
+    monkeypatch.setattr(
+        research_agents,
+        "resolve_discovery_provider",
+        lambda: LiveProvider(),
+    )
+    created = _create_job(
+        client,
+        headers,
+        None,
+        objective="Find competitors for a market map",
+        context_id=context.id,
+        geographic_scope={"tier": "CITY", "country": "US", "city": "Seattle"},
+    )
+    assert created.status_code == 201, created.text
+    job_id = uuid.UUID(created.json()["id"])
+
+    started = client.post(
+        f"/api/v1/research/jobs/{job_id}/start",
+        headers=headers,
+    )
+    assert started.status_code == 200, started.text
+
+    evidence = db_session.scalar(
+        select(ResearchEvidence).where(
+            ResearchEvidence.research_job_id == job_id,
+            ResearchEvidence.agent_name == "discover",
+        )
+    )
+    assert evidence is not None
+    assert evidence.source_type == "public_web_search"
+    assert evidence.original_url == result_url
+    assert evidence.is_simulated is False
+    assert evidence.access_status == "NOT_CHECKED"
+    finding = db_session.scalar(
+        select(ResearchFinding).where(
+            ResearchFinding.research_job_id == job_id,
+            ResearchFinding.title == "Discovery candidate: Contoso Analytics",
+        )
+    )
+    assert finding is not None and finding.is_simulated is False
+
+
+def test_standalone_discover_fetches_company_site_and_runs_without_saved_context(
+    client, db_session, monkeypatch, tmp_path
+) -> None:
+    _configure_research(monkeypatch, tmp_path)
+    monkeypatch.setenv("DISCOVERY_PROVIDER", "exa")
+    monkeypatch.setenv("EXA_API_KEY", "test-exa-key")
+    monkeypatch.setenv("WEBSITE_FETCH_PROVIDER", "safe_http")
+    owner, headers = _user(db_session, "standalone-discover-owner")
+    result_url = "https://contoso-erp.example.com/products"
+    candidate = SimpleNamespace(
+        name="Contoso ERP",
+        classification_reason="Suggested by Exa public company search.",
+        uncertainty="Product overlap and location need review.",
+        confidence=0.0,
+        evidence=[
+            SimpleNamespace(
+                source_reference=result_url,
+                source_url=result_url,
+                title="Contoso ERP",
+                excerpt="ERP software for growing manufacturers.",
+                provider_mode="EXA",
+            )
+        ],
+    )
+
+    class LiveProvider:
+        is_simulated = False
+
+        def discover_tier(self, request):
+            self.request = request
+            return SimpleNamespace(is_simulated=False, candidates=[candidate])
+
+    provider = LiveProvider()
+    monkeypatch.setattr(research_agents, "resolve_discovery_provider", lambda: provider)
+    monkeypatch.setattr(
+        research_agents,
+        "check_approved_website",
+        lambda _url: (
+            "HEALTHY",
+            "SAFE_HTTP",
+            "Acme Products",
+            "Acme provides inventory ERP software for small factories.",
+        ),
+    )
+
+    response = client.post(
+        "/api/v1/research/agents/discover/run",
+        headers=headers,
+        json={
+            "objective": "Find potential product competitors",
+            "company_snapshot": {
+                "name": "Acme Systems",
+                "website": "https://acme.example/products",
+                "products": ["Inventory ERP", "Factory analytics"],
+            },
+            "geographic_scope": {
+                "tier": "CITY",
+                "country": "India",
+                "state": "Maharashtra",
+                "city": "Kolhapur",
+            },
+            "research_focus": ["Company overview", "Products and Services"],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    job = client.get(
+        f"/api/v1/research/jobs/{response.json()['id']}",
+        headers=headers,
+    ).json()
+    assert job["company_context_id"] is None
+    assert job["context_snapshot"]["name"] == "Acme Systems"
+    assert job["context_snapshot"]["products"] == [
+        {"name": "Inventory ERP"},
+        {"name": "Factory analytics"},
+    ]
+    assert job["status"] == "COMPLETED"
+    assert provider.request.seed_website == "https://acme.example/products"
+    assert provider.request.offerings == ["Inventory ERP", "Factory analytics"]
+    assert provider.request.geography == {
+        "country": "India",
+        "state": "Maharashtra",
+        "city": "Kolhapur",
+    }
+
+    evidence = db_session.scalars(
+        select(ResearchEvidence).where(
+            ResearchEvidence.research_job_id == uuid.UUID(response.json()["id"]),
+            ResearchEvidence.agent_name == "discover",
+        )
+    ).all()
+    website_evidence = next(item for item in evidence if item.source_type == "user_supplied_company_website")
+    search_evidence = next(item for item in evidence if item.source_type == "public_web_search")
+    assert website_evidence.source_ref == company_website_reference("https://acme.example/products")
+    assert website_evidence.original_url == "https://acme.example/products"
+    assert website_evidence.access_status == "AVAILABLE"
+    assert search_evidence.original_url == result_url
+
+
+def test_standalone_discover_persists_provider_failure_instead_of_sticking_running(
+    client, db_session, monkeypatch, tmp_path
+) -> None:
+    _configure_research(monkeypatch, tmp_path)
+    monkeypatch.setenv("DISCOVERY_PROVIDER", "exa")
+    monkeypatch.setenv("EXA_API_KEY", "test-exa-key")
+    owner, headers = _user(db_session, "standalone-discover-provider-error")
+
+    class UnavailableProvider:
+        is_simulated = False
+
+        def discover_tier(self, _request):
+            raise ProviderUnavailableError("exa", "Could not reach Exa search.")
+
+    monkeypatch.setattr(
+        research_agents,
+        "resolve_discovery_provider",
+        lambda: UnavailableProvider(),
+    )
+    monkeypatch.setattr(
+        research_agents,
+        "check_approved_website",
+        lambda _url: ("HEALTHY", "SAFE_HTTP", "Acme", "Company details."),
+    )
+
+    response = client.post(
+        "/api/v1/research/agents/discover/run",
+        headers=headers,
+        json={
+            "objective": "Find potential product competitors",
+            "company_snapshot": {
+                "name": "Acme Systems",
+                "website": "https://acme.example",
+                "products": ["Inventory ERP"],
+            },
+            "geographic_scope": {"tier": "NATIONAL", "country": "India"},
+            "research_focus": ["Products and Services"],
+        },
+    )
+
+    assert response.status_code == 201, response.text
+    job = client.get(
+        f"/api/v1/research/jobs/{response.json()['id']}",
+        headers=headers,
+    ).json()
+    task = job["current_iteration_detail"]["tasks"][0]
+    assert job["status"] == "PARTIAL"
+    assert task["status"] == "FAILED"
+    assert "Could not reach Exa search." in task["error_message"]
+
+
+def test_discover_registry_requires_exa_key_for_live_mode(monkeypatch) -> None:
+    from app.modules.research import registry as research_registry
+
+    class Secret:
+        def get_secret_value(self):
+            return ""
+
+    class FakeSettings:
+        DISCOVERY_PROVIDER = "exa"
+        EXA_API_KEY = Secret()
+        FIRECRAWL_API_KEY = Secret()
+        WEBSITE_FETCH_PROVIDER = "auto"
+
+    monkeypatch.setattr(research_registry, "DiscoverySettings", FakeSettings)
+    definition = research_registry.AgentRegistry().get("discover")
+
+    assert definition is not None
+    assert definition.default_available is False
+    assert "EXA_API_KEY" in definition.unavailable_reason
 
 
 def _competitor(db, owner_id):

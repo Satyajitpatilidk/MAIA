@@ -5,6 +5,7 @@ import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
 import { ApiService, ResearchAgentStatus } from '../../core/api.service';
+import { INDIA_STATE_CITIES } from './india-geography';
 
 @Component({
   selector: 'app-agents',
@@ -29,10 +30,14 @@ export class AgentsComponent implements OnInit {
   selectedCompetitorIds = new Set<string>();
   selectedSourceIds = new Set<string>();
   selectedFocus = new Set<string>();
-  geographicTier: 'LOCAL' | 'CITY' | 'STATE' | 'NATIONAL' | 'GLOBAL' = 'NATIONAL';
-  country = '';
+  geographicTier: 'CITY' | 'STATE' | 'NATIONAL' = 'NATIONAL';
+  companyName = '';
+  companyWebsite = '';
+  companyProductsText = '';
+  country = 'India';
   state = '';
   city = '';
+  readonly indiaStates = INDIA_STATE_CITIES;
 
   ngOnInit(): void {
     forkJoin({
@@ -45,9 +50,7 @@ export class AgentsComponent implements OnInit {
         this.selectedAgentName = this.agents.find(
           (agent) => agent.available && agent.independent_run_supported,
         )?.name || this.agents[0]?.name || '';
-        for (const focus of (this.options.research_focus || []).slice(0, 2)) {
-          this.selectedFocus.add(focus.key);
-        }
+        this.setDefaultFocus();
         this.loading = false;
         this.cdr.detectChanges();
       },
@@ -69,15 +72,58 @@ export class AgentsComponent implements OnInit {
     );
   }
 
+  get companyProducts(): string[] {
+    return Array.from(
+      new Set(this.companyProductsText.split(/\r?\n/).map((value) => value.trim()).filter(Boolean)),
+    );
+  }
+
+  get normalizedCompanyWebsite(): string {
+    const value = this.companyWebsite.trim();
+    return value && !/^https?:\/\//i.test(value) ? `https://${value}` : value;
+  }
+
+  get isCompanyWebsiteValid(): boolean {
+    return this.isPublicWebsite(this.normalizedCompanyWebsite);
+  }
+
+  get availableCities(): string[] {
+    return this.indiaStates.find((item) => item.name === this.state)?.cities || [];
+  }
+
   get canSubmit(): boolean {
     const agent = this.selectedAgent;
     if (!agent?.available || !agent.independent_run_supported || this.submitting) return false;
-    if (this.objective.trim().length < 8 || this.selectedFocus.size === 0) return false;
+    if (this.selectedFocus.size === 0) return false;
+    if (agent.name === 'discover') {
+      return Boolean(
+        this.companyName.trim()
+        && this.isCompanyWebsiteValid
+        && this.companyProducts.length
+        && (!this.city || this.availableCities.includes(this.city)),
+      );
+    }
+    if (this.objective.trim().length < 8) return false;
     if (!this.companyContextId && !this.selectedCompetitorIds.size && !this.selectedSourceIds.size) return false;
     if (agent.name === 'crawler' && (!this.companyContextId || !this.selectedSourceIds.size)) return false;
-    if (agent.name === 'discover' && (!this.companyContextId || !this.geographicTier)) return false;
     if (agent.name === 'instagram' && !this.companyContextId) return false;
     return true;
+  }
+
+  selectAgent(name: string): void {
+    this.selectedAgentName = name;
+    this.setDefaultFocus();
+  }
+
+  changeState(state: string): void {
+    this.state = state;
+    this.city = '';
+  }
+
+  normalizeCompanyWebsite(): void {
+    if (this.isCompanyWebsiteValid) {
+      this.companyWebsite = this.normalizedCompanyWebsite;
+    }
   }
 
   toggleSelection(target: Set<string>, id: string): void {
@@ -98,16 +144,32 @@ export class AgentsComponent implements OnInit {
     this.error = '';
     this.submitting = true;
     this.api.runResearchAgent(agent.name, {
-      objective: this.objective.trim(),
-      company_context_id: this.companyContextId || null,
+      objective: agent.name === 'discover'
+        ? `Find potential competitors of ${this.companyName.trim()} based on its website and products.`
+        : this.objective.trim(),
+      company_context_id: agent.name === 'discover' ? null : this.companyContextId || null,
+      company_snapshot: agent.name === 'discover'
+        ? {
+          name: this.companyName.trim(),
+          website: this.normalizedCompanyWebsite,
+          products: this.companyProducts,
+        }
+        : undefined,
       competitor_ids: Array.from(this.selectedCompetitorIds),
       source_ids: Array.from(this.selectedSourceIds),
-      geographic_scope: {
-        tier: this.geographicTier,
-        country: this.country.trim() || null,
-        state: this.state.trim() || null,
-        city: this.city.trim() || null,
-      },
+      geographic_scope: agent.name === 'discover'
+        ? {
+          tier: this.city ? 'CITY' : this.state ? 'STATE' : 'NATIONAL',
+          country: 'India',
+          state: this.state || null,
+          city: this.city || null,
+        }
+        : {
+          tier: this.geographicTier,
+          country: null,
+          state: null,
+          city: null,
+        },
       research_focus: Array.from(this.selectedFocus),
       user_constraints: [],
       require_approval: false,
@@ -130,5 +192,30 @@ export class AgentsComponent implements OnInit {
     if (typeof detail === 'string') return detail;
     if (detail?.message) return detail.message;
     return error?.message || 'Agent request failed.';
+  }
+
+  private setDefaultFocus(): void {
+    const defaults = this.selectedAgentName === 'discover'
+      ? ['Company overview', 'Products and Services', 'Market positioning']
+      : (this.options.research_focus || []).slice(0, 2).map((focus: any) => focus.key);
+    this.selectedFocus = new Set(
+      defaults.filter((key: string) => (this.options.research_focus || []).some((focus: any) => focus.key === key)),
+    );
+  }
+
+  private isPublicWebsite(value: string): boolean {
+    try {
+      const url = new URL(value.trim());
+      const hostname = url.hostname.toLowerCase();
+      return ['http:', 'https:'].includes(url.protocol)
+        && hostname.includes('.')
+        && !hostname.includes(':')
+        && !/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
+        && !/\.(localhost|local|test|invalid)$/.test(hostname)
+        && !url.username
+        && !url.password;
+    } catch {
+      return false;
+    }
   }
 }

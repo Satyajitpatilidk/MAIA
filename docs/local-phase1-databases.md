@@ -1,40 +1,84 @@
-# SQL Server operations on Windows
+# Database Operations
 
-## Main MISA database
+## PostgreSQL primary deployment
 
-Configure the main endpoint through local deployment settings; do not commit its address. Use ODBC Driver 18 with encryption and certificate validation. The Windows client must trust the certificate chain and the expected name must match the certificate. For a connection by IP, set `SQLSERVER_HOST_NAME_IN_CERTIFICATE` to the name supplied by the DBA when necessary. This setting addresses a name mismatch. The client still needs to trust the issuer. [Microsoft ODBC guidance](https://learn.microsoft.com/en-us/sql/connect/odbc/major-version-differences)
+PostgreSQL is the target for new MISA deployments.
 
-The DBA provisions MISA and a dedicated runtime login. Map the runtime login to a database user and grant only the required data access on the MISA application tables. Keep schema changes and server administration with the database operations login. Configure `APP_DATABASE_URL` with the same endpoint and database, ODBC Driver 18, `Encrypt=yes`, and `TrustServerCertificate=no`. Supply credentials in local configuration. The app rejects administrative runtime connections and checks the connected database name.
+Use two database roles:
 
-Run the database doctor from the backend folder with the database operations configuration. In SSMS, select the intended database before running [the read-only schema inspection](../backend/scripts/sqlserver_inspect_schema.sql). It reports the server and migration version, constraint metadata, type review candidates, and row-count estimates.
+- Migration role: owns the MISA application schema and runs Alembic
+- Runtime role: restricted to the application tables and sequences
 
-## Disposable integration databases
+Configuration:
 
-The DBA provisions explicitly approved test databases with a dedicated test login. Restrict its permissions to these fixtures and leave it out of the sysadmin role. Configure URLs in the process environment with ODBC Driver 18 and TLS validation.
-
-| Process setting | Exact disposable database |
-|---|---|
-| `TEST_SQLSERVER_URL` | `misa_phase1_test_sqlserver` |
-| `TEST_SQLSERVER_ADOPTION_URL` | `misa_phase1_adoption_test_sqlserver` |
-| `TEST_SQLSERVER_INCOMPATIBLE_URL` | `misa_phase1_incompatible_test_sqlserver` |
-
-For an approved LAN endpoint, set `TEST_SQLSERVER_LAN_ENDPOINT` to the exact URL host and, if present, port. The runner validates the URL and the connected database. It rejects any database named MISA as a test target.
-
-Run this from the backend folder.
-
-```powershell
-.\scripts\test-databases.ps1 -Engine sqlserver -RequireConfiguredTargets
+```dotenv
+DATABASE_TYPE=postgresql
+DATABASE_URL=postgresql+psycopg://misa_migrator:password@host:5432/misa
+APP_DATABASE_URL=postgresql+psycopg://misa_app:password@host:5432/misa
 ```
 
-If only the main disposable test URL is authorized, omit `-RequireConfiguredTargets` and leave the other URLs unset. The main disposable test database can be empty or already at the repository head. The API acceptance scenario writes unique synthetic records and leaves them for inspection. The adoption and mismatch cases require separate empty, one-shot fixtures.
+TLS certificate verification is required for non-local deployments. The runtime role must not be a PostgreSQL superuser or hold migration, role, replication or database-schema privileges.
 
-## Main database backup and release
+Commands:
 
-1. Coordinate an approved SQL Server native full backup using `WITH CHECKSUM`. Keep access-controlled backup files separate from the active database files.
-2. Run `RESTORE VERIFYONLY WITH CHECKSUM`, then do an actual restore to an isolated scratch database with separate database file paths. Run `DBCC CHECKDB` and compare the application schema revision and representative data or workflow results. Record the restore evidence. [Microsoft backup and restore checksums](https://learn.microsoft.com/en-us/sql/relational-databases/backup-restore/enable-or-disable-backup-checksums-during-backup-or-restore-sql-server)
-3. Include `STORAGE_LOCAL_DIR` and the configured SQLite `RESEARCH_CHECKPOINT_URL` in the recovery set. Pause writes or use a consistent backup or snapshot. Verify that a restored record can open its associated file.
-4. Record `MISA_BACKUP_REFERENCE`, `MISA_RESTORE_TEST_REFERENCE`, `MISA_BACKUP_VERIFIED_BY`, and `MISA_BACKUP_VERIFIED_AT` in the migration process environment. With explicit approval, use the database operations login and run `python -m app.cli db migrate --confirm-main-misa`. Run the doctor again before starting the updated API and workers.
+```powershell
+cd backend
+python -m app.cli db doctor
+python -m app.cli db migrate --confirm-main-misa
+python -m app.cli db doctor
+python -m app.cli identity bootstrap-super-admin
+```
 
-## Research process recovery
+The doctor must find the active Revision 13 revision and no missing MISA application tables. API and worker processes should receive only `APP_DATABASE_URL`.
 
-Stop the previous API or worker executors before running `python -m app.cli research recover --job-id JOB_UUID --confirm-workers-stopped`. A saved queued command can be resubmitted through Celery or processed in local mode. Recovery marks an interrupted running job and its unfinished running attempts failed so the owner can retry or start a new analysis. Completed work is preserved. Celery and Redis remain the queue architecture. Live provider and broker restart verification are separate.
+For backup/recovery, include PostgreSQL data, `STORAGE_LOCAL_DIR` and `RESEARCH_CHECKPOINT_URL`. A native database backup alone does not verify file-backed research state or checkpoint recovery.
+
+## SQLite
+
+SQLite is used by the disposable test suite and for LangGraph checkpoints. Set:
+
+```dotenv
+DATABASE_URL=sqlite:///local.db
+RESEARCH_CHECKPOINT_URL=research_checkpoints.sqlite3
+RESEARCH_CHECKPOINT_BACKEND=sqlite
+```
+
+SQLite may be used for local development and tests, but it is not the production PostgreSQL application database.
+
+## SQL Server compatibility
+
+SQL Server support remains in the repository for legacy deployments and compatibility work. It uses ODBC Driver 18 and exact database-name validation.
+
+Primary SQL Server settings use:
+
+```dotenv
+DATABASE_TYPE=sqlserver
+DB_SERVER=host\instance
+DB_DATABASE=MISA
+DB_USERNAME=migration-login
+DB_PASSWORD=local-secret
+APP_DATABASE_URL=mssql+pyodbc://runtime-login:password@host/MISA?driver=ODBC+Driver+18+for+SQL+Server&Encrypt=yes&TrustServerCertificate=no
+```
+
+SQL Server live acceptance requires:
+
+- An approved disposable or main target
+- Certificate-trusted ODBC Driver 18 configuration
+- Separate migration and runtime logins
+- A native backup and restore rehearsal before an existing database upgrade
+- Explicit migration approval
+
+Do not use a disposable SQL Server database to infer PostgreSQL acceptance.
+
+## Disposable test databases
+
+Live database tests are opt-in and guarded by exact database names and process-local URLs. No test URL is a requirement for the default SQLite suite.
+
+The SQL Server fixture convention is `misa_phase1_test_sqlserver`. Other exact fixture names are documented in the test runner and must remain separate from the main MISA database.
+
+Run the Windows database checks only after the DBA has provisioned and authorized the disposable database:
+
+```powershell
+cd backend
+.\scripts\test-databases.ps1 -Engine sqlserver
+```

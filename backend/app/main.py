@@ -1,6 +1,6 @@
 # --- app/main.py: FastAPI application entry point (module: app) ---
 """Create the MISA API."""
-from urllib.parse import parse_qsl
+from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -22,6 +22,34 @@ from app.core.logging import setup_logging
 setup_logging()
 
 _META_INSTAGRAM_CALLBACK_PATH = "/api/v1/admin/integrations/instagram/facebook-login/callback"
+
+
+def _cors_origins(settings: Settings) -> list[str]:
+    origins = list(dict.fromkeys(settings.CORS_ORIGINS))
+    if settings.ENVIRONMENT.strip().casefold() not in {"development", "dev", "local"}:
+        return origins
+
+    aliases = {"localhost": "127.0.0.1", "127.0.0.1": "localhost"}
+    for origin in tuple(origins):
+        try:
+            parsed = urlsplit(origin)
+            hostname = parsed.hostname
+            port = parsed.port
+        except ValueError:
+            continue
+        if (
+            hostname not in aliases
+            or parsed.scheme not in {"http", "https"}
+            or parsed.path not in {"", "/"}
+            or parsed.query
+            or parsed.fragment
+            or parsed.username
+            or parsed.password
+        ):
+            continue
+        netloc = aliases[hostname] + (f":{port}" if port is not None else "")
+        origins.append(urlunsplit((parsed.scheme, netloc, "", "", "")))
+    return list(dict.fromkeys(origins))
 
 
 class MetaOAuthCallbackLogRedactionMiddleware:
@@ -48,7 +76,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,
-        allow_origins=settings.CORS_ORIGINS,
+        allow_origins=_cors_origins(settings),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],

@@ -33,6 +33,11 @@ from app.modules.research.agents import (
 from app.modules.research.findings import FindingExtractionService
 from app.modules.research.registry import AgentRegistry
 from app.modules.research.tools import ResearchScope, ResearchToolRegistry, ToolFailure
+from app.modules.competitors.discovery_provider import (
+    ProviderNotConfiguredError,
+    ProviderUnavailableError,
+    is_exa_evidence_reference,
+)
 
 
 _TERMINAL_TASKS = {"COMPLETED", "SKIPPED", "REJECTED", "FAILED", "STOPPED"}
@@ -419,7 +424,15 @@ def build_research_graph(
                 output=output,
             )
             return {"completed_task_ids": [task.task_key]}
-        except (FutureTimeoutError, ToolFailure, AgentUnavailable, SQLAlchemyError, ValueError) as exc:
+        except (
+            FutureTimeoutError,
+            ToolFailure,
+            AgentUnavailable,
+            ProviderNotConfiguredError,
+            ProviderUnavailableError,
+            SQLAlchemyError,
+            ValueError,
+        ) as exc:
             _save_failure(
                 sessionmaker=sessionmaker,
                 owner_id=owner_id,
@@ -617,6 +630,8 @@ def _validate_agent_output(task: ResearchTask, output: AgentResult) -> None:
             if reference in allowed:
                 continue
             if task.agent_name == "discover" and reference.startswith("mock://discovery/"):
+                continue
+            if task.agent_name == "discover" and is_exa_evidence_reference(reference):
                 continue
             raise ValueError("Agent output referenced a source outside the approved research scope.")
 

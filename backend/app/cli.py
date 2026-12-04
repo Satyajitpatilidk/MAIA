@@ -291,6 +291,79 @@ def run_bootstrap_super_admin() -> int:
     return 0
 
 
+def run_reset_super_admin_password() -> int:
+    """Reset an existing Super Admin password through an audited operator action."""
+    try:
+        url = get_database_url()
+    except ValueError as exc:
+        print(str(exc), file=sys.stderr)
+        return 2
+    try:
+        import getpass
+
+        login_id = input("Super Admin login ID: ").strip().casefold()
+        confirmation = input(f"Type RESET to reset the password for {login_id}: ").strip()
+        if not login_id:
+            print("Super Admin login ID is required.", file=sys.stderr)
+            return 2
+        if confirmation != "RESET":
+            print("Password reset was not confirmed.", file=sys.stderr)
+            return 2
+        password = getpass.getpass("New password (not echoed): ")
+        password_confirmation = getpass.getpass("Confirm new password: ")
+    except (EOFError, KeyboardInterrupt):
+        print("Password reset cancelled.", file=sys.stderr)
+        return 2
+    if len(password) < 12:
+        print("Password must be at least 12 characters.", file=sys.stderr)
+        return 2
+    if password != password_confirmation:
+        print("Password confirmation did not match.", file=sys.stderr)
+        return 2
+
+    engine = None
+    try:
+        engine = create_engine(url, pool_pre_ping=True)
+        with engine.connect() as connection:
+            verify_database_target(connection)
+        with Session(engine) as db:
+            account = db.scalar(
+                select(UserAccount)
+                .where(
+                    UserAccount.login_id == login_id,
+                    UserAccount.user_role == "SUPER_ADMIN",
+                )
+                .with_for_update()
+            )
+            if account is None:
+                print("No Super Admin account matches that login ID.", file=sys.stderr)
+                return 2
+            if not account.is_active:
+                print("The Super Admin account is inactive; password reset refused.", file=sys.stderr)
+                return 2
+            account.password_hash = hash_password(password)
+            account.datetimepc = utc_now()
+            db.add(
+                AuditEvent(
+                    actor_user_id=None,
+                    subject_owner_id=account.id,
+                    action="account.super_admin_password_reset",
+                    entity_type="user_account",
+                    entity_id=account.id,
+                    details={"recovery_method": "operator_cli"},
+                )
+            )
+            db.commit()
+    except SQLAlchemyError:
+        print("Super Admin password reset failed; database details and credentials were not emitted.", file=sys.stderr)
+        return 2
+    finally:
+        if engine is not None:
+            engine.dispose()
+    print(json.dumps({"reset": True, "login_id": login_id}))
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m app.cli")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -308,6 +381,10 @@ def main() -> int:
     identity_parser = subparsers.add_parser("identity", help="identity administration")
     identity_commands = identity_parser.add_subparsers(dest="identity_command", required=True)
     identity_commands.add_parser("bootstrap-super-admin", help="interactively provision the initial Super Admin")
+    identity_commands.add_parser(
+        "reset-super-admin-password",
+        help="interactively reset an existing Super Admin password",
+    )
     research_parser = subparsers.add_parser("research", help="research operations")
     research_commands = research_parser.add_subparsers(dest="research_command", required=True)
     recovery = research_commands.add_parser("recover", help="recover one interrupted research job")
@@ -328,6 +405,8 @@ def main() -> int:
         )
     if args.command == "identity" and args.identity_command == "bootstrap-super-admin":
         return run_bootstrap_super_admin()
+    if args.command == "identity" and args.identity_command == "reset-super-admin-password":
+        return run_reset_super_admin_password()
     if args.command == "research" and args.research_command == "recover":
         from app.modules.research.execution import ResearchExecutionError, recover_interrupted_research_job
 

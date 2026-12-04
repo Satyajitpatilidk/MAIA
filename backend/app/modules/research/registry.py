@@ -110,6 +110,10 @@ class AgentRegistry:
             discovery_settings.FIRECRAWL_API_KEY.get_secret_value().strip()
             and discovery_settings.WEBSITE_FETCH_PROVIDER != "safe_http"
         )
+        exa_configured = bool(discovery_settings.EXA_API_KEY.get_secret_value().strip())
+        discover_configured = (
+            discovery_settings.DISCOVERY_PROVIDER != "exa" or exa_configured
+        )
         self._definitions = {
             definition.name: definition
             for definition in (
@@ -142,14 +146,19 @@ class AgentRegistry:
                 ),
                 AgentDefinition(
                     "discover",
-                    "Reuse the Phase 3 competitor discovery provider within the selected geography and sources.",
+                    "Find potential competing companies by comparing company products and websites within the selected geography.",
                     DiscoverInput,
                     DiscoverOutput,
-                    True,
+                    discover_configured,
                     True,
                     (),
                     timeout_seconds,
                     max_retries,
+                    (
+                        None
+                        if discover_configured
+                        else "Configure EXA_API_KEY to use live competitor discovery."
+                    ),
                 ),
                 AgentDefinition(
                     "instagram",

@@ -1,6 +1,7 @@
 """Provider-independent Competitor Discovery contract, availability status, and deterministic mock adapter."""
 from __future__ import annotations
 
+import hashlib
 from ipaddress import ip_address
 import re
 from dataclasses import dataclass, field
@@ -14,7 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.config import ROOT_DIR
 
 
-GEOGRAPHIC_TIERS = ("LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL")
+GEOGRAPHIC_TIERS = ("LOCAL", "CITY", "STATE", "NATIONAL")
 CLASSIFICATIONS = ("DIRECT", "INDIRECT", "POTENTIAL")
 
 RESEARCH_FOCUS_CATALOG: tuple[dict[str, str], ...] = (
@@ -218,13 +219,23 @@ class ExaDiscoveryAdapter:
             value.strip()[:100] for field_name in area_fields[request.tier]
             if isinstance(value := request.geography.get(field_name), str) and value.strip()
         )
-        query = f"Public company websites of potential competitors to {request.seed_company_name}"
+        query = f"Find public websites of companies competing with {request.seed_company_name}"
         if request.industry:
-            query += f" in {request.industry}"
+            query += f" in the {request.industry} industry"
         if area:
             query += f" serving {area}"
         elif request.tier == "GLOBAL":
             query += " serving international markets"
+        if request.offerings:
+            products = ", ".join(item.strip()[:80] for item in request.offerings[:4] if item.strip())
+            if products:
+                query += f"; similar products or services: {products}"
+        website_host = public_hostname(request.seed_website)
+        if website_host:
+            query += f"; company website {website_host}"
+        if request.description:
+            query += f"; company overview {request.description[:240]}"
+        query = query[:1200]
 
         try:
             response = httpx.post(
@@ -248,13 +259,13 @@ class ExaDiscoveryAdapter:
         except (ValueError, KeyError, TypeError):
             raise ProviderUnavailableError("exa", "Exa returned an invalid search response.") from None
 
-        seen = {_public_hostname(request.seed_website)}
+        seen = {public_hostname(request.seed_website)}
         candidates = []
         for result in results[:self._MAX_RESULTS]:
             if not isinstance(result, dict):
                 continue
             url = result.get("url")
-            host = _public_hostname(url)
+            host = public_hostname(url)
             if not host or host in seen:
                 continue
             seen.add(host)
@@ -281,7 +292,7 @@ class ExaDiscoveryAdapter:
         )
 
 
-def _public_hostname(url: object) -> str | None:
+def public_hostname(url: object) -> str | None:
     if not isinstance(url, str) or len(url) > 1000:
         return None
     try:
@@ -305,6 +316,22 @@ def resolve_discovery_provider(mode: str | None = None) -> CompetitorDiscoveryPr
     if (mode or settings.DISCOVERY_PROVIDER).casefold() == "exa":
         return ExaDiscoveryAdapter(settings.EXA_API_KEY)
     return DeterministicMockDiscoveryProvider()
+
+
+def exa_evidence_reference(url: str) -> str:
+    return f"exa:{hashlib.sha256(url.encode('utf-8')).hexdigest()}"
+
+
+def company_website_reference(url: str) -> str:
+    return f"company_site:{hashlib.sha256(url.encode('utf-8')).hexdigest()}"
+
+
+def is_exa_evidence_reference(value: str) -> bool:
+    return re.fullmatch(r"exa:[0-9a-f]{64}", value) is not None
+
+
+def is_company_website_reference(value: str) -> bool:
+    return re.fullmatch(r"company_site:[0-9a-f]{64}", value) is not None
 
 
 class FirecrawlDiscoveryAdapter:

@@ -29,6 +29,13 @@ from app.db.revision13.models import (
     ResearchTask,
 )
 from app.modules.integrations.instagram import SOURCE_REF as INSTAGRAM_SOURCE_REF
+from app.modules.competitors.discovery_provider import (
+    company_website_reference,
+    exa_evidence_reference,
+    is_company_website_reference,
+    is_exa_evidence_reference,
+    public_hostname,
+)
 from app.modules.research.agents import AgentResult, FindingDraft
 
 
@@ -147,6 +154,7 @@ class EvidenceManager:
         task: ResearchTask,
         source_ref: str,
         supplied_url: str | None,
+        provider_mode: str | None,
     ) -> EvidenceSource:
         source_type, separator, identifier = source_ref.partition(":")
         if not separator:
@@ -199,6 +207,25 @@ class EvidenceManager:
                 raise ValueError("Evidence URL does not match the explicitly approved website source.")
             return EvidenceSource("approved_website", source.source_url, source.source_url, None, False)
 
+        if source_type == "company_site":
+            snapshot = job.context_snapshot or {}
+            website = snapshot.get("website")
+            host = public_hostname(website)
+            if (
+                task.agent_name != "discover"
+                or snapshot.get("entry_mode") != "standalone"
+                or not is_company_website_reference(source_ref)
+                or not isinstance(website, str)
+                or host is None
+                or company_website_reference(website) != source_ref
+                or supplied_url != website
+                or source_ref not in approved_refs
+            ):
+                raise ValueError("Company website evidence must match the website submitted for this Discover run.")
+            if provider_mode not in {"SAFE_HTTP", "FIRECRAWL"}:
+                raise ValueError("Company website evidence must come from the configured website fetcher.")
+            return EvidenceSource("user_supplied_company_website", host, website, None, False)
+
         if (
             source_type == "instagram"
             and task.agent_name == "instagram"
@@ -208,6 +235,19 @@ class EvidenceManager:
             if supplied_url is not None:
                 raise ValueError("Instagram account evidence must use a verified permalink, not an arbitrary URL.")
             return EvidenceSource("instagram_account", "Shared Instagram account", None, None, False)
+
+        if source_type == "exa":
+            host = public_hostname(supplied_url)
+            if (
+                task.agent_name != "discover"
+                or provider_mode != "EXA"
+                or not is_exa_evidence_reference(source_ref)
+                or supplied_url is None
+                or host is None
+                or exa_evidence_reference(supplied_url) != source_ref
+            ):
+                raise ValueError("Exa evidence must reference a validated public search result.")
+            return EvidenceSource("public_web_search", host, supplied_url, None, False)
 
         if source_ref.startswith("mock://discovery/"):
             if task.agent_name != "discover" or source_ref not in (task.permitted_sources or []):
@@ -241,6 +281,10 @@ class EvidenceManager:
             or (
                 task.agent_name == "synthesizer"
                 and reference == INSTAGRAM_SOURCE_REF
+            )
+            or (
+                task.agent_name == "discover"
+                and is_exa_evidence_reference(reference)
             )
         )
         persisted: list[ResearchEvidence] = []
@@ -294,6 +338,7 @@ class EvidenceManager:
                 task=task,
                 source_ref=source_ref,
                 supplied_url=item.url,
+                provider_mode=item.provider_mode,
             )
             existing = None
             if content_hash is not None:

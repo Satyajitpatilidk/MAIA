@@ -38,7 +38,11 @@ from app.modules.chat.providers import (
 )
 from app.modules.companies.service import require_context_feature
 from app.modules.competitors.service import require_competitor_feature
-from app.modules.competitors.discovery_provider import RESEARCH_FOCUS_CATALOG
+from app.modules.competitors.discovery_provider import (
+    RESEARCH_FOCUS_CATALOG,
+    company_website_reference,
+    get_provider_availability,
+)
 from app.modules.research.execution import ResearchExecutionError, prepare_research_dispatch, queue_research_graph
 from app.modules.research.planner import PlannerError, plan_research
 from app.modules.research.registry import AgentDefinition, AgentRegistry
@@ -120,6 +124,13 @@ def create_research_job(
 
     if request.source_ids and context is None:
         raise HTTPException(status_code=422, detail="Approved website sources require a selected Company Context")
+    if request.company_snapshot is not None and (
+        independent_agent_name != "discover" or context is not None
+    ):
+        raise HTTPException(
+            status_code=422,
+            detail="Inline company details are supported only for standalone Discover runs.",
+        )
     if request.source_ids:
         sources = db.scalars(
             select(CompanyWebsiteSource).where(
@@ -174,12 +185,20 @@ def create_research_job(
         if independent_agent_name == "crawler" and not request.source_ids:
             raise HTTPException(status_code=422, detail="Select at least one approved website source to run the Crawler.")
         if independent_agent_name == "discover" and (
-            context is None or request.geographic_scope.tier is None
+            (context is None and request.company_snapshot is None)
+            or request.geographic_scope.tier is None
         ):
             raise HTTPException(
                 status_code=422,
-                detail="Competitor Discovery requires a Company Context and geographic tier.",
+                detail="Discover requires company details and a geographic scope.",
             )
+        if independent_agent_name == "discover" and request.company_snapshot is not None:
+            geo = request.geographic_scope
+            if geo.country != "India" or (geo.city and not geo.state):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Standalone Discover supports India-wide, state, or city scope; select a state before a city.",
+                )
         if independent_agent_name == "instagram" and context is None:
             raise HTTPException(
                 status_code=422,
@@ -194,6 +213,11 @@ def create_research_job(
             if independent_agent_name == "instagram"
             else (
                 ([f"context:{context.id}"] if context else [])
+                + (
+                    [company_website_reference(request.company_snapshot.website)]
+                    if request.company_snapshot is not None
+                    else []
+                )
                 + [f"competitor:{item}" for item in request.competitor_ids]
                 + [f"website:{item}" for item in request.source_ids]
             )
@@ -280,17 +304,25 @@ def create_research_job(
 
     now = utc_now()
     iteration_id = uuid.uuid4()
-    context_snapshot = (
-        {
+    if request.company_snapshot is not None:
+        context_snapshot = {
+            "entry_mode": "standalone",
+            "name": request.company_snapshot.name,
+            "website": request.company_snapshot.website,
+            "industry": None,
+            "description": None,
+            "products": [{"name": product} for product in request.company_snapshot.products],
+        }
+    elif context is not None:
+        context_snapshot = {
             "id": str(context.id),
             "name": context.name,
             "website": context.website,
             "industry": context.industry,
             "description": context.description,
         }
-        if context
-        else None
-    )
+    else:
+        context_snapshot = None
     job = ResearchJob(
         id=uuid.uuid4(),
         owner_user_id=actor.id,
@@ -1101,6 +1133,7 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
             for row in competitors
         ],
         "research_focus": list(RESEARCH_FOCUS_CATALOG),
+        "discovery_provider": get_provider_availability(),
         "finding_categories": get_finding_category_catalog(),
         "agents": list_agent_availability(db, registry),
     }

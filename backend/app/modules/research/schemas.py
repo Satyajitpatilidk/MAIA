@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import uuid
 from typing import Literal
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from app.modules.competitors.discovery_provider import GEOGRAPHIC_TIERS, RESEARCH_FOCUS_CATALOG
+from app.modules.competitors.discovery_provider import (
+    GEOGRAPHIC_TIERS,
+    RESEARCH_FOCUS_CATALOG,
+    public_hostname,
+)
 
 
 _FOCUS_KEYS = {item["key"] for item in RESEARCH_FOCUS_CATALOG}
@@ -18,7 +23,7 @@ class StrictModel(BaseModel):
 
 
 class GeographicScope(StrictModel):
-    tier: Literal["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"] | None = None
+    tier: Literal["LOCAL", "CITY", "STATE", "NATIONAL"] | None = None
     country: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=120)
@@ -34,9 +39,62 @@ class GeographicScope(StrictModel):
         return normalized
 
 
+class CompanySnapshot(StrictModel):
+    name: str = Field(min_length=1, max_length=200)
+    website: str = Field(min_length=8, max_length=2000)
+    products: list[str] = Field(min_length=1, max_length=20)
+
+    @field_validator("website", mode="before")
+    @classmethod
+    def add_https_scheme(cls, value: str) -> str:
+        if not isinstance(value, str):
+            return value
+        value = value.strip()
+        parsed = urlsplit(value)
+        if not parsed.scheme:
+            value = f"https:{value}" if value.startswith("//") else f"https://{value}"
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def trim_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Company name is required.")
+        return value
+
+    @field_validator("website")
+    @classmethod
+    def validate_website(cls, value: str) -> str:
+        value = value.strip()
+        parsed = urlsplit(value)
+        if (
+            parsed.scheme.lower() not in {"http", "https"}
+            or not parsed.hostname
+            or parsed.username
+            or parsed.password
+            or public_hostname(value) is None
+        ):
+            raise ValueError("Enter a public HTTP or HTTPS company website.")
+        return urlunsplit(
+            (parsed.scheme.lower(), parsed.netloc.lower(), parsed.path or "/", parsed.query, "")
+        )
+
+    @field_validator("products")
+    @classmethod
+    def normalize_products(cls, values: list[str]) -> list[str]:
+        products = list(dict.fromkeys(value.strip() for value in values if value.strip()))
+        if not products:
+            raise ValueError("Enter at least one product or service.")
+        if any(len(value) > 200 for value in products):
+            raise ValueError("Product or service names must be 200 characters or fewer.")
+        return products
+
+
 class CreateResearchRequest(StrictModel):
     objective: str = Field(min_length=8, max_length=2000)
     company_context_id: uuid.UUID | None = None
+    company_snapshot: CompanySnapshot | None = None
     competitor_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     source_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     geographic_scope: GeographicScope = Field(default_factory=GeographicScope)
@@ -75,7 +133,12 @@ class CreateResearchRequest(StrictModel):
 
     @model_validator(mode="after")
     def require_research_subject(self) -> "CreateResearchRequest":
-        if not (self.company_context_id or self.competitor_ids or self.source_ids):
+        if not (
+            self.company_context_id
+            or self.company_snapshot
+            or self.competitor_ids
+            or self.source_ids
+        ):
             raise ValueError("Select a Company Context, approved competitor, or approved source")
         if self.source_ids and self.company_context_id is None:
             raise ValueError("Select a Company Context before adding its approved website sources")

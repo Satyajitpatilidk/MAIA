@@ -1,0 +1,43 @@
+export interface IndiaStateCities {
+  name: string;
+  cities: string[];
+}
+
+export const INDIA_STATE_CITIES: readonly IndiaStateCities[] = [
+  { name: 'Andhra Pradesh', cities: ['Amaravati', 'Guntur', 'Kakinada', 'Kurnool', 'Nellore', 'Tirupati', 'Vijayawada', 'Visakhapatnam'] },
+  { name: 'Arunachal Pradesh', cities: ['Bomdila', 'Itanagar', 'Naharlagun', 'Pasighat', 'Tawang', 'Ziro'] },
+  { name: 'Assam', cities: ['Dibrugarh', 'Dispur', 'Guwahati', 'Jorhat', 'Silchar', 'Tezpur'] },
+  { name: 'Bihar', cities: ['Bhagalpur', 'Darbhanga', 'Gaya', 'Muzaffarpur', 'Patna', 'Purnia'] },
+  { name: 'Chhattisgarh', cities: ['Bhilai', 'Bilaspur', 'Durg', 'Korba', 'Raipur'] },
+  { name: 'Goa', cities: ['Mapusa', 'Margao', 'Panaji', 'Ponda', 'Vasco da Gama'] },
+  { name: 'Gujarat', cities: ['Ahmedabad', 'Anand', 'Bhavnagar', 'Gandhinagar', 'Jamnagar', 'Rajkot', 'Surat', 'Vadodara'] },
+  { name: 'Haryana', cities: ['Ambala', 'Faridabad', 'Gurugram', 'Hisar', 'Karnal', 'Panipat', 'Rohtak'] },
+  { name: 'Himachal Pradesh', cities: ['Dharamshala', 'Kullu', 'Mandi', 'Shimla', 'Solan'] },
+  { name: 'Jharkhand', cities: ['Bokaro', 'Deoghar', 'Dhanbad', 'Jamshedpur', 'Ranchi'] },
+  { name: 'Karnataka', cities: ['Belagavi', 'Bengaluru', 'Hubballi-Dharwad', 'Kalaburagi', 'Mangaluru', 'Mysuru', 'Shivamogga'] },
+  { name: 'Kerala', cities: ['Alappuzha', 'Kannur', 'Kochi', 'Kollam', 'Kozhikode', 'Thrissur', 'Thiruvananthapuram'] },
+  { name: 'Madhya Pradesh', cities: ['Bhopal', 'Gwalior', 'Indore', 'Jabalpur', 'Rewa', 'Sagar', 'Ujjain'] },
+  { name: 'Maharashtra', cities: ['Amravati', 'Chhatrapati Sambhajinagar', 'Kolhapur', 'Mumbai', 'Nagpur', 'Nanded', 'Nashik', 'Pune', 'Solapur', 'Thane'] },
+  { name: 'Manipur', cities: ['Bishnupur', 'Churachandpur', 'Imphal', 'Thoubal'] },
+  { name: 'Meghalaya', cities: ['Jowai', 'Nongpoh', 'Shillong', 'Tura'] },
+  { name: 'Mizoram', cities: ['Aizawl', 'Champhai', 'Lunglei', 'Serchhip'] },
+  { name: 'Nagaland', cities: ['Dimapur', 'Kohima', 'Mokokchung', 'Tuensang'] },
+  { name: 'Odisha', cities: ['Berhampur', 'Bhubaneswar', 'Cuttack', 'Puri', 'Rourkela', 'Sambalpur'] },
+  { name: 'Punjab', cities: ['Amritsar', 'Bathinda', 'Jalandhar', 'Ludhiana', 'Mohali', 'Patiala', 'Pathankot'] },
+  { name: 'Rajasthan', cities: ['Ajmer', 'Alwar', 'Bikaner', 'Jaipur', 'Jodhpur', 'Kota', 'Udaipur'] },
+  { name: 'Sikkim', cities: ['Gangtok', 'Gyalshing', 'Mangan', 'Namchi'] },
+  { name: 'Tamil Nadu', cities: ['Chennai', 'Coimbatore', 'Erode', 'Madurai', 'Salem', 'Tiruchirappalli', 'Tirunelveli', 'Vellore'] },
+  { name: 'Telangana', cities: ['Hyderabad', 'Karimnagar', 'Khammam', 'Mahbubnagar', 'Nizamabad', 'Warangal'] },
+  { name: 'Tripura', cities: ['Agartala', 'Dharmanagar', 'Kailashahar', 'Udaipur'] },
+  { name: 'Uttar Pradesh', cities: ['Agra', 'Bareilly', 'Ghaziabad', 'Gorakhpur', 'Kanpur', 'Lucknow', 'Meerut', 'Noida', 'Prayagraj', 'Varanasi'] },
+  { name: 'Uttarakhand', cities: ['Dehradun', 'Haldwani', 'Haridwar', 'Rishikesh', 'Roorkee', 'Rudrapur'] },
+  { name: 'West Bengal', cities: ['Asansol', 'Darjeeling', 'Durgapur', 'Howrah', 'Kharagpur', 'Kolkata', 'Siliguri'] },
+  { name: 'Andaman and Nicobar Islands', cities: ['Diglipur', 'Port Blair', 'Sri Vijaya Puram'] },
+  { name: 'Chandigarh', cities: ['Chandigarh'] },
+  { name: 'Dadra and Nagar Haveli and Daman and Diu', cities: ['Daman', 'Diu', 'Silvassa'] },
+  { name: 'Delhi', cities: ['Delhi', 'New Delhi'] },
+  { name: 'Jammu and Kashmir', cities: ['Anantnag', 'Baramulla', 'Jammu', 'Srinagar', 'Udhampur'] },
+  { name: 'Ladakh', cities: ['Kargil', 'Leh'] },
+  { name: 'Lakshadweep', cities: ['Agatti', 'Kavaratti', 'Minicoy'] },
+  { name: 'Puducherry', cities: ['Karaikal', 'Mahe', 'Puducherry', 'Yanam'] },
+];
