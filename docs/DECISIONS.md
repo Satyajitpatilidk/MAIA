@@ -15,6 +15,9 @@
 - Roles: Super Admin, Admin and User
 - Super Admin account provisioning
 - Company Context: owner-private and non-deleting for normal Users
+- Growth Profile: owner-managed facts stored within Company Context and versioned with its revisions
+- Growth Profile readiness is derived from target-customer and messaging completeness; missing proof, offers, social accounts or results are improvement gaps
+- Customer proof is not usable in public content unless customer permission is recorded
 - LangGraph: dynamic research planning and execution
 - FastAPI background tasks: default local execution
 - Celery/Redis: optional distributed execution

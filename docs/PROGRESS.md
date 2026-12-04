@@ -31,6 +31,9 @@ The password recovery command is an operator utility, not a self-service reset. 
 
 - Multiple contexts owned by one User
 - Products, services, audiences and locations
+- Growth Profile for ideal customers, messaging, customer-approved proof, lead offers, social accounts and current results
+- Validated and normalized Growth Profile data, with derived readiness and actionable gaps
+- Growth Profile edits use Company Context ownership, optimistic versioning and immutable revision history
 - Saved map coordinates
 - Company documents and approved website sources
 - Website validation and bounded public-address checks
@@ -69,7 +72,7 @@ The development fake provider is not a live model response. Gemini use requires 
 - Dynamic, schema-validated plans
 - Registered Reader, Crawler, Discover, Instagram and Synthesizer agents
 - Independent Agent run page
-- India-specific standalone Discover selection with state and major-city options
+- India-specific state and major-city selectors shared by standalone Discover and Competitor Discovery
 - Parallel independent tasks and dependency-gated synthesis
 - Approval, pause, resume, retry and cooperative stop
 - Persistent iterations and agent-run history
@@ -129,8 +132,10 @@ Before a main database migration, use a native backup/restore rehearsal and expl
 Verified in this repository:
 
 - Disposable SQLite migrations and API behavior
+- Growth Profile validation, normalization, readiness and ownership/revision behavior (28 focused backend tests passed)
 - Mocked and deterministic provider adapters
 - Angular unit/component coverage and production builds
+- Frontend production build after the Growth Profile update
 - Browser flows against disposable local data
 - Owner isolation and scope authorization
 - Revision history, report snapshots and private file endpoints
