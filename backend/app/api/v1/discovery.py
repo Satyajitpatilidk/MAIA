@@ -123,7 +123,7 @@ def create_discovery_session(
 
     if context is not None:
         seed_name = (body.seed_company_name or context.name).strip()
-        seed_website = normalize_website_url(body.seed_website) or context.website
+        seed_website = normalize_website_url(body.seed_website) or normalize_website_url(context.website)
         seed_industry = (body.industry or context.industry or "").strip() or None
         seed_description = (body.description or context.description or "").strip() or None
         offerings = list(
@@ -198,6 +198,13 @@ def create_discovery_session(
         cleaned = normalize_website_url(raw_url)
         if cleaned:
             validated_urls.append(cleaned)
+    if (
+        context is None
+        and seed_website
+        and "websites" in body.permitted_sources.categories
+    ):
+        validated_urls.insert(0, seed_website)
+    validated_urls = list(dict.fromkeys(validated_urls))
 
     unique_tiers: list[str] = []
     for tier in body.geographic_tiers:

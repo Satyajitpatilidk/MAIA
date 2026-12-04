@@ -66,9 +66,15 @@ def normalize_website_url(website: str | None) -> str | None:
     cleaned = website.strip()
     if not cleaned:
         return None
-    parsed = urlsplit(cleaned)
-    if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-        raise HTTPException(status_code=422, detail="Website must be a valid http:// or https:// URL")
+    if "://" not in cleaned:
+        cleaned = f"https://{cleaned.lstrip('/')}"
+    try:
+        parsed = urlsplit(cleaned)
+        _ = parsed.port
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Website must be a valid HTTP or HTTPS URL") from exc
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password:
+        raise HTTPException(status_code=422, detail="Website must be a valid HTTP or HTTPS URL")
     return cleaned
 
 

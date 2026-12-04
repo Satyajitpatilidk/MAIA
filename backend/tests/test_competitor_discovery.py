@@ -8,6 +8,7 @@ from app.db.revision13.models import (
     CompanyContext,
     CompanyWebsiteSource,
     Competitor,
+    DiscoverySession,
     UserAccount,
 )
 
@@ -61,13 +62,13 @@ def test_independent_discovery_session_mock_execution_and_approval_lifecycle(cli
         headers=owner_headers,
         json={
             "seed_company_name": "Solstice Coffee",
-            "seed_website": "https://solsticecoffee.example",
+            "seed_website": "solsticecoffee.example",
             "industry": "Specialty Coffee",
-            "geography": {"city": "Seattle", "state": "WA", "country": "USA"},
+            "geography": {"city": "Pune", "state": "Maharashtra", "country": "India"},
             "geographic_tiers": ["LOCAL", "CITY"],
             "permitted_sources": {
                 "categories": ["websites"],
-                "approved_urls": ["https://solsticecoffee.example/menu"],
+                "approved_urls": ["solsticecoffee.example/menu"],
             },
             "selected_research_focus": ["Company overview", "Market positioning"],
             "run_immediately": False,
@@ -78,6 +79,12 @@ def test_independent_discovery_session_mock_execution_and_approval_lifecycle(cli
     session_id = session_data["id"]
     assert session_data["company_context_id"] is None
     assert session_data["status"] == "CONFIGURED"
+    saved_session = db_session.get(DiscoverySession, uuid.UUID(session_id))
+    assert saved_session.seed_website == "https://solsticecoffee.example"
+    assert saved_session.permitted_sources["approved_urls"] == [
+        "https://solsticecoffee.example",
+        "https://solsticecoffee.example/menu",
+    ]
     assert db_session.query(CompanyContext).filter(CompanyContext.owner_user_id == owner.id).count() == 0
 
     # Run discovery via deterministic mock provider
@@ -208,6 +215,10 @@ def test_independent_discovery_session_mock_execution_and_approval_lifecycle(cli
     # Directory has ONLY the 2 approved competitors; rejected remain in discovery session history
     directory = client.get("/api/v1/competitors/directory", headers=owner_headers).json()
     assert directory["total"] == 2
+    directory_competitor = next(item for item in directory["items"] if item["id"] == comp_id)
+    assert directory_competitor["location"]["country"] == "India"
+    assert directory_competitor["location"]["state"] == "Maharashtra"
+    assert directory_competitor["location"]["city"] == "Pune"
     final_session = client.get(f"/api/v1/competitor-discovery-sessions/{session_id}", headers=owner_headers).json()
     assert final_session["candidate_counts"] == {"total": 4, "pending": 0, "approved": 2, "rejected": 2}
 

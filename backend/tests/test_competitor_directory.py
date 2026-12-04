@@ -43,13 +43,14 @@ def test_competitor_directory_crud_is_owner_private_and_audited(client, db_sessi
         headers=owner_headers,
         json={
             "name": "  Northstar  ",
-            "website": "https://northstar.example",
+            "website": "northstar.example",
             "company_context_id": str(context.id),
         },
     )
     assert created.status_code == 201, created.text
     competitor = created.json()
     assert competitor["name"] == "Northstar" and competitor["status"] == "candidate"
+    assert competitor["website"] == "https://northstar.example"
     assert competitor["approval_status"] == "APPROVED"
     assert client.get("/api/v1/competitors?search=north", headers=owner_headers).json()[0]["id"] == competitor["id"]
     assert client.get(f"/api/v1/competitors/{competitor['id']}", headers=other_headers).status_code == 404

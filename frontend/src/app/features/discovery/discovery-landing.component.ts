@@ -4,6 +4,8 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
+import { INDIA_STATE_CITIES } from '../../core/india-geography';
+import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-website';
 
 @Component({
   selector: 'app-discovery-landing',
@@ -37,7 +39,8 @@ export class DiscoveryLandingComponent implements OnInit {
   description = '';
   city = '';
   state = '';
-  country = '';
+  country = 'India';
+  readonly indiaStates = INDIA_STATE_CITIES;
 
   tiers: Record<string, boolean> = {
     LOCAL: true,
@@ -57,6 +60,7 @@ export class DiscoveryLandingComponent implements OnInit {
   selectedDocumentIds = new Set<string>();
   customUrlInput = '';
   customApprovedUrls: string[] = [];
+  customUrlError = '';
   instagramHandleInput = '';
   instagramHandles: string[] = [];
 
@@ -153,10 +157,32 @@ export class DiscoveryLandingComponent implements OnInit {
     this.selectedTargetIds.clear();
   }
 
+  get availableCities(): string[] {
+    return this.indiaStates.find((item) => item.name === this.state)?.cities || [];
+  }
+
+  get primaryWebsite(): string {
+    if (this.entryMode === 'independent') {
+      return normalizeWebsiteUrl(this.seedWebsite);
+    }
+    const contextWebsite = this.contexts.find((item) => item.id === this.companyContextId)?.website;
+    return typeof contextWebsite === 'string' ? normalizeWebsiteUrl(contextWebsite) : '';
+  }
+
+  changeState(state: string): void {
+    this.state = state;
+    this.city = '';
+  }
+
   addCustomUrl(): void {
-    const val = this.customUrlInput.trim();
+    this.customUrlError = '';
+    const val = normalizeWebsiteUrl(this.customUrlInput);
     if (!val) return;
-    if (!this.customApprovedUrls.includes(val)) {
+    if (!isPublicWebsiteUrl(val)) {
+      this.customUrlError = 'Enter a valid public website, such as example.com.';
+      return;
+    }
+    if (val !== this.primaryWebsite && !this.customApprovedUrls.includes(val)) {
       this.customApprovedUrls.push(val);
     }
     this.customUrlInput = '';
@@ -202,15 +228,32 @@ export class DiscoveryLandingComponent implements OnInit {
       this.error = 'Company name is required for independent discovery.';
       return;
     }
+    if (
+      this.entryMode === 'independent'
+      && this.seedWebsite.trim()
+      && !isPublicWebsiteUrl(this.seedWebsite)
+    ) {
+      this.error = 'Enter a valid public company website, such as example.com.';
+      return;
+    }
+    if (this.customApprovedUrls.some((url) => !isPublicWebsiteUrl(url))) {
+      this.error = 'Remove or correct invalid approved website URLs before continuing.';
+      return;
+    }
 
     const categories = (Object.keys(this.sourceCategories) as Array<'websites' | 'instagram' | 'documents'>).filter(
       (key) => this.sourceCategories[key],
     );
+    const approvedUrls = [...this.customApprovedUrls];
+    if (categories.includes('websites') && this.entryMode === 'independent' && this.seedWebsite.trim()) {
+      const primaryWebsite = normalizeWebsiteUrl(this.seedWebsite);
+      if (!approvedUrls.includes(primaryWebsite)) approvedUrls.unshift(primaryWebsite);
+    }
 
     const payload: any = {
       company_context_id: this.entryMode === 'context' ? this.companyContextId : null,
       seed_company_name: this.entryMode === 'independent' ? this.seedCompanyName.trim() : null,
-      seed_website: this.seedWebsite.trim() || null,
+      seed_website: this.entryMode === 'independent' ? normalizeWebsiteUrl(this.seedWebsite) || null : null,
       industry: this.industry.trim() || null,
       description: this.description.trim() || null,
       geography: {
@@ -222,7 +265,7 @@ export class DiscoveryLandingComponent implements OnInit {
       permitted_sources: {
         categories,
         website_source_ids: Array.from(this.selectedWebsiteSourceIds),
-        approved_urls: this.customApprovedUrls,
+        approved_urls: categories.includes('websites') ? approvedUrls : [],
         instagram_handles: this.instagramHandles,
         document_ids: Array.from(this.selectedDocumentIds),
       },

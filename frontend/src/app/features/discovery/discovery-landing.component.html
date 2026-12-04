@@ -82,7 +82,8 @@
             </label>
             <label class="field-label">
               Website URL
-              <input class="misa-input" [(ngModel)]="seedWebsite" placeholder="https://example.com" />
+              <input class="misa-input" [(ngModel)]="seedWebsite" placeholder="example.com" />
+              <small class="misa-muted">A bare domain is fine; HTTPS is added automatically.</small>
             </label>
             <label class="field-label">
               Industry
@@ -101,9 +102,25 @@
       <div class="misa-solid block">
         <h3>2. Geographic Scope & Tiers</h3>
         <div class="three-col">
-          <label class="field-label">City <input class="misa-input" [(ngModel)]="city" placeholder="e.g. Austin" /></label>
-          <label class="field-label">State <input class="misa-input" [(ngModel)]="state" placeholder="e.g. TX" /></label>
-          <label class="field-label">Country <input class="misa-input" [(ngModel)]="country" placeholder="e.g. USA" /></label>
+          <label class="field-label">
+            State / union territory
+            <select class="misa-select" [ngModel]="state" (ngModelChange)="changeState($event)">
+              <option value="">All India</option>
+              @for (item of indiaStates; track item.name) {
+                <option [value]="item.name">{{ item.name }}</option>
+              }
+            </select>
+          </label>
+          <label class="field-label">
+            City
+            <select class="misa-select" [(ngModel)]="city" [disabled]="!state">
+              <option value="">{{ state ? 'All cities in selected state' : 'Select a state first' }}</option>
+              @for (item of availableCities; track item) {
+                <option [value]="item">{{ item }}</option>
+              }
+            </select>
+          </label>
+          <label class="field-label">Country <input class="misa-input" [value]="country" readonly /></label>
         </div>
         <p class="field-label" style="margin-top: 12px;">Supported Geographic Tiers *</p>
         <div class="check-chips">
@@ -144,7 +161,12 @@
 
         @if (sourceCategories.websites) {
           <div class="source-subblock">
-            <strong>Approved Context Websites ({{ availableSources.websites.length }})</strong>
+            @if (primaryWebsite) {
+              <div class="tag-row">
+                <span><strong>Primary company website:</strong> {{ primaryWebsite }}</span>
+              </div>
+            }
+            <strong>Saved Context Websites ({{ availableSources.websites.length }})</strong>
             @for (ws of availableSources.websites; track ws.id) {
               <label class="list-check">
                 <input type="checkbox" [checked]="selectedWebsiteSourceIds.has(ws.id)" (change)="toggleSet(selectedWebsiteSourceIds, ws.id)" />
@@ -153,10 +175,15 @@
             } @empty {
               <p class="misa-muted">No saved website sources on selected context.</p>
             }
+            <strong>Additional approved websites</strong>
+            <p class="misa-muted">Add extra company or product websites to include with this discovery.</p>
             <div class="inline-add">
-              <input class="misa-input" [(ngModel)]="customUrlInput" placeholder="Add user-approved URL (https://...)" />
+              <input class="misa-input" [(ngModel)]="customUrlInput" placeholder="example.com/products" />
               <button type="button" class="misa-quiet misa-small" (click)="addCustomUrl()">Add URL</button>
             </div>
+            @if (customUrlError) {
+              <p class="misa-banner error" role="alert">{{ customUrlError }}</p>
+            }
             @for (u of customApprovedUrls; track u) {
               <div class="tag-row">
                 <span>{{ u }}</span>

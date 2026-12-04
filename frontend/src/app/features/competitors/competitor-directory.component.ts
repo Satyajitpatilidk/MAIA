@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 
 import { ApiService } from '../../core/api.service';
+import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-website';
 
 @Component({
   selector: 'app-competitor-directory',
@@ -173,6 +174,10 @@ export class CompetitorDirectoryComponent implements OnInit {
       this.formError = 'Competitor name is required.';
       return;
     }
+    if (this.form.website?.trim() && !isPublicWebsiteUrl(this.form.website)) {
+      this.formError = 'Enter a valid public competitor website, such as example.com.';
+      return;
+    }
     this.saving = true;
     this.formError = '';
     const location =
@@ -185,7 +190,7 @@ export class CompetitorDirectoryComponent implements OnInit {
         : null;
     const payload: any = {
       name: this.form.name.trim(),
-      website: this.form.website?.trim() || null,
+      website: normalizeWebsiteUrl(this.form.website || '') || null,
       company_context_id: this.form.company_context_id || null,
       classification: this.form.classification || null,
       geographic_tier: this.form.geographic_tier || null,

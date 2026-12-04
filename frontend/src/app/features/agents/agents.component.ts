@@ -5,7 +5,8 @@ import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
 import { ApiService, ResearchAgentStatus } from '../../core/api.service';
-import { INDIA_STATE_CITIES } from './india-geography';
+import { INDIA_STATE_CITIES } from '../../core/india-geography';
+import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-website';
 
 @Component({
   selector: 'app-agents',
@@ -79,12 +80,11 @@ export class AgentsComponent implements OnInit {
   }
 
   get normalizedCompanyWebsite(): string {
-    const value = this.companyWebsite.trim();
-    return value && !/^https?:\/\//i.test(value) ? `https://${value}` : value;
+    return normalizeWebsiteUrl(this.companyWebsite);
   }
 
   get isCompanyWebsiteValid(): boolean {
-    return this.isPublicWebsite(this.normalizedCompanyWebsite);
+    return isPublicWebsiteUrl(this.normalizedCompanyWebsite);
   }
 
   get availableCities(): string[] {
@@ -203,19 +203,4 @@ export class AgentsComponent implements OnInit {
     );
   }
 
-  private isPublicWebsite(value: string): boolean {
-    try {
-      const url = new URL(value.trim());
-      const hostname = url.hostname.toLowerCase();
-      return ['http:', 'https:'].includes(url.protocol)
-        && hostname.includes('.')
-        && !hostname.includes(':')
-        && !/^\d{1,3}(\.\d{1,3}){3}$/.test(hostname)
-        && !/\.(localhost|local|test|invalid)$/.test(hostname)
-        && !url.username
-        && !url.password;
-    } catch {
-      return false;
-    }
-  }
 }
