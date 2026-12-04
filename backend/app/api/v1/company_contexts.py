@@ -9,6 +9,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -34,6 +35,7 @@ from app.modules.identity.access import authorize_owner_access
 from app.modules.companies.files import (
     extract_document_text, file_path, save_company_document,
 )
+from app.modules.companies.growth import growth_readiness, normalize_growth
 from app.modules.companies.reader import DeterministicFakeReaderProvider, ReaderProvider
 from app.modules.companies.service import (
     append_revision, apply_suggestion, context_summary, current_suggestion_value,
@@ -160,19 +162,28 @@ def update_company_context(
             changed.append(field)
     if "profile" in body.model_fields_set and body.profile is not None:
         profile = dict(context.profile or {})
-        allowed = {"business_description", "mission", "vision", "background", "founded_year", "market_positioning", "differentiators"}
+        allowed = {"business_description", "mission", "vision", "background", "founded_year", "market_positioning", "differentiators", "growth"}
         supplied = {key: value for key, value in body.profile.items() if key in allowed}
-        unknown = set(body.profile) - allowed
+        # _provenance is server-controlled: clients echo it back on save, but it is never read from input.
+        unknown = set(body.profile) - allowed - {"_provenance"}
         if unknown:
             raise HTTPException(status_code=422, detail=f"Unsupported Company Information fields: {', '.join(sorted(unknown))}")
         provenance = dict(profile.get("_provenance", {}))
         for key, value in supplied.items():
-            if isinstance(value, str):
+            if key == "growth":
+                try:
+                    value = normalize_growth(value)
+                except ValidationError as exc:
+                    raise HTTPException(status_code=422, detail=exc.errors(include_url=False, include_context=False, include_input=False)) from exc
+            elif isinstance(value, str):
                 value = value.strip() or None
             if key == "founded_year" and value is not None and (not isinstance(value, int) or not 1000 <= value <= utc_now().year):
                 raise HTTPException(status_code=422, detail="Founded year is outside the supported range")
             if profile.get(key) != value:
-                profile[key] = value
+                if key == "growth" and value is None:
+                    profile.pop(key, None)
+                else:
+                    profile[key] = value
                 provenance[key] = "MANUAL"
                 changed.append(f"profile.{key}")
         profile["_provenance"] = provenance
@@ -199,6 +210,7 @@ def company_context_overview(
         "sources": db.scalar(select(CompanyWebsiteSource.id).where(CompanyWebsiteSource.company_context_id == context.id).limit(1)) is not None,
     }
     profile = context.profile or {}
+    growth = growth_readiness(profile)
     checklist = [
         {"key": "basics", "label": "Company basics", "complete": bool(context.name and (context.description or profile.get("business_description")) and context.industry)},
         {"key": "offerings", "label": "Products and services", "complete": counts["offerings"]},
@@ -211,6 +223,10 @@ def company_context_overview(
                                                               ReaderSuggestion.status == "PENDING").limit(1)) is None
         )},
         {"key": "markets", "label": "Markets and locations", "complete": counts["locations"] or counts["markets"]},
+        {"key": "growth_target", "label": "Ideal customer and buyers", "complete": growth["target"]["complete"]},
+        {"key": "growth_message", "label": "Customer problems and why we win", "complete": growth["message"]["complete"]},
+        {"key": "growth_proof", "label": "Customer proof with permission", "complete": growth["assets"]["proof_usable"] > 0},
+        {"key": "growth_baseline", "label": "Current lead results", "complete": growth["baseline"]["recorded"]},
     ]
     complete_count = sum(bool(item["complete"]) for item in checklist)
     return {
@@ -220,6 +236,7 @@ def company_context_overview(
         "total_steps": len(checklist),
         "profile_completeness": round(complete_count * 100 / len(checklist)),
         "counts": counts,
+        "growth_readiness": growth,
         "can_delete": False,
     }
 

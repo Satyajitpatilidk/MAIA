@@ -71,4 +71,103 @@ describe('App', () => {
     http.match((r) => r.url.includes('/overview') || r.url.includes('/offerings') || r.url.includes('/audience-segments') || r.url.includes('/locations') || r.url.includes('/markets') || r.url.includes('/documents') || r.url.includes('/sources') || r.url.includes('/reader-suggestions') || r.url.includes('/revisions')).forEach((r) => r.flush([]));
     http.verify();
   });
+
+  describe('Growth Profile', () => {
+    function setup() {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'test-session';
+      app.selected = { id: 'ctx-1', name: 'Acme ERP', version: 3, profile: {} };
+      app.edit = { name: 'Acme ERP', profile: {} };
+      app.growthDraft = app.growthToDraft(undefined);
+      return { fixture, app, http };
+    }
+
+    it('turns the saved profile into form fields and back without losing data', () => {
+      const { app } = setup();
+      const saved = {
+        ideal_customer: 'Manufacturers', buyer_roles: ['Owner', 'IT head'], offers: ['Free demo'],
+        proof: [{ kind: 'case_study', title: 'Pump maker', permission_granted: true, url: 'https://example.com/c' }],
+        social_accounts: [{ platform: 'linkedin', url: 'https://www.linkedin.com/company/acme' }],
+        current_results: { close_rate_percent: 0, sales_cycle_days: 90, channels: [{ channel: 'linkedin', leads_per_month: 10 }] },
+      };
+      app.growthDraft = app.growthToDraft(saved);
+      expect(app.growthDraft.buyer_roles).toBe('Owner\nIT head');
+      const payload = app.growthPayload();
+      expect(payload['buyer_roles']).toEqual(['Owner', 'IT head']);
+      expect(payload['proof'][0].title).toBe('Pump maker');
+      expect(payload['proof'][0].permission_granted).toBe(true);
+      expect(payload['current_results'].close_rate_percent).toBe(0); // zero is real data, not "empty"
+      expect(payload['current_results'].channels[0].leads_per_month).toBe(10);
+      expect(payload['current_results'].channels[0].qualified_leads_per_month).toBeNull();
+    });
+
+    it('drops blank lines, blank proof rows and an untouched results section', () => {
+      const { app } = setup();
+      app.growthDraft.buyer_roles = '  Owner \n\n   \nFinance head ';
+      app.addProof();
+      app.addAccount();
+      const payload = app.growthPayload();
+      expect(payload['buyer_roles']).toEqual(['Owner', 'Finance head']);
+      expect(payload['proof']).toEqual([]);
+      expect(payload['social_accounts']).toEqual([]);
+      expect(payload['current_results']).toBeNull();
+      expect(payload['ideal_customer']).toBeNull();
+    });
+
+    it('saves only the growth block with the current version', () => {
+      const { app, http } = setup();
+      app.growthDraft.ideal_customer = 'Manufacturers';
+      app.saveGrowth();
+      const request = http.expectOne('http://localhost:8000/api/v1/company-contexts/ctx-1');
+      expect(request.request.method).toBe('PATCH');
+      expect(request.request.body.version).toBe(3);
+      expect(Object.keys(request.request.body.profile)).toEqual(['growth']);
+      expect(request.request.body.profile.growth.ideal_customer).toBe('Manufacturers');
+      request.flush({ id: 'ctx-1', name: 'Acme ERP', version: 4, profile: { growth: { ideal_customer: 'Manufacturers' } } });
+      expect(app.selected?.['version']).toBe(4);
+      expect(app.growthEditing).toBe(false);
+      http.match(() => true); // follow-up reloads are not under test here
+    });
+
+    it('shows the server error when validation fails and keeps the draft', () => {
+      const { app, http } = setup();
+      app.growthEditing = true;
+      app.growthDraft.ideal_customer = 'Keep me';
+      app.saveGrowth();
+      http.expectOne('http://localhost:8000/api/v1/company-contexts/ctx-1')
+        .flush({ detail: 'Invalid growth profile' }, { status: 422, statusText: 'Unprocessable Entity' });
+      expect(app.error).toBe('Invalid growth profile');
+      expect(app.growthEditing).toBe(true);
+      expect(app.growthDraft.ideal_customer).toBe('Keep me');
+    });
+
+    it('does not send server-controlled or growth fields from the Information tab', () => {
+      const { app, http } = setup();
+      app.edit = { name: 'Acme ERP', profile: { mission: 'Help', _provenance: { mission: 'MANUAL' }, growth: { offers: ['x'] } } };
+      app.saveInfo();
+      const request = http.expectOne('http://localhost:8000/api/v1/company-contexts/ctx-1');
+      expect(request.request.body.profile.mission).toBe('Help');
+      expect('_provenance' in request.request.body.profile).toBe(false);
+      expect('growth' in request.request.body.profile).toBe(false);
+      request.flush({ id: 'ctx-1', name: 'Acme ERP', version: 4, profile: {} });
+      http.match(() => true);
+    });
+
+    it('renders the readiness gaps and the Growth tab', async () => {
+      const { fixture, app } = setup();
+      app.contexts = [];
+      app.tab = 'Growth Profile';
+      app.overview = { growth_readiness: { ready: false, target: { complete: false, missing: ['buyer roles'] },
+        message: { complete: true, missing: [] }, gaps: [{ key: 'proof', severity: 'high', message: 'No customer proof yet.' }] } };
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).textContent || '';
+      expect(text).toContain('Growth Profile');
+      expect(text).toContain('Not ready yet');
+      expect(text).toContain('buyer roles');
+      expect(text).toContain('No customer proof yet.');
+      expect(text).toContain('Fix first');
+    });
+  });
 });

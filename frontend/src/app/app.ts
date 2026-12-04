@@ -38,6 +38,12 @@ export class App implements AfterViewChecked {
   bulkOpen=false; bulkItems:Row[]=[]; bulkPreview:Row=null;
   offerings: Row[] = []; audiences: Row[] = []; locations: Row[] = []; markets: Row[] = [];
   documents: Row[] = []; sources: Row[] = []; suggestions: Row[] = []; revisions: Row[] = [];
+  growthDraft: Row = {}; growthEditing = false;
+  proofKinds: Row = {case_study:'Case study',testimonial:'Testimonial',customer_reference:'Customer reference',customer_logo:'Customer logo',certification:'Certification',award:'Award',other:'Other'};
+  channelNames: Row = {linkedin:'LinkedIn',website_seo:'Website / SEO',whatsapp:'WhatsApp',webinar:'Webinars',referral:'Referrals',paid_ads:'Paid ads',youtube:'YouTube',facebook:'Facebook',instagram:'Instagram',events:'Events',partners:'Partners',other:'Other'};
+  platformNames: Row = {linkedin:'LinkedIn',youtube:'YouTube',facebook:'Facebook',instagram:'Instagram',x:'X (Twitter)',whatsapp:'WhatsApp'};
+  growthListFields = ['target_industries','target_regions','buyer_roles','customer_problems','why_we_win','words_to_avoid','offers'];
+  growthListLabels: Row = {target_industries:'Target industries',target_regions:'Target regions (states / cities)',buyer_roles:'Buyer roles',customer_problems:'Customer problems we solve',why_we_win:'Why customers choose us',words_to_avoid:'Words and claims to avoid',offers:'Lead offers (demo, webinar, checklist)'};
   profileFields = ['business_description','mission','vision','background','founded_year','market_positioning','differentiators'];
   profileLabels: Record<string,string> = {business_description:'Business description',mission:'Mission',vision:'Vision',background:'Background',founded_year:'Founded year',market_positioning:'Market positioning',differentiators:'Differentiators'};
   constructor(){
@@ -116,7 +122,7 @@ export class App implements AfterViewChecked {
     else if(kind==='source'){path=`/company-contexts/${id}/sources`;payload={source_url:payload.source_url,expected_context_version:c.version};}
     else {const routes:Record<string,string>={offering:'offerings',audience:'audience-segments',location:'locations',market:'markets'};path=`/company-contexts/${id}/${routes[kind]}`;method=this.formRecordId?'PATCH':'POST';if(this.formRecordId)path+=`/${this.formRecordId}`;payload={expected_context_version:c.version};const keys:Record<string,string[]>={offering:['offering_type','name','description','attributes'],audience:['name','customer_type','industry','country','state','city','needs','buying_factors','target_roles'],location:['country','state','city','notes','latitude','longitude'],market:['name','country','state','city','notes','latitude','longitude']};for(const key of keys[kind])payload[key]=this.formData[key];if(kind==='offering')payload.attributes=payload.attributes||{};if(kind==='audience'){payload.buying_factors=(payload.buying_factors||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);payload.target_roles=(payload.target_roles||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);}for(const key of ['latitude','longitude'])if(payload[key]==='')payload[key]=null;else if(payload[key]!=null)payload[key]=Number(payload[key]);}
     this.call(method,path,payload).subscribe({next:r=>{this.closeForm();this.msg(kind==='context'?'Company Context created':'Changes saved');if(!c){this.refresh();this.open(r.id);}else this.open(id);},error:e=>this.fail(e)});}
-  open(id:string){this.call('GET',`/company-contexts/${id}`).subscribe({next:r=>{if(this.selected?.id!==id)this.tab='Overview';this.selected=r;this.edit={...r,profile:{...(r.profile||{})}};this.changeDetector.detectChanges();this.loadDetail();},error:e=>this.fail(e)});}
+  open(id:string){this.call('GET',`/company-contexts/${id}`).subscribe({next:r=>{if(this.selected?.id!==id)this.tab='Overview';this.selected=r;this.edit={...r,profile:{...(r.profile||{})}};this.growthDraft=this.growthToDraft(r.profile?.growth);this.growthEditing=false;this.changeDetector.detectChanges();this.loadDetail();},error:e=>this.fail(e)});}
   setActive(id:string){this.call('PATCH','/me/preferences',{active_company_context_id:id}).subscribe({next:()=>{this.activeId=id;this.msg('Active Company Context saved');},error:e=>this.fail(e)});}
   loadDetail(){if(!this.selected)return;const id=this.selected.id;this.call('GET',`/company-contexts/${id}/overview`).subscribe({next:r=>this.overview=r,error:e=>this.fail(e)});
     this.call('GET',`/company-contexts/${id}/offerings`).subscribe({next:r=>{this.offerings=r;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
@@ -131,7 +137,31 @@ export class App implements AfterViewChecked {
       popup.textContent = `${p.label}: ${p.name || this.joinParts([p.city, p.state, p.country])}`;
       L.circleMarker(point, {radius: 8, color: p.label === 'Target market' ? '#3978e8' : '#7057d9', fillOpacity: .85})
         .addTo(this.map).bindPopup(popup);}if(points.length>1)this.map.fitBounds(L.latLngBounds(bounds),{padding:[24,24]});setTimeout(()=>this.map?.invalidateSize(),0);}).catch(error=>{this.mapModuleLoading=false;this.fail(error);});}
-  saveInfo(){if(!this.selected)return;this.call('PATCH',`/company-contexts/${this.selected.id}`,{version:this.selected.version,name:this.edit.name,website:this.edit.website,industry:this.edit.industry,description:this.edit.description,profile:this.edit.profile}).subscribe({next:r=>{this.selected=r;this.editing=false;this.loadDetail();this.refresh();this.msg('Company information saved as a new revision');},error:e=>this.fail(e)});}
+  saveInfo(){if(!this.selected)return;this.call('PATCH',`/company-contexts/${this.selected.id}`,{version:this.selected.version,name:this.edit.name,website:this.edit.website,industry:this.edit.industry,description:this.edit.description,profile:this.infoProfilePayload()}).subscribe({next:r=>{this.selected=r;this.editing=false;this.loadDetail();this.refresh();this.msg('Company information saved as a new revision');},error:e=>this.fail(e)});}
+  infoProfilePayload(){const out:Row={};for(const f of this.profileFields)out[f]=this.edit.profile?.[f]??null;return out;}
+  growthToDraft(g:Row|undefined):Row{g=g||{};const d:Row={ideal_customer:g.ideal_customer||'',company_size:g.company_size||'',brand_voice:g.brand_voice||'',
+    proof:(g.proof||[]).map((p:Row)=>({kind:p.kind,title:p.title,detail:p.detail||'',url:p.url||'',permission_granted:!!p.permission_granted})),
+    social_accounts:(g.social_accounts||[]).map((a:Row)=>({platform:a.platform,url:a.url})),
+    results:{demos_per_month:g.current_results?.demos_per_month??null,close_rate_percent:g.current_results?.close_rate_percent??null,average_deal_value_inr:g.current_results?.average_deal_value_inr??null,sales_cycle_days:g.current_results?.sales_cycle_days??null,
+      channels:(g.current_results?.channels||[]).map((c:Row)=>({channel:c.channel,leads_per_month:c.leads_per_month??null,qualified_leads_per_month:c.qualified_leads_per_month??null,notes:c.notes||''}))}};
+    for(const f of this.growthListFields)d[f]=(g[f]||[]).join('\n');return d;}
+  growthPayload():Row{const d=this.growthDraft;const num=(v:any)=>v===''||v===null||v===undefined?null:Number(v);const text=(v:any)=>(v??'').toString().trim()||null;
+    const lines=(v:string)=>(v||'').split(/\r?\n/).map(x=>x.trim()).filter(x=>!!x);
+    const out:Row={ideal_customer:text(d.ideal_customer),company_size:text(d.company_size),brand_voice:text(d.brand_voice)};
+    for(const f of this.growthListFields)out[f]=lines(d[f]);
+    out['proof']=d.proof.filter((p:Row)=>(p.title||'').trim()).map((p:Row)=>({kind:p.kind,title:p.title.trim(),detail:text(p.detail),url:text(p.url),permission_granted:!!p.permission_granted}));
+    out['social_accounts']=d.social_accounts.filter((a:Row)=>(a.url||'').trim()).map((a:Row)=>({platform:a.platform,url:a.url.trim()}));
+    const r=d.results;const channels=r.channels.filter((c:Row)=>c.channel).map((c:Row)=>({channel:c.channel,leads_per_month:num(c.leads_per_month),qualified_leads_per_month:num(c.qualified_leads_per_month),notes:text(c.notes)}));
+    const anyResult=channels.length||[r.demos_per_month,r.close_rate_percent,r.average_deal_value_inr,r.sales_cycle_days].some((v:any)=>v!==null&&v!==''&&v!==undefined);
+    out['current_results']=anyResult?{channels,demos_per_month:num(r.demos_per_month),close_rate_percent:num(r.close_rate_percent),average_deal_value_inr:num(r.average_deal_value_inr),sales_cycle_days:num(r.sales_cycle_days)}:null;
+    return out;}
+  saveGrowth(){if(!this.selected)return;this.call('PATCH',`/company-contexts/${this.selected.id}`,{version:this.selected.version,profile:{growth:this.growthPayload()}}).subscribe({next:r=>{this.selected=r;this.edit={...r,profile:{...(r.profile||{})}};this.growthDraft=this.growthToDraft(r.profile?.growth);this.growthEditing=false;this.loadDetail();this.refresh();this.msg('Growth profile saved as a new revision');},error:e=>this.fail(e)});}
+  cancelGrowth(){this.growthDraft=this.growthToDraft(this.selected?.profile?.growth);this.growthEditing=false;}
+  addProof(){this.growthDraft.proof.push({kind:'case_study',title:'',detail:'',url:'',permission_granted:false});}
+  addChannel(){this.growthDraft.results.channels.push({channel:'linkedin',leads_per_month:null,qualified_leads_per_month:null,notes:''});}
+  addAccount(){this.growthDraft.social_accounts.push({platform:'linkedin',url:''});}
+  removeAt(list:any[],i:number){list.splice(i,1);}
+  gapLabel(sev:string){return sev==='high'?'Fix first':sev==='medium'?'Should add':'Nice to have';}
   addOffering(type:'PRODUCT'|'SERVICE'){this.openForm('offering',{offering_type:type,attributes:{}});}
   editOffering(o:Row){this.openForm('offering',o);}
   remove(path:string,id:string){this.confirmTask='delete';this.confirmRecord={path,id};this.confirmMessage='Remove this item from the Company Context?';}
