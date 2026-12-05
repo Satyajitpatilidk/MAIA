@@ -26,6 +26,8 @@ export class CompetitorDirectoryComponent implements OnInit {
 
   items: any[] = [];
   contexts: any[] = [];
+  availableProducts: any[] = [];
+  formProducts: any[] = [];
   total = 0;
   page = 1;
   pageSize = 10;
@@ -37,6 +39,8 @@ export class CompetitorDirectoryComponent implements OnInit {
   industry = '';
   locationFilter = '';
   companyContextId = '';
+  directoryMode: 'company' | 'product' = 'company';
+  product = '';
   sortBy = 'name';
   sortDir: 'asc' | 'desc' = 'asc';
 
@@ -63,6 +67,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       country: '',
       description: '',
       classification_reason: '',
+      product_service_overlap: [] as string[],
     };
   }
 
@@ -76,12 +81,46 @@ export class CompetitorDirectoryComponent implements OnInit {
     });
   }
 
+  onContextFilterChange(): void {
+    this.product = '';
+    this.availableProducts = [];
+    if (!this.companyContextId) {
+      this.directoryMode = 'company';
+      this.applyFilters();
+      return;
+    }
+    this.api.listCompanyOfferings(this.companyContextId, 'PRODUCT').subscribe({
+      next: (rows) => {
+        this.availableProducts = rows || [];
+        if (this.directoryMode === 'product') {
+          this.product = this.availableProducts[0]?.name || '';
+          if (!this.product) this.directoryMode = 'company';
+        }
+        this.applyFilters();
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.availableProducts = [];
+        this.product = '';
+        this.applyFilters();
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  setDirectoryMode(mode: 'company' | 'product'): void {
+    this.directoryMode = mode;
+    this.product = mode === 'product' ? (this.product || this.availableProducts[0]?.name || '') : '';
+    this.applyFilters();
+  }
+
   loadDirectory(): void {
     this.loading = true;
     this.error = '';
     this.api
       .listCompetitorDirectory({
         company_context_id: this.companyContextId || undefined,
+        product: this.directoryMode === 'product' ? this.product || undefined : undefined,
         search: this.search.trim() || undefined,
         classification: this.classification || undefined,
         geographic_tier: this.geographicTier || undefined,
@@ -121,6 +160,9 @@ export class CompetitorDirectoryComponent implements OnInit {
     this.industry = '';
     this.locationFilter = '';
     this.companyContextId = '';
+    this.directoryMode = 'company';
+    this.product = '';
+    this.availableProducts = [];
     this.sortBy = 'name';
     this.sortDir = 'asc';
     this.page = 1;
@@ -142,6 +184,7 @@ export class CompetitorDirectoryComponent implements OnInit {
     this.editingId = '';
     this.formError = '';
     this.form = this.emptyForm();
+    this.formProducts = [];
     this.modalOpen = true;
   }
 
@@ -160,8 +203,37 @@ export class CompetitorDirectoryComponent implements OnInit {
       country: item.location?.country || '',
       description: item.description || '',
       classification_reason: item.classification_reason || '',
+      product_service_overlap: [...(item.product_service_overlap || [])],
     };
+    this.loadFormProducts(this.form.company_context_id);
     this.modalOpen = true;
+  }
+
+  onFormContextChange(): void {
+    this.form.product_service_overlap = [];
+    this.loadFormProducts(this.form.company_context_id);
+  }
+
+  private loadFormProducts(contextId: string): void {
+    this.formProducts = [];
+    if (!contextId) return;
+    this.api.listCompanyOfferings(contextId, 'PRODUCT').subscribe({
+      next: (rows) => {
+        this.formProducts = rows || [];
+        this.cdr.detectChanges();
+      },
+      error: () => {
+        this.formProducts = [];
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  toggleProductOverlap(name: string): void {
+    const selected = new Set<string>(this.form.product_service_overlap || []);
+    if (selected.has(name)) selected.delete(name);
+    else selected.add(name);
+    this.form.product_service_overlap = Array.from(selected);
   }
 
   closeModal(): void {
@@ -198,6 +270,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       location,
       description: this.form.description?.trim() || null,
       classification_reason: this.form.classification_reason?.trim() || null,
+      product_service_overlap: this.form.product_service_overlap || [],
     };
     if (!this.editingId) {
       payload.status = 'confirmed';

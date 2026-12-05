@@ -71,6 +71,7 @@ def list_competitors(
     geographic_tier: str | None = Query(default=None, max_length=20),
     industry: str | None = Query(default=None, max_length=200),
     location: str | None = Query(default=None, max_length=200),
+    product: str | None = Query(default=None, max_length=200),
 ) -> list[dict[str, Any]]:
     require_competitor_feature(db, actor, "read")
     if company_context_id is not None:
@@ -84,6 +85,7 @@ def list_competitors(
         geographic_tier=geographic_tier,
         industry=industry,
         location_query=location,
+        product=product,
         approval_status="APPROVED",
         page=1,
         page_size=200,
@@ -101,6 +103,7 @@ def list_competitor_directory(
     geographic_tier: str | None = Query(default=None, max_length=20),
     industry: str | None = Query(default=None, max_length=200),
     location: str | None = Query(default=None, max_length=200),
+    product: str | None = Query(default=None, max_length=200),
     sort_by: str = Query(default="name", pattern="^(name|created_at|approved_at|last_researched_at|classification|geographic_tier)$"),
     sort_dir: str = Query(default="asc", pattern="^(asc|desc)$"),
     page: int = Query(default=1, ge=1),
@@ -118,6 +121,7 @@ def list_competitor_directory(
         geographic_tier=geographic_tier,
         industry=industry,
         location_query=location,
+        product=product,
         approval_status="APPROVED",
         sort_by=sort_by,
         sort_dir=sort_dir,

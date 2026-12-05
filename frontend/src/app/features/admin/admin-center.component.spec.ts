@@ -35,4 +35,53 @@ describe('AdminCenterComponent', () => {
     expect(fixture.nativeElement.textContent).toContain('User management');
     http.verify();
   });
+
+  it('renders structured validation errors as readable field messages', () => {
+    const fixture = TestBed.createComponent(AdminCenterComponent);
+    fixture.componentInstance['fail']({ error: { detail: [
+      { loc: ['body', 'login_id'], msg: 'Already exists', type: 'value_error' },
+      { loc: ['body', 'initial_password'], msg: 'Too short', type: 'value_error' },
+    ] } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('login_id: Already exists; initial_password: Too short');
+    expect(fixture.nativeElement.textContent).not.toContain('[object Object]');
+  });
+
+  it('renders object shaped API error details without coercing them to object text', () => {
+    const fixture = TestBed.createComponent(AdminCenterComponent);
+    fixture.componentInstance['fail']({ error: { detail: { message: 'Account service is unavailable' } } });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Account service is unavailable');
+    expect(fixture.nativeElement.textContent).not.toContain('[object Object]');
+  });
+
+  it.each(['ADMIN', 'USER'] as const)('generates a strong temporary password and submits it for a new %s account', (role) => {
+    const fixture = TestBed.createComponent(AdminCenterComponent);
+    const component = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    component.createUser.username = 'New Admin';
+    component.createUser.login_id = 'new-admin';
+    component.createUser.user_role = role;
+    component.generateInitialPassword();
+
+    const generatedPassword = component.createUser.initial_password as string;
+    expect(generatedPassword).toHaveLength(20);
+    expect(generatedPassword).toMatch(/[A-Z]/);
+    expect(generatedPassword).toMatch(/[a-z]/);
+    expect(generatedPassword).toMatch(/[0-9]/);
+    expect(generatedPassword).toMatch(/[!@#$%&*+\-_?]/);
+
+    component.createAccount();
+    const createRequest = http.expectOne('http://localhost:8000/api/v1/accounts');
+    expect(createRequest.request.method).toBe('POST');
+    expect(createRequest.request.body).toEqual({
+      username: 'New Admin',
+      login_id: 'new-admin',
+      user_role: role,
+      initial_password: generatedPassword,
+    });
+    createRequest.flush({ login_id: 'new-admin' });
+    http.expectOne((req) => req.url === 'http://localhost:8000/api/v1/accounts' && req.method === 'GET').flush([]);
+    http.verify();
+  });
 });

@@ -6,6 +6,7 @@ export type ThemeMode = 'light' | 'dark' | 'system';
 
 export interface DirectoryQuery {
   company_context_id?: string;
+  product?: string;
   search?: string;
   classification?: string;
   geographic_tier?: string;
@@ -190,6 +191,15 @@ export class ApiService {
   // Company Contexts
   listContexts(search = ''): Observable<any[]> {
     return this.request('GET', '/company-contexts', undefined, search ? { search } : undefined);
+  }
+
+  listCompanyOfferings(companyContextId: string, offeringType?: 'PRODUCT' | 'SERVICE'): Observable<any[]> {
+    return this.request(
+      'GET',
+      `/company-contexts/${companyContextId}/offerings`,
+      undefined,
+      offeringType ? { offering_type: offeringType } : undefined,
+    );
   }
 
   // Competitor Directory & Profile (Phase 3A)

@@ -76,6 +76,38 @@
   margin-top: 10px;
 }
 
+.product-scope {
+  margin-top: 14px;
+  padding: 13px;
+  border: 1px solid var(--misa-border);
+  border-radius: 12px;
+  background: var(--misa-input-bg);
+}
+
+.product-scope-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.product-scope-head p {
+  margin: 4px 0 0;
+}
+
+.product-options {
+  display: grid;
+  gap: 8px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.product-option > span {
+  display: grid;
+  gap: 3px;
+}
+
 .field-label {
   display: flex;
   flex-direction: column;

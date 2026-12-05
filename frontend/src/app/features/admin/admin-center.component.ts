@@ -112,7 +112,33 @@ export class AdminCenterComponent implements OnInit {
   }
 
   private fail(error: any): void {
-    this.error = error?.error?.detail || error?.message || 'Request failed';
+    const detail = error?.error?.detail;
+    if (typeof detail === 'string' && detail.trim()) {
+      this.error = detail;
+      return;
+    }
+    if (Array.isArray(detail)) {
+      const messages = detail
+        .map((item) => {
+          if (typeof item === 'string') return item;
+          if (!item || typeof item !== 'object') return '';
+          const message = typeof item.msg === 'string' ? item.msg : '';
+          const location = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => part !== 'body').join(' → ') : '';
+          return [location, message].filter(Boolean).join(': ');
+        })
+        .filter(Boolean);
+      this.error = messages.length ? messages.join('; ') : 'The request contains invalid data.';
+      return;
+    }
+    if (detail && typeof detail === 'object') {
+      this.error = typeof detail.message === 'string'
+        ? detail.message
+        : typeof detail.msg === 'string'
+          ? detail.msg
+          : 'The request could not be completed.';
+      return;
+    }
+    this.error = typeof error?.message === 'string' && error.message.trim() ? error.message : 'Request failed';
   }
 
   private notify(message: string): void {
@@ -133,6 +159,32 @@ export class AdminCenterComponent implements OnInit {
       this.notify(`Account ${account.login_id} created`);
       this.loadUsers();
     });
+  }
+
+  generateInitialPassword(): void {
+    const groups = [
+      'ABCDEFGHJKLMNPQRSTUVWXYZ',
+      'abcdefghijkmnopqrstuvwxyz',
+      '23456789',
+      '!@#$%&*+-_?',
+    ];
+    const characters = groups.map((group) => group[this.secureRandomIndex(group.length)]);
+    const alphabet = groups.join('');
+    while (characters.length < 20) characters.push(alphabet[this.secureRandomIndex(alphabet.length)]);
+    for (let index = characters.length - 1; index > 0; index--) {
+      const swapIndex = this.secureRandomIndex(index + 1);
+      [characters[index], characters[swapIndex]] = [characters[swapIndex], characters[index]];
+    }
+    this.createUser.initial_password = characters.join('');
+  }
+
+  private secureRandomIndex(length: number): number {
+    const randomByte = new Uint8Array(1);
+    const limit = Math.floor(256 / length) * length;
+    do {
+      globalThis.crypto.getRandomValues(randomByte);
+    } while (randomByte[0] >= limit);
+    return randomByte[0] % length;
   }
 
   changeAccountStatus(user: any, isActive: boolean): void {

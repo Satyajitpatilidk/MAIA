@@ -84,6 +84,10 @@
       <p class="misa-eyebrow">SCOPE & RESEARCH FOCUS</p>
       <h2>Approved Focus & AI Suggestions</h2>
       <p class="misa-muted">
+        Product scope:
+        <strong>{{ session.selected_products?.length ? session.selected_products.join(', ') : 'Company-wide' }}</strong>
+      </p>
+      <p class="misa-muted">
         Approved focus areas:
         <strong>{{ session.selected_research_focus?.length ? session.selected_research_focus.join(', ') : 'None selected' }}</strong>
       </p>

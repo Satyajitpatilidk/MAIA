@@ -44,6 +44,39 @@
   align-items: center;
 }
 
+.mode-switch {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--misa-surface-muted);
+}
+
+.mode-switch .active-mode {
+  background: linear-gradient(110deg, #7057d9, #3978e8);
+  color: #fff;
+}
+
+.product-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.product-pill {
+  margin: 2px 4px 2px 0;
+  background: var(--misa-accent-soft, #eeebff);
+  color: var(--misa-accent-text, #5946ab);
+}
+
+.product-tag-picker {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--misa-border);
+  border-radius: 10px;
+}
+
 .search-input {
   flex: 1;
   min-width: 220px;

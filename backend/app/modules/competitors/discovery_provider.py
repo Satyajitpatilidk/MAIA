@@ -277,7 +277,8 @@ class ExaDiscoveryAdapter:
             ) if isinstance(highlights, list) else ""
             candidates.append(DiscoveredCandidatePayload(
                 name=name[:240], website=url, location={"scope_label": request.tier.title()},
-                geographic_tier=request.tier, industry=request.industry, product_service_overlap=[],
+                geographic_tier=request.tier, industry=request.industry,
+                product_service_overlap=list(request.offerings),
                 classification="POTENTIAL", classification_reason="Suggested by Exa public company search.",
                 confidence=0.0, uncertainty="Competitor overlap and location have not been verified.",
                 is_simulated=False, evidence=[SimulatedEvidenceItem(
@@ -474,9 +475,7 @@ class DeterministicMockDiscoveryProvider:
                 "country": country if tier != "GLOBAL" else "International",
                 "scope_label": tier.title(),
             }
-            overlaps = list(request.offerings[:2]) if request.offerings else [spec["overlap_suffix"]]
-            if spec["overlap_suffix"] not in overlaps:
-                overlaps.append(spec["overlap_suffix"])
+            overlaps = list(request.offerings) if request.offerings else [spec["overlap_suffix"]]
 
             source_summary_parts = []
             if permitted_cats:

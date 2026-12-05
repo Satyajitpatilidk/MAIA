@@ -126,14 +126,26 @@ def create_discovery_session(
         seed_website = normalize_website_url(body.seed_website) or normalize_website_url(context.website)
         seed_industry = (body.industry or context.industry or "").strip() or None
         seed_description = (body.description or context.description or "").strip() or None
-        offerings = list(
-            db.scalars(
-                select(CompanyOffering.name).where(
-                    CompanyOffering.owner_user_id == actor.id,
-                    CompanyOffering.company_context_id == context.id,
-                )
-            ).all()
-        )
+        context_offerings = db.scalars(
+            select(CompanyOffering).where(
+                CompanyOffering.owner_user_id == actor.id,
+                CompanyOffering.company_context_id == context.id,
+            )
+        ).all()
+        if body.selected_product_ids is None:
+            offerings = [item.name for item in context_offerings]
+            selected_products: list[str] = []
+        else:
+            products_by_id = {
+                item.id: item
+                for item in context_offerings
+                if item.offering_type == "PRODUCT"
+            }
+            invalid_ids = set(body.selected_product_ids) - set(products_by_id)
+            if invalid_ids:
+                raise HTTPException(status_code=422, detail="Selected products must belong to the saved Company Context.")
+            selected_products = list(dict.fromkeys(products_by_id[item_id].name for item_id in body.selected_product_ids))
+            offerings = selected_products
     else:
         if not body.seed_company_name or not body.seed_company_name.strip():
             raise HTTPException(
@@ -145,6 +157,9 @@ def create_discovery_session(
         seed_industry = body.industry.strip() if body.industry else None
         seed_description = body.description.strip() if body.description else None
         offerings = []
+        selected_products = []
+        if body.selected_product_ids:
+            raise HTTPException(status_code=422, detail="Product selection requires a saved Company Context.")
 
     # Validate explicit target competitors belong to owner and are approved
     target_ids: list[str] = []
@@ -229,6 +244,7 @@ def create_discovery_session(
             "industry": seed_industry,
             "description": seed_description,
             "offerings": offerings,
+            "selected_products": selected_products,
             "entry_mode": "COMPANY_CONTEXT" if context else "INDEPENDENT_COMPANY",
         },
         geography=dict(body.geography or {}),

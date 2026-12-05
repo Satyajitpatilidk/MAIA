@@ -44,7 +44,8 @@
           <label>Display name<input name="username" [(ngModel)]="createUser.username" required maxlength="120"></label>
           <label>Login ID<input name="login_id" [(ngModel)]="createUser.login_id" required maxlength="160"></label>
           <label>Role<select name="user_role" [(ngModel)]="createUser.user_role"><option value="USER">User</option><option value="ADMIN">Admin</option></select></label>
-          <label>Temporary password<input name="initial_password" type="password" [(ngModel)]="createUser.initial_password" required autocomplete="new-password"></label>
+          <label>Temporary password<input name="initial_password" type="text" [(ngModel)]="createUser.initial_password" required minlength="12" maxlength="128" autocomplete="new-password" spellcheck="false"></label>
+          <button type="button" (click)="generateInitialPassword()">Generate secure password</button>
           <button type="submit" [disabled]="busy">Create account</button>
         </form>
       </section>

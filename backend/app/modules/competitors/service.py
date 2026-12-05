@@ -241,6 +241,7 @@ def filter_and_sort_competitors(
     geographic_tier: str | None = None,
     industry: str | None = None,
     location_query: str | None = None,
+    product: str | None = None,
     approval_status: str = "APPROVED",
     sort_by: str = "name",
     sort_dir: str = "asc",
@@ -272,6 +273,12 @@ def filter_and_sort_competitors(
         )
 
     rows = db.scalars(query).all()
+    if product and product.strip():
+        product_key = product.strip().casefold()
+        rows = [
+            row for row in rows
+            if any(str(value).strip().casefold() == product_key for value in (row.product_service_overlap or []))
+        ]
     if location_query and location_query.strip():
         loc_needle = location_query.strip().casefold()
         rows = [row for row in rows if loc_needle in format_location_label(row.location).casefold()]
@@ -422,8 +429,19 @@ def list_available_discovery_sources(
 
     websites: list[dict[str, Any]] = []
     documents: list[dict[str, Any]] = []
+    products: list[dict[str, Any]] = []
     if company_context_id is not None:
         ensure_owned_context(db, owner_user_id, company_context_id)
+        product_rows = db.scalars(
+            select(CompanyOffering)
+            .where(
+                CompanyOffering.owner_user_id == owner_user_id,
+                CompanyOffering.company_context_id == company_context_id,
+                CompanyOffering.offering_type == "PRODUCT",
+            )
+            .order_by(CompanyOffering.name)
+        ).all()
+        products = [{"id": str(item.id), "name": item.name, "description": item.description} for item in product_rows]
         ws_rows = db.scalars(
             select(CompanyWebsiteSource)
             .where(
@@ -463,6 +481,7 @@ def list_available_discovery_sources(
     return {
         "websites": websites,
         "documents": documents,
+        "products": products,
         "instagram_accounts": [],
         "approved_competitors": [serialize_competitor(item) for item in approved_competitors],
     }
@@ -571,6 +590,7 @@ def serialize_session_summary(db: Session, session_row: DiscoverySession) -> dic
         "geographic_tiers": session_row.geographic_tiers or [],
         "permitted_sources": session_row.permitted_sources or {},
         "selected_research_focus": session_row.selected_research_focus or [],
+        "selected_products": (session_row.seed_context or {}).get("selected_products") or [],
         "suggested_research_focus": session_row.suggested_research_focus or [],
         "selected_target_competitor_ids": session_row.selected_target_competitor_ids or [],
         "status": session_row.status,

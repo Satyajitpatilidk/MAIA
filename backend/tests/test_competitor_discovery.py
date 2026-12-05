@@ -6,6 +6,7 @@ from app.core.security import create_access_token, hash_password
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
     CompanyContext,
+    CompanyOffering,
     CompanyWebsiteSource,
     Competitor,
     DiscoverySession,
@@ -313,4 +314,59 @@ def test_context_scoped_discovery_and_duplicate_competitor_protection(client, db
             json={"decision": "APPROVED"},
         ).status_code
         == 409
+    )
+
+
+def test_product_wise_discovery_runs_with_registered_context_products(client, db_session):
+    owner, headers = _user(db_session, "product-disc-owner")
+    context = CompanyContext(
+        owner_user_id=owner.id,
+        name="Compserv Consultancy",
+        website="https://compservtech.com/",
+        industry="Enterprise software",
+        description="ERP and software products",
+        version=1,
+    )
+    db_session.add(context)
+    db_session.flush()
+    product = CompanyOffering(
+        owner_user_id=owner.id,
+        company_context_id=context.id,
+        offering_type="PRODUCT",
+        name="PatSeva",
+        description="Core banking software for cooperative credit societies.",
+        attributes={},
+    )
+    db_session.add(product)
+    db_session.commit()
+
+    available = client.get(
+        f"/api/v1/competitor-discovery/available-sources?company_context_id={context.id}",
+        headers=headers,
+    )
+    assert available.status_code == 200, available.text
+    assert [item["name"] for item in available.json()["products"]] == ["PatSeva"]
+
+    response = client.post(
+        "/api/v1/competitor-discovery-sessions",
+        headers=headers,
+        json={
+            "company_context_id": str(context.id),
+            "geographic_tiers": ["CITY"],
+            "permitted_sources": {
+                "categories": ["websites"],
+                "approved_urls": ["https://compservtech.com/"],
+            },
+            "selected_product_ids": [str(product.id)],
+            "run_immediately": True,
+        },
+    )
+    assert response.status_code == 201, response.text
+    session = response.json()
+    assert session["status"] == "COMPLETED"
+    assert session["selected_products"] == ["PatSeva"]
+    assert session["candidate_counts"]["total"] > 0
+    assert all(
+        candidate["product_service_overlap"] == ["PatSeva"]
+        for candidate in session["candidates"]
     )

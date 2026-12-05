@@ -100,6 +100,8 @@ class DiscoverySessionCreate(StrictSchema):
     permitted_sources: PermittedSourcesPayload = Field(default_factory=PermittedSourcesPayload)
     selected_research_focus: list[str] = Field(default_factory=list, max_length=20)
     selected_target_competitor_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
+    # None preserves legacy company-wide discovery; [] means no product focus.
+    selected_product_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
     run_immediately: bool = False
 
 

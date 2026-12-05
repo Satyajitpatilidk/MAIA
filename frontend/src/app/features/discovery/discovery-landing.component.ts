@@ -28,10 +28,11 @@ export class DiscoveryLandingComponent implements OnInit {
   providerStatus: any = null;
   sessions: any[] = [];
   contexts: any[] = [];
-  availableSources: any = { websites: [], documents: [], instagram_accounts: [], approved_competitors: [] };
+  availableSources: any = { websites: [], documents: [], products: [], instagram_accounts: [], approved_competitors: [] };
 
   // Configuration form state
   entryMode: 'context' | 'independent' = 'context';
+  discoveryMode: 'company' | 'product' = 'company';
   companyContextId = '';
   seedCompanyName = '';
   seedWebsite = '';
@@ -51,6 +52,7 @@ export class DiscoveryLandingComponent implements OnInit {
   readonly tierOrder = ['LOCAL', 'CITY', 'STATE', 'NATIONAL'];
 
   selectedTargetIds = new Set<string>();
+  selectedProductIds = new Set<string>();
   sourceCategories: Record<'websites' | 'instagram' | 'documents', boolean> = {
     websites: true,
     instagram: false,
@@ -119,6 +121,7 @@ export class DiscoveryLandingComponent implements OnInit {
 
   onEntryModeChange(mode: 'context' | 'independent'): void {
     this.entryMode = mode;
+    this.selectedProductIds.clear();
     this.selectedWebsiteSourceIds.clear();
     this.selectedDocumentIds.clear();
     if (mode === 'independent') {
@@ -129,6 +132,7 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   onContextChange(): void {
+    this.selectedProductIds.clear();
     this.selectedWebsiteSourceIds.clear();
     this.selectedDocumentIds.clear();
     this.loadAvailableSources(this.companyContextId || undefined);
@@ -137,8 +141,26 @@ export class DiscoveryLandingComponent implements OnInit {
   loadAvailableSources(contextId?: string): void {
     this.api.getAvailableDiscoverySources(contextId).subscribe({
       next: (res) => {
-        this.availableSources = res || { websites: [], documents: [], instagram_accounts: [], approved_competitors: [] };
+        this.availableSources = res || { websites: [], documents: [], products: [], instagram_accounts: [], approved_competitors: [] };
+        if (this.entryMode === 'context') {
+          this.selectedProductIds = new Set((this.availableSources.products || []).map((product: any) => product.id));
+        }
         this.cdr.detectChanges();
+
+        // The company-offerings endpoint is the source of truth for registered
+        // products. Keep the picker populated even when an older discovery API
+        // response omits its products collection.
+        if (contextId) {
+          this.api.listCompanyOfferings(contextId, 'PRODUCT').subscribe({
+            next: (products) => {
+              if (this.companyContextId !== contextId || this.entryMode !== 'context') return;
+              this.availableSources = { ...this.availableSources, products: products || [] };
+              if (this.discoveryMode === 'product' && !this.selectedProductIds.size) this.selectAllProducts();
+              this.cdr.detectChanges();
+            },
+            error: () => {},
+          });
+        }
       },
       error: () => {},
     });
@@ -155,6 +177,19 @@ export class DiscoveryLandingComponent implements OnInit {
 
   clearApprovedCompetitors(): void {
     this.selectedTargetIds.clear();
+  }
+
+  selectAllProducts(): void {
+    this.selectedProductIds = new Set((this.availableSources.products || []).map((product: any) => product.id));
+  }
+
+  clearProducts(): void {
+    this.selectedProductIds.clear();
+  }
+
+  setDiscoveryMode(mode: 'company' | 'product'): void {
+    this.discoveryMode = mode;
+    if (mode === 'product' && !this.selectedProductIds.size) this.selectAllProducts();
   }
 
   get availableCities(): string[] {
@@ -224,6 +259,10 @@ export class DiscoveryLandingComponent implements OnInit {
       this.error = 'Select a saved Company Context or switch to Independent Company Entry.';
       return;
     }
+    if (this.entryMode === 'context' && this.discoveryMode === 'product' && !this.selectedProductIds.size) {
+      this.error = 'Select at least one product for product-wise discovery.';
+      return;
+    }
     if (this.entryMode === 'independent' && !this.seedCompanyName.trim()) {
       this.error = 'Company name is required for independent discovery.';
       return;
@@ -273,6 +312,9 @@ export class DiscoveryLandingComponent implements OnInit {
       selected_target_competitor_ids: Array.from(this.selectedTargetIds),
       run_immediately: runImmediately,
     };
+    if (this.entryMode === 'context' && this.discoveryMode === 'product') {
+      payload.selected_product_ids = Array.from(this.selectedProductIds);
+    }
 
     this.submitting = true;
     this.api.createDiscoverySession(payload).subscribe({
@@ -293,6 +335,23 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   private readError(err: any): string {
-    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+    const detail = err?.error?.detail;
+    if (typeof detail === 'string') return detail;
+    if (Array.isArray(detail)) {
+      const messages = detail.map((issue: any) => {
+        if (typeof issue === 'string') return issue;
+        if (!issue || typeof issue !== 'object') return '';
+        const message = typeof issue.msg === 'string' ? issue.msg : issue.message;
+        const location = Array.isArray(issue.loc)
+          ? issue.loc.filter((part: unknown) => typeof part === 'string' || typeof part === 'number').join('.')
+          : '';
+        if (typeof message !== 'string') return '';
+        return location ? `${location}: ${message}` : message;
+      }).filter(Boolean);
+      if (messages.length) return messages.join(' · ');
+    }
+    if (detail && typeof detail === 'object' && typeof detail.message === 'string') return detail.message;
+    if (typeof err?.error === 'string') return err.error;
+    return typeof err?.message === 'string' ? err.message : 'Request failed';
   }
 }

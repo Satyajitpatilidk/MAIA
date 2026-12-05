@@ -41,7 +41,7 @@
       <option value="STATE">State</option>
       <option value="NATIONAL">National</option>
     </select>
-    <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="applyFilters()" aria-label="Filter by Company Context">
+    <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="onContextFilterChange()" aria-label="Filter by Company Context">
       <option value="">All contexts</option>
       @for (ctx of contexts; track ctx.id) {
         <option [value]="ctx.id">{{ ctx.name }}</option>
@@ -50,6 +50,17 @@
   </div>
 
   <div class="filter-row secondary">
+    <div class="mode-switch" role="group" aria-label="Competitor directory scope">
+      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'company'" (click)="setDirectoryMode('company')">Company-wise</button>
+      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'product'" [disabled]="!companyContextId || !availableProducts.length" (click)="setDirectoryMode('product')">Product-wise</button>
+    </div>
+    @if (directoryMode === 'product') {
+      <select class="misa-select" [(ngModel)]="product" (ngModelChange)="applyFilters()" aria-label="Choose product">
+        @for (item of availableProducts; track item.id) {
+          <option [value]="item.name">{{ item.name }}</option>
+        }
+      </select>
+    }
     <input
       class="misa-input"
       placeholder="Filter industry"
@@ -112,6 +123,7 @@
             <th>Website</th>
             <th>Location</th>
             <th>Industry</th>
+            <th>Product overlap</th>
             <th>Added</th>
             <th>Last Researched</th>
             <th>Actions</th>
@@ -144,6 +156,13 @@
               </td>
               <td>{{ formatLocation(item.location) }}</td>
               <td>{{ item.industry || '—' }}</td>
+              <td>
+                @for (name of item.product_service_overlap || []; track name) {
+                  <span class="misa-pill product-pill">{{ name }}</span>
+                } @empty {
+                  <span class="misa-muted">—</span>
+                }
+              </td>
               <td>{{ item.created_at | date: 'mediumDate' }}</td>
               <td>
                 @if (item.last_researched_at) {
@@ -180,6 +199,13 @@
           </div>
           <h3>{{ item.name }}</h3>
           <p class="misa-muted">{{ item.industry || 'Industry not set' }} · {{ formatLocation(item.location) }}</p>
+          @if (item.product_service_overlap?.length) {
+            <div class="product-pills" aria-label="Product overlap">
+              @for (name of item.product_service_overlap; track name) {
+                <span class="misa-pill product-pill">{{ name }}</span>
+              }
+            </div>
+          }
           @if (item.website) {
             <p class="site-line"><a class="ext-link" [href]="item.website" target="_blank" rel="noreferrer">{{ item.website }}</a></p>
           }
@@ -237,13 +263,28 @@
           </label>
           <label>
             Company Context
-            <select class="misa-select" name="company_context_id" [(ngModel)]="form.company_context_id">
+            <select class="misa-select" name="company_context_id" [(ngModel)]="form.company_context_id" (ngModelChange)="onFormContextChange()">
               <option value="">Independent (no linked context)</option>
               @for (ctx of contexts; track ctx.id) {
                 <option [value]="ctx.id">{{ ctx.name }}</option>
               }
             </select>
           </label>
+        </div>
+        <div class="product-tag-picker">
+          <strong>Product overlap</strong>
+          @if (formProducts.length) {
+            <div class="product-pills">
+              @for (item of formProducts; track item.id) {
+                <label class="chip-check">
+                  <input type="checkbox" [checked]="form.product_service_overlap.includes(item.name)" (change)="toggleProductOverlap(item.name)" />
+                  <span>{{ item.name }}</span>
+                </label>
+              }
+            </div>
+          } @else {
+            <small class="misa-muted">Choose a Company Context with saved products to tag this competitor.</small>
+          }
         </div>
         <div class="two-col">
           <label>

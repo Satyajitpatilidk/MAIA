@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { DiscoveryLandingComponent } from './discovery-landing.component';
@@ -9,7 +9,7 @@ describe('DiscoveryLandingComponent', () => {
   const createDiscoverySession = vi.fn().mockReturnValue(of({ id: 'session-1' }));
   const api = {
     getDiscoveryProviderStatus: () => of({ research_focus_options: [] }),
-    listContexts: () => of([]),
+    listContexts: vi.fn(() => of([])),
     listDiscoverySessions: () => of([]),
     getAvailableDiscoverySources: () => of({
       websites: [],
@@ -17,11 +17,14 @@ describe('DiscoveryLandingComponent', () => {
       instagram_accounts: [],
       approved_competitors: [],
     }),
+    listCompanyOfferings: vi.fn(() => of([])),
     createDiscoverySession,
   };
 
   beforeEach(async () => {
     createDiscoverySession.mockClear();
+    api.listContexts.mockReset().mockReturnValue(of([]));
+    api.listCompanyOfferings.mockReset().mockReturnValue(of([]));
     await TestBed.configureTestingModule({
       imports: [DiscoveryLandingComponent],
       providers: [
@@ -87,5 +90,47 @@ describe('DiscoveryLandingComponent', () => {
       run_immediately: false,
     }));
     expect(navigate).toHaveBeenCalledWith(['/competitor-discovery', 'session-1']);
+  });
+
+  it('submits selected registered context products for product-wise discovery', () => {
+    const product = { id: 'product-1', name: 'PatSeva', description: 'Cooperative banking software' };
+    api.listContexts.mockReturnValue(of([{ id: 'context-1', name: 'Compserv Consultancy' }]));
+    api.listCompanyOfferings.mockReturnValue(of([product]));
+
+    const fixture = TestBed.createComponent(DiscoveryLandingComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(component.availableSources.products).toEqual([product]);
+    component.setDiscoveryMode('product');
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.createSession(false);
+
+    expect(createDiscoverySession).toHaveBeenCalledWith(expect.objectContaining({
+      company_context_id: 'context-1',
+      selected_product_ids: ['product-1'],
+      run_immediately: false,
+    }));
+  });
+
+  it('formats structured API validation errors instead of showing object placeholders', () => {
+    const product = { id: 'product-1', name: 'PatSeva', description: '' };
+    api.listContexts.mockReturnValue(of([{ id: 'context-1', name: 'Compserv Consultancy' }]));
+    api.listCompanyOfferings.mockReturnValue(of([product]));
+    createDiscoverySession.mockReturnValue(throwError(() => ({
+      error: {
+        detail: [{ loc: ['body', 'selected_product_ids', 0], msg: 'Input should be a valid UUID' }],
+      },
+    })));
+
+    const fixture = TestBed.createComponent(DiscoveryLandingComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.setDiscoveryMode('product');
+    component.createSession(false);
+
+    expect(component.error).toContain('selected_product_ids.0: Input should be a valid UUID');
+    expect(component.error).not.toContain('[object Object]');
   });
 });

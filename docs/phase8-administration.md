@@ -7,6 +7,7 @@ Phase 8 uses the existing MISA identity, ownership, audit and research infrastru
 ### User and permission administration
 
 - Super Admin provisions and manages accounts.
+- New Admin and User accounts can be created with a generated 20-character temporary password. The browser creates it with the Web Crypto random source, includes uppercase and lowercase letters, digits and symbols, and submits it as the account's initial password. The password is visible in the form so the administrator can copy it; the API enforces a minimum length of 12 characters.
 - Admin receives read-only account monitoring only where `admin.users` read permission is effective.
 - Users access only their own profile.
 - Individual account overrides apply to the effective permission result.

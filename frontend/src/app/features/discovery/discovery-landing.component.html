@@ -74,6 +74,37 @@
             </select>
           </label>
           <p class="misa-muted">Uses the saved context profile and lets you select its approved URLs and documents below.</p>
+          <div class="mode-switch" role="group" aria-label="Competitor discovery scope">
+            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'company'" (click)="setDiscoveryMode('company')">Company-wise</button>
+            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'product'" (click)="setDiscoveryMode('product')">Product-wise</button>
+          </div>
+          <p class="misa-muted">Company-wise searches across the full company context. Product-wise narrows discovery to selected products.</p>
+          @if (discoveryMode === 'product') {
+            @if (availableSources.products?.length) {
+              <div class="product-scope">
+                <div class="product-scope-head">
+                  <div>
+                    <strong>Products to research</strong>
+                    <p class="misa-muted">Choose one or more products to find product-specific competitors.</p>
+                  </div>
+                  <div class="mini-actions">
+                    <button type="button" class="misa-quiet misa-small" (click)="selectAllProducts()">Select all</button>
+                    <button type="button" class="misa-quiet misa-small" (click)="clearProducts()">Clear</button>
+                  </div>
+                </div>
+                <div class="product-options">
+                  @for (product of availableSources.products; track product.id) {
+                    <label class="list-check product-option">
+                      <input type="checkbox" [checked]="selectedProductIds.has(product.id)" (change)="toggleSet(selectedProductIds, product.id)" />
+                      <span><strong>{{ product.name }}</strong>@if (product.description) { <small class="misa-muted">{{ product.description }}</small> }</span>
+                    </label>
+                  }
+                </div>
+              </div>
+            } @else {
+              <p class="misa-muted">Add products to this Company Context to run product-wise discovery.</p>
+            }
+          }
         } @else {
           <div class="stack-fields">
             <label class="field-label">
