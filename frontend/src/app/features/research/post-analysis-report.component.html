@@ -1,0 +1,69 @@
+<section class="misa-glass report" aria-label="Instagram post analysis">
+  <h2>Instagram post analysis</h2>
+  <p>{{ report.sample_size }} posts reviewed · Likes visible on {{ report.likes_count }} · Comments visible on {{ report.comments_count }}</p>
+  @if (report.first_post) {
+    <p class="misa-muted">{{ report.dated_count }} dated posts from {{ report.first_post }} to {{ report.last_post }}</p>
+  }
+
+  @if (report.sample_size) {
+    <h3>Visible engagement</h3>
+    @if (report.cohorts.length) {
+      <p class="misa-muted">Each row covers posts of the same format published in the same calendar week. These are raw counts.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th scope="col">Format</th><th scope="col">Week of</th><th scope="col">Posts</th><th scope="col">Median likes</th><th scope="col">Median comments</th></tr></thead>
+          <tbody>
+            @for (group of report.cohorts; track group.format + group.week_start) {
+              <tr><td>{{ group.format }}</td><td>{{ group.week_start }}</td><td>{{ group.post_count }}</td><td>{{ group.median_likes | number }}</td><td>{{ group.median_comments | number }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else {
+      <p class="misa-muted">There weren’t two posts of the same format and publication week with both counts visible.</p>
+    }
+  }
+
+  @if (report.insights.length) {
+    <h3>What the posts show</h3>
+    <div class="cards">
+      @for (insight of report.insights; track insight.id) {
+        <article class="misa-solid card">
+          <p class="misa-muted">{{ insight.kind === 'recurring_pattern' ? 'Recurring pattern' : 'Single example' }} · {{ insight.buyer }} ({{ insight.buyer_basis === 'explicit' ? 'Named in caption' : insight.buyer_basis === 'inferred' ? 'Inferred buyer' : 'Buyer unverified' }})</p>
+          <h4>{{ insight.title }}</h4>
+          <p>{{ insight.observation }}</p>
+          <p><strong>Why it may matter:</strong> {{ insight.implication }}</p>
+          <p><strong>What’s still unclear:</strong> {{ insight.uncertainty }}</p>
+          @for (item of insight.evidence; track $index) {
+            <blockquote>“{{ item.quote }}” <a [href]="item.permalink" target="_blank" rel="noopener noreferrer">Original post</a></blockquote>
+          }
+        </article>
+      }
+    </div>
+  }
+
+  @if (report.experiments.length) {
+    <h3>Content tests to try</h3>
+    <div class="cards">
+      @for (experiment of report.experiments; track $index) {
+        <article class="misa-solid card">
+          <h4>{{ experiment.title }}</h4>
+          <p class="misa-muted">Based on: {{ insightTitle(experiment.insight_id) }}</p>
+          <dl>
+            <dt>Audience</dt><dd>{{ experiment.audience }}</dd>
+            <dt>Control</dt><dd>{{ experiment.control }}</dd>
+            <dt>Variant</dt><dd>{{ experiment.variant }}</dd>
+            <dt>Keep fixed</dt><dd>{{ experiment.keep_constant }}</dd>
+            <dt>Metric</dt><dd>{{ experiment.metric }}</dd>
+            <dt>How to compare</dt><dd>{{ experiment.comparison_rule }}</dd>
+          </dl>
+        </article>
+      }
+    </div>
+  }
+  @if (report.limitations.length) {
+    <details><summary>Evidence limits</summary>
+      <ul>@for (limit of report.limitations; track limit) { <li>{{ limit }}</li> }</ul>
+    </details>
+  }
+</section>

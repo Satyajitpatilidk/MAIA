@@ -36,6 +36,28 @@ describe('AdminCenterComponent', () => {
     http.verify();
   });
 
+  it('tests the server Graph token without sending a credential from the browser', () => {
+    const fixture = TestBed.createComponent(AdminCenterComponent);
+    const http = TestBed.inject(HttpTestingController);
+    fixture.detectChanges();
+    http.expectOne('http://localhost:8000/api/v1/me/profile')
+      .flush({ user_id: 'u1', user_role: 'SUPER_ADMIN' });
+    http.expectOne('http://localhost:8000/api/v1/accounts').flush([]);
+    fixture.componentInstance.selectTab('integrations');
+    http.expectOne('http://localhost:8000/api/v1/admin/integrations').flush([]);
+    const path = 'http://localhost:8000/api/v1/admin/integrations/instagram/graph-token';
+    http.expectOne(path).flush({ missing_settings: [], active_source: 'environment' });
+    fixture.componentInstance.testGraphToken();
+    const test = http.expectOne(path + '/test');
+    expect(test.request.method).toBe('POST');
+    expect(test.request.body).toEqual({});
+    test.flush({ outcome: 'SUCCEEDED', message: 'Meta authorized @misa_business.' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Instagram Graph API access token');
+    expect(fixture.nativeElement.textContent).toContain('Meta authorized @misa_business.');
+    http.verify();
+  });
+
   it('renders structured validation errors as readable field messages', () => {
     const fixture = TestBed.createComponent(AdminCenterComponent);
     fixture.componentInstance['fail']({ error: { detail: [

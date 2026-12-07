@@ -37,6 +37,7 @@ from app.modules.competitors.discovery_provider import (
     public_hostname,
 )
 from app.modules.research.agents import AgentResult, FindingDraft
+from app.modules.research.social_posts import POST_ANALYST, instagram_post_evidence
 
 
 FINDING_CATEGORIES: tuple[dict[str, str], ...] = (
@@ -78,6 +79,7 @@ _FOCUS_CATEGORIES = {
 class EvidenceInput(BaseModel):
     model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
 
+    existing_evidence_id: uuid.UUID | None = None
     source_ref: str | None = Field(default=None, min_length=1, max_length=500)
     title: str | None = Field(default=None, max_length=500)
     url: str | None = Field(default=None, max_length=2000)
@@ -296,6 +298,17 @@ class EvidenceManager:
             if source_ref is None and len(source_refs) == 1:
                 source_ref = source_refs[0]
             if source_ref is None:
+                continue
+            if task.agent_name == POST_ANALYST:
+                if source_ref != INSTAGRAM_SOURCE_REF or source_ref not in permitted or source_ref not in source_refs:
+                    raise ValueError("Post Analyst evidence must reference the authorized Instagram source.")
+                prior = db.scalar(instagram_post_evidence(job_id=job.id, owner_id=owner_id, task=task).where(
+                    ResearchEvidence.id == item.existing_evidence_id,
+                ))
+                if prior is None:
+                    raise ValueError("Post Analyst cited a post outside its completed Instagram dependency.")
+                if prior not in persisted:
+                    persisted.append(prior)
                 continue
             excerpt = item.excerpt.strip() if item.excerpt else None
             content_hash = (

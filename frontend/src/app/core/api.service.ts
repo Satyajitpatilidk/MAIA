@@ -34,6 +34,7 @@ export interface ResearchJob {
   provider_name?: string | null;
   model_name?: string | null;
   provider_mode?: string | null;
+  context_snapshot?: { instagram_collection?: { job_id: string; iteration_id: string } } | null;
   current_iteration: number;
   current_iteration_detail?: any;
   iterations: any[];
@@ -342,6 +343,14 @@ export class ApiService {
 
   runResearchAgent(agentName: string, payload: any): Observable<ResearchJob> {
     return this.request('POST', `/research/agents/${encodeURIComponent(agentName)}/run`, payload);
+  }
+
+  analyzeInstagramPosts(jobId: string, payload: {
+    iteration_id: string;
+    objective: string;
+    selected_posts: Record<string, string>;
+  }): Observable<ResearchJob> {
+    return this.request('POST', `/research/jobs/${encodeURIComponent(jobId)}/instagram/analyze`, payload);
   }
 
   listResearchJobs(): Observable<ResearchJob[]> {

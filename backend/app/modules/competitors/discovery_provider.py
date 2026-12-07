@@ -15,7 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 from app.core.config import ROOT_DIR
 
 
-GEOGRAPHIC_TIERS = ("LOCAL", "CITY", "STATE", "NATIONAL")
+GEOGRAPHIC_TIERS = ("LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL")
 CLASSIFICATIONS = ("DIRECT", "INDIRECT", "POTENTIAL")
 
 RESEARCH_FOCUS_CATALOG: tuple[dict[str, str], ...] = (
@@ -86,6 +86,10 @@ class DiscoveryTierRequest:
     tier: str
     permitted_sources: dict[str, Any]
     selected_research_focus: list[str]
+    exa_query_template: str | None = None
+    result_limit: int = 5
+    offering_details: str = ""
+    scope: str = "COMPANY"
 
 
 @dataclass(frozen=True)
@@ -191,6 +195,20 @@ def _is_gemini_provider_name(value: str) -> bool:
     return normalized == "gemini" or normalized.startswith(("gemini ", "gemini-"))
 
 
+def discovery_market(tier: str, geography: dict[str, Any]) -> tuple[str, str]:
+    fields = {
+        "LOCAL": ("city", "state", "country"),
+        "CITY": ("city", "state", "country"),
+        "STATE": ("state", "country"),
+        "NATIONAL": ("country",),
+        "GLOBAL": (),
+    }[tier]
+    if not fields:
+        return "international markets", ""
+    values = [str(geography.get(field) or "").strip()[:100] for field in fields]
+    return ", ".join(filter(None, values)), values[0]
+
+
 class ExaDiscoveryAdapter:
     """Find candidate company sites through Exa's public search API."""
 
@@ -211,21 +229,12 @@ class ExaDiscoveryAdapter:
         if "websites" not in (request.permitted_sources.get("categories") or []):
             raise ValueError("Select websites as a permitted source to run public Exa discovery.")
 
-        area_fields = {
-            "LOCAL": ("city", "state", "country"), "CITY": ("city", "state", "country"),
-            "STATE": ("state", "country"), "NATIONAL": ("country",), "GLOBAL": (),
-        }
-        area = ", ".join(
-            value.strip()[:100] for field_name in area_fields[request.tier]
-            if isinstance(value := request.geography.get(field_name), str) and value.strip()
-        )
-        query = f"Find public websites of companies competing with {request.seed_company_name}"
+        area, _ = discovery_market(request.tier, request.geography)
+        query = f"Compare offerings with {request.seed_company_name}"
         if request.industry:
             query += f" in the {request.industry} industry"
         if area:
             query += f" serving {area}"
-        elif request.tier == "GLOBAL":
-            query += " serving international markets"
         if request.offerings:
             products = ", ".join(item.strip()[:80] for item in request.offerings[:4] if item.strip())
             if products:
@@ -235,14 +244,35 @@ class ExaDiscoveryAdapter:
             query += f"; company website {website_host}"
         if request.description:
             query += f"; company overview {request.description[:240]}"
-        query = query[:1200]
+        if request.exa_query_template:
+            substitutions = {
+                "company_name": request.seed_company_name, "industry": request.industry or "",
+                "geography": area or request.tier, "products": ", ".join(request.offerings),
+                "website": website_host or "", "description": request.description or "",
+                "tier": request.tier,
+            }
+            query = request.exa_query_template
+            for placeholder, value in substitutions.items():
+                query = query.replace("{{" + placeholder + "}}", value)
+        target = request.offering_details[:460]
+        if not target:
+            target = " | ".join(filter(None, [", ".join(request.offerings)[:140], (request.description or "")[:320]]))
+        scope = "selected products" if request.scope == "PRODUCT" else "company offerings"
+        query = (
+            f"Find named competing offerings serving {area or request.tier} ({request.tier}). "
+            f"Compare {scope}: {target}. "
+            "Prioritize the same specific buyers, use cases and workflows. "
+            "Return official product pages or customer cases that show the offering and where buyers can get it. "
+            "Exclude generic industry matches and service-only firms when comparing a product. "
+            f"{query}"
+        )[:1200]
 
         try:
             response = httpx.post(
                 self._SEARCH_URL,
                 headers={"x-api-key": key},
-                json={"query": query, "type": "auto", "category": "company",
-                      "numResults": self._MAX_RESULTS, "contents": {"highlights": True}},
+                json={"query": query, "type": "auto",
+                      "numResults": min(25, max(self._MAX_RESULTS, request.result_limit)), "contents": {"highlights": True}},
                 timeout=15,
             )
         except httpx.RequestError:
@@ -261,7 +291,7 @@ class ExaDiscoveryAdapter:
 
         seen = {public_hostname(request.seed_website)}
         candidates = []
-        for result in results[:self._MAX_RESULTS]:
+        for result in results[:min(25, max(self._MAX_RESULTS, request.result_limit))]:
             if not isinstance(result, dict):
                 continue
             url = result.get("url")
@@ -272,13 +302,13 @@ class ExaDiscoveryAdapter:
             title = result.get("title")
             name = (title.strip() if isinstance(title, str) else "") or host
             highlights = result.get("highlights")
-            excerpt = next(
-                (item.strip() for item in highlights if isinstance(item, str) and item.strip()), ""
+            excerpt = "\n".join(
+                item.strip() for item in highlights if isinstance(item, str) and item.strip()
             ) if isinstance(highlights, list) else ""
             candidates.append(DiscoveredCandidatePayload(
                 name=name[:240], website=url, location={"scope_label": request.tier.title()},
                 geographic_tier=request.tier, industry=request.industry,
-                product_service_overlap=list(request.offerings),
+                product_service_overlap=[],
                 classification="POTENTIAL", classification_reason="Suggested by Exa public company search.",
                 confidence=0.0, uncertainty="Competitor overlap and location have not been verified.",
                 is_simulated=False, evidence=[SimulatedEvidenceItem(

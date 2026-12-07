@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from typing import Any
 import uuid
 import json
+import re
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from sqlalchemy import select
 
 from app.db.revision13.models import ResearchFinding, ResearchJob, ResearchTask
@@ -15,10 +16,20 @@ from app.db.session import session_scope
 from app.modules.integrations.instagram import (
     SOURCE_REF as INSTAGRAM_SOURCE_REF,
     InstagramIntegrationError,
+    fetch_instagram_business_discovery,
     fetch_instagram_snapshot,
     get_default_instagram_connection,
+    has_static_instagram_credentials,
+    instagram_connection_required_message,
 )
 from app.core.config import get_settings
+from app.modules.chat.providers import (
+    ChatProviderRequest,
+    ProviderNotConfiguredError,
+    ProviderUnavailableError,
+    chat_provider_configuration,
+    resolve_chat_provider,
+)
 from app.modules.companies.reader import DeterministicFakeReaderProvider
 from app.modules.companies.sources import check_approved_website
 from app.modules.competitors.discovery_provider import (
@@ -28,6 +39,21 @@ from app.modules.competitors.discovery_provider import (
     resolve_discovery_provider,
 )
 from app.modules.research.registry import AgentRegistry
+from app.modules.research.social_posts import (
+    POST_ANALYST,
+    POST_ANALYST_PROMPT,
+    POST_SAMPLE_LIMIT,
+    InstagramReviewPost,
+    InstagramReviewSnapshot,
+    PostAnalysis,
+    PostAnalysisReport,
+    build_post_sample_report,
+    classify_instagram_post,
+    ground_post_analysis,
+    instagram_post_evidence,
+    instagram_post_permalink,
+    publication_time,
+)
 from app.modules.research.tools import ResearchScope, ResearchToolRegistry, ToolFailure
 
 
@@ -54,6 +80,8 @@ class AgentResult(BaseModel):
     findings: list[FindingDraft] = Field(default_factory=list, max_length=50)
     limitations: list[str] = Field(default_factory=list, max_length=30)
     is_simulated: bool
+    instagram_snapshot: InstagramReviewSnapshot | None = None
+    post_analysis_report: PostAnalysisReport | None = None
 
 
 @dataclass(frozen=True)
@@ -80,6 +108,7 @@ def execute_registered_agent(
         "crawler": _crawler,
         "discover": _discover,
         "instagram": _instagram,
+        POST_ANALYST: _social_post_analyst,
         "synthesizer": _synthesize,
     }
     definition = AgentRegistry().get(name)
@@ -444,32 +473,73 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
             "TOOL_SCOPE_DENIED",
             "Instagram execution requires the approved shared-account source.",
         )
+    saved = (context.job.context_snapshot or {}).get("reviewed_instagram")
+    if saved is not None:
+        return _instagram_findings(InstagramReviewSnapshot.model_validate(saved), reviewed=True)
     with session_scope(db_sessionmaker) as db:
         connection = get_default_instagram_connection(db)
-    if connection is None:
-        raise AgentUnavailable("No enabled, verified shared Instagram connection is selected.")
+    settings = get_settings()
+    target_username = str((context.job.context_snapshot or {}).get("instagram_username") or "").strip()
+    if connection is None and not has_static_instagram_credentials(settings):
+        raise AgentUnavailable(
+            instagram_connection_required_message(settings)
+        )
     try:
-        snapshot = fetch_instagram_snapshot(connection, get_settings(), media_limit=12)
+        snapshot = (
+            fetch_instagram_business_discovery(
+                target_username,
+                settings,
+                connection=connection,
+                media_limit=POST_SAMPLE_LIMIT,
+            )
+            if target_username
+            else fetch_instagram_snapshot(connection, settings, media_limit=POST_SAMPLE_LIMIT)
+        )
     except InstagramIntegrationError as exc:
         raise AgentUnavailable(str(exc)) from None
 
-    username = str(snapshot.profile.get("username") or connection.config.get("username") or "connected account")
+    username = str(
+        snapshot.profile.get("username")
+        or ((connection.config or {}).get("username") if connection is not None else None)
+        or target_username
+        or "connected account"
+    )
+    posts = {}
+    for item in snapshot.media[:POST_SAMPLE_LIMIT]:
+        if not item.get("id"):
+            continue
+        post_type, tags = classify_instagram_post(item.get("caption"))
+        post = InstagramReviewPost.model_validate({**item, "post_type": post_type, "tags": tags})
+        posts.setdefault(post.id, post)
+    review = InstagramReviewSnapshot(
+        account_mode="competitor" if target_username else "company",
+        profile={**snapshot.profile, "username": username},
+        posts=list(posts.values()),
+        insights=snapshot.insights,
+    )
+    return _instagram_findings(review)
+
+
+def _instagram_findings(snapshot: InstagramReviewSnapshot, *, reviewed: bool = False) -> AgentResult:
+    profile = snapshot.profile.model_dump()
+    username = profile["username"]
+    target_username = snapshot.account_mode == "competitor"
     profile_facts = [
-        f"{label}: {snapshot.profile[key]}"
+        f"{label}: {profile[key]}"
         for label, key in (
             ("account type", "account_type"),
             ("followers", "followers_count"),
             ("following", "follows_count"),
             ("published media", "media_count"),
         )
-        if snapshot.profile.get(key) is not None
+        if profile.get(key) is not None
     ]
     findings: list[FindingDraft] = []
-    if profile_facts:
+    if profile_facts and not reviewed:
         excerpt = f"Instagram profile @{username}; " + "; ".join(profile_facts)
         findings.append(
             FindingDraft(
-                title=f"Instagram profile: @{username}",
+                title=f"Instagram {'competitor ' if target_username else ''}profile: @{username}",
                 summary=excerpt,
                 category="social_media_strategy",
                 finding_type="OBSERVED_FACT",
@@ -479,7 +549,8 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
             )
         )
 
-    for item in snapshot.media:
+    for post in snapshot.posts:
+        item = post.model_dump()
         media_id = str(item.get("id") or "")
         media_type = str(item.get("media_type") or "unknown")
         timestamp = str(item.get("timestamp") or "date not provided")
@@ -493,19 +564,22 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
         if counters:
             excerpt_parts.append(", ".join(counters))
         if caption:
-            excerpt_parts.append(f"Caption: {caption[:800]}")
-        excerpt = "; ".join(excerpt_parts)[:4000]
+            excerpt_parts.append(f"Caption: {caption[:4000]}")
+        excerpt = "; ".join(excerpt_parts)[:4800]
         evidence: dict[str, Any] = {
             "source_ref": INSTAGRAM_SOURCE_REF,
             "title": f"Instagram media {media_id}"[:500],
             "excerpt": excerpt,
         }
-        permalink = item.get("permalink")
-        if isinstance(permalink, str) and permalink.startswith("https://www.instagram.com/"):
-            evidence["permalink"] = permalink[:2000]
+        permalink = instagram_post_permalink(item.get("permalink"))
+        if permalink:
+            evidence["permalink"] = permalink
+        published_at = publication_time(item.get("timestamp"))
+        if published_at:
+            evidence["published_at"] = published_at.isoformat()
         findings.append(
             FindingDraft(
-                title=f"Recent Instagram {media_type.lower()} post",
+                title=f"{'Competitor ' if target_username else ''}Instagram {media_type.lower()} post",
                 summary=excerpt,
                 category="content_strategy",
                 finding_type="OBSERVED_FACT",
@@ -515,7 +589,7 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
             )
         )
 
-    for metric, value in snapshot.insights.items():
+    for metric, value in (snapshot.insights.items() if not reviewed else []):
         excerpt = f"Instagram account insight {metric}: {value}"
         findings.append(
             FindingDraft(
@@ -530,13 +604,173 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
         )
 
     limitations = [
-        "Only the 12 most recent media items and account-level insights were read; no Instagram content was changed."
+        (
+            "Used only posts selected from the saved collection."
+            if reviewed else "Business Discovery returned up to 12 recent public posts for an eligible professional account; stories, private data, and account insights are not included."
+            if target_username
+            else "Only the 12 most recent media items and account-level insights were read; no Instagram content was changed."
+        )
     ]
-    if not snapshot.insights:
+    if not reviewed and not target_username and not snapshot.insights:
         limitations.append("Meta returned no account insight metrics for the connected account and current reporting period.")
     if not findings:
         limitations.append("The connected account returned no profile, media, or insight facts.")
-    return AgentResult(findings=findings, limitations=limitations, is_simulated=False)
+    return AgentResult(
+        findings=findings, limitations=limitations, is_simulated=False,
+        instagram_snapshot=None if reviewed else snapshot,
+    )
+
+
+def _social_post_analyst(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
+    task = context.task
+    if task.permitted_sources != [INSTAGRAM_SOURCE_REF]:
+        raise ToolFailure("TOOL_SCOPE_DENIED", "Post Analyst requires the authorized Instagram source.")
+
+    posts = []
+    citations = {}
+    seen = set()
+    reviewed = (context.job.context_snapshot or {}).get("reviewed_instagram")
+    reviewed_by_link = {
+        post["permalink"]: post["post_type"] for post in reviewed["posts"]
+    } if reviewed else {}
+    stmt = instagram_post_evidence(job_id=context.job.id, owner_id=context.owner_user_id, task=task)
+    with session_scope(db_sessionmaker) as db:
+        for row in db.scalars(stmt).unique():
+            permalink = instagram_post_permalink(row.original_post_permalink)
+            if not permalink or permalink in seen or not row.relevant_excerpt:
+                continue
+            seen.add(permalink)
+            post_id = len(posts) + 1
+            metadata, _, caption = row.relevant_excerpt.partition("; Caption: ")
+            counters = {}
+            for name, value in re.findall(r"\b(likes|comments)=(\d+)\b", metadata):
+                counters[name] = int(value)
+            media_type = re.match(r"^Media \S+ \(([^)]+)\) published ", metadata)
+            post_format = "REEL" if permalink.startswith("https://www.instagram.com/reel/") else (
+                media_type.group(1) if media_type else None
+            )
+            posts.append({
+                "post_id": post_id,
+                "format": post_format,
+                "published_at": row.published_at.isoformat() if row.published_at else None,
+                "caption": caption[:1600],
+                "likes": counters.get("likes"),
+                "comments": counters.get("comments"),
+            })
+            if permalink in reviewed_by_link:
+                posts[-1]["reviewed_post_type"] = reviewed_by_link[permalink]
+            citations[post_id] = {
+                "existing_evidence_id": str(row.id),
+                "source_ref": INSTAGRAM_SOURCE_REF,
+                "excerpt": row.relevant_excerpt,
+                "permalink": permalink,
+                "title": row.source_label,
+            }
+            if len(posts) == POST_SAMPLE_LIMIT:
+                break
+
+    report = build_post_sample_report(posts)
+    limitations = [
+        "Recent posts with citable permalinks form a small sample. Analysis uses captions, timestamps, "
+        "formats and visible counters. Images, audio, reach and conversions were not measured."
+    ]
+    findings: list[FindingDraft] = []
+
+    def result() -> AgentResult:
+        report.limitations = limitations
+        return AgentResult(findings=findings, limitations=limitations, is_simulated=False, post_analysis_report=report)
+
+    if not posts:
+        limitations[:] = ["Instagram returned no recent posts with usable evidence links."]
+        return result()
+
+    date_range = (
+        f" Dated posts span {report.first_post} to {report.last_post} (provider timestamps)."
+        if report.first_post else ""
+    )
+    summary = (
+        f"Reviewed {report.sample_size} recent Instagram post(s) with permalinks.{date_range} "
+        f"Likes were visible for {report.likes_count} posts and comments for {report.comments_count} posts."
+    )
+    findings.append(FindingDraft(
+        title="Instagram post sample and coverage",
+        summary=summary,
+        category="content_strategy",
+        finding_type="OBSERVED_FACT",
+        evidence=list(citations.values()),
+        source_refs=[INSTAGRAM_SOURCE_REF],
+    ))
+    if not report.cohorts:
+        limitations.append("No comparison group had at least two posts of the same format and publication week with both counters visible.")
+
+    settings = get_settings()
+    provider_name, model, api_key = chat_provider_configuration(settings)
+    if provider_name == "deterministic_fake":
+        limitations.append("A live language model is required for content themes and proposed experiments.")
+        return result()
+
+    context_snapshot = context.job.context_snapshot or {}
+    payload = {
+        "objective": context.job.objective,
+        "focus_areas": task.focus_areas or [],
+        "constraints": context.job.user_constraints or [],
+        "company_context": {
+            key: str(context_snapshot[key])[:800]
+            for key in ("name", "industry", "description") if context_snapshot.get(key)
+        },
+        "target_username": context_snapshot.get("instagram_username"),
+        "posts": posts,
+    }
+    try:
+        provider = resolve_chat_provider(provider_name, settings.ENVIRONMENT, api_key)
+        response = provider.stream_chat(ChatProviderRequest(
+            messages=[
+                {"role": "system", "content": POST_ANALYST_PROMPT + json.dumps(PostAnalysis.model_json_schema())},
+                {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+            ],
+            available_tools=(),
+            model=model,
+            timeout_seconds=min(settings.CHAT_REQUEST_TIMEOUT_SECONDS, max(1, task.timeout_seconds - 3)),
+            max_output_tokens=settings.CHAT_MAX_OUTPUT_TOKENS,
+            response_mime_type="application/json",
+        ))
+        analysis = PostAnalysis.model_validate_json(
+            "".join(event.text or "" for event in response if event.event_type == "delta")
+        )
+    except (ProviderNotConfiguredError, ProviderUnavailableError, TimeoutError, ValidationError):
+        limitations.append("The language model did not return usable post analysis. Sample statistics are available.")
+        return result()
+
+    report.insights, report.experiments = ground_post_analysis(analysis, posts, citations)
+    evidence_by_insight = {}
+    for insight in report.insights:
+        post_ids = dict.fromkeys(quote.post_id for quote in insight.evidence)
+        evidence = [citations[post_id] for post_id in post_ids]
+        evidence_by_insight[insight.id] = evidence
+        findings.append(FindingDraft(
+            title=insight.title,
+            summary=insight.observation,
+            explanation=f"Why it may matter to {insight.buyer} ({insight.buyer_basis}): "
+                        f"{insight.implication}\nStill unclear: {insight.uncertainty}",
+            category="content_strategy",
+            finding_type="ANALYSIS",
+            evidence=evidence,
+            source_refs=[INSTAGRAM_SOURCE_REF],
+        ))
+    for experiment in report.experiments:
+        findings.append(FindingDraft(
+            title=f"Proposed content test: {experiment.title}",
+            summary=f"Audience: {experiment.audience}\nControl: {experiment.control}\nVariant: {experiment.variant}",
+            explanation=f"Keep fixed: {experiment.keep_constant}\nMetric: {experiment.metric}\n"
+                        f"Compare: {experiment.comparison_rule}",
+            category="content_strategy",
+            finding_type="INFERENCE",
+            evidence=evidence_by_insight[experiment.insight_id],
+            source_refs=[INSTAGRAM_SOURCE_REF],
+        ))
+    if not report.insights:
+        limitations.append("No content insight had enough verified caption evidence for this sample.")
+    return result()
 
 
 def _synthesize(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:

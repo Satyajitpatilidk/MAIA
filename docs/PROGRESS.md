@@ -47,7 +47,7 @@ Company Context delete is not exposed as a normal SaaS User action.
 - Owner-private competitor directory
 - Search, filtering, sorting and pagination
 - Candidate discovery sessions
-- Geographic scope for City, State and National execution
+- Geographic scope for Local, City, State, National and Global (worldwide) execution
 - Exa live discovery when configured
 - Mock/simulated discovery for deterministic test and demo flows
 - Candidate evidence, review and bulk application
@@ -81,7 +81,7 @@ The development fake provider is not a live model response. Gemini use requires 
 - Deduplication and conflict records
 - Iteration comparison
 
-Reader and Synthesizer outputs may be deterministic/synthetic. Crawler execution is restricted to explicitly approved public sources. Discover returns reviewable suggestions. Social Post Analyst and other unavailable integrations remain disabled until an adapter and authorization are configured.
+Reader and Synthesizer outputs may be deterministic/synthetic. Crawler execution is restricted to explicitly approved public sources. Discover returns reviewable suggestions. Social Post Analyst depends on authorized Instagram collection and links analysis to the collected posts.
 
 ### Reports and files
 
@@ -128,6 +128,15 @@ python -m app.cli db doctor
 Before a main database migration, use a native backup/restore rehearsal and explicit approval. Existing application-shaped schemas must be reviewed; MISA migrations do not automatically rename or overwrite unrelated records.
 
 ## Current verification boundary
+
+### Competitor discovery update (7 December 2026)
+
+- Added optional Global (worldwide) discovery across the UI, API validation, provider tier catalog and research geographic scope. The Exa query targets companies serving international markets. No database migration was needed because existing constraints already include `GLOBAL`.
+- Fixed Exa custom-query-template API-key handling and Gemini discovery model normalization/key placement.
+- Focused discovery/provider tests: 18 passed. Frontend production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB).
+- A PC live Exa/Gemini run completed successfully before the Global addition, returning five ranked recommendations. It ran LOCAL only; the live Global tier remains unverified.
+- Full backend suite before the Global change: 181 passed, 18 skipped, 1 unrelated report-export failure because Windows Application Control blocked `lxml` during DOCX generation.
+- See [Codex handoff, 7 December 2026](CODEX-HANDOFF-2026-12-07.md) for continuation steps and caveats.
 
 Verified in this repository:
 

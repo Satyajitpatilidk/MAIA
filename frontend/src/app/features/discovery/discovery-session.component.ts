@@ -111,6 +111,17 @@ export class DiscoverySessionComponent implements OnInit {
     return (this.session?.candidates || []).filter((c: any) => c.review_status === 'PENDING');
   }
 
+  bestCompetitors(): any[] {
+    const priority: Record<string, number> = { DIRECT: 0, INDIRECT: 1 };
+    return [...(this.session?.candidates || [])]
+      .filter((candidate: any) => candidate.review_status !== 'REJECTED'
+        && (candidate.match_evidence_checked || candidate.is_simulated)
+        && Object.hasOwn(priority, candidate.classification))
+      .sort((a: any, b: any) => (priority[a.classification] ?? 3) - (priority[b.classification] ?? 3)
+        || (Number(b.confidence) || 0) - (Number(a.confidence) || 0))
+      .slice(0, 5);
+  }
+
   toggleCandidate(id: string): void {
     if (this.selectedCandidateIds.has(id)) this.selectedCandidateIds.delete(id);
     else this.selectedCandidateIds.add(id);

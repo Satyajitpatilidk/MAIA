@@ -34,7 +34,7 @@ from app.api.v1.deps import (
     CurrentUserAccount,
     has_feature_permission,
 )
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.context import render_metrics
 from app.db.revision13.base import ALEMBIC_VERSION_TABLE, Revision13Base, utc_now
 from app.db.revision13.models import (
@@ -61,6 +61,7 @@ from app.modules.integrations.instagram import (
     complete_facebook_login,
     consume_oauth_state,
     fetch_instagram_snapshot,
+    get_default_instagram_connection,
 )
 from app.modules.identity.credentials import CredentialVaultError, encrypt_credential
 from app.modules.research.registry import AgentRegistry
@@ -1097,6 +1098,51 @@ def test_integration_connection(
         simulated=False,
         summary="No live integration adapter is configured; no credential was sent.",
     )
+
+
+def _instagram_token_missing(settings: Settings) -> list[str]:
+    return [
+        name for name, present in (
+            ("META_ACCESS_TOKEN", bool(settings.META_ACCESS_TOKEN.get_secret_value().strip())),
+            ("META_INSTAGRAM_ACCOUNT_ID", settings.META_INSTAGRAM_ACCOUNT_ID.strip().isdigit()),
+            ("META_APP_SECRET", bool(settings.META_APP_SECRET.get_secret_value().strip())),
+        )
+        if not present
+    ]
+
+
+@router.get("/admin/integrations/instagram/graph-token")
+def get_instagram_graph_token_status(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, Any]:
+    _require_super_admin(actor)
+    missing = _instagram_token_missing(get_settings())
+    default = get_default_instagram_connection(db)
+    return {
+        "missing_settings": missing,
+        "active_source": "facebook_login" if default else "environment" if not missing else None,
+    }
+
+
+@router.post("/admin/integrations/instagram/graph-token/test")
+def test_instagram_graph_token(actor: CurrentUserAccount) -> dict[str, Any]:
+    _require_super_admin(actor)
+    settings = get_settings()
+    missing = _instagram_token_missing(settings)
+    if missing:
+        raise HTTPException(status_code=422, detail=f"Set valid values in .env and restart the backend: {', '.join(missing)}.")
+    try:
+        snapshot = fetch_instagram_snapshot(None, settings, media_limit=1)
+    except InstagramIntegrationError as exc:
+        message = (
+            "Meta rejected the token as expired or revoked. Replace META_ACCESS_TOKEN in .env and restart the backend."
+            if exc.code == "token_expired" else str(exc)
+        )
+        return {"outcome": "FAILED", "message": message}
+    username = snapshot.profile.get("username")
+    account = f"@{username}" if username else "the configured account"
+    return {
+        "outcome": "SUCCEEDED",
+        "message": f"Meta authorized {account} ({len(snapshot.media)} recent posts, {len(snapshot.insights)} account insight metrics returned).",
+    }
 
 
 @router.post("/admin/integrations/instagram/facebook-login/start")

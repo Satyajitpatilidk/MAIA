@@ -315,7 +315,9 @@ def build_research_graph(
             if definition is None:
                 _fail_task_without_run(db, job, iteration, task, "Unregistered agent.")
                 return {"completed_task_ids": []}
-            if not registry.is_available(db, definition):
+            if not registry.is_available(
+                db, definition, saved_instagram=bool((job.context_snapshot or {}).get("reviewed_instagram")),
+            ):
                 if definition.optional:
                     task.status = "SKIPPED"
                     task.error_message = "Agent was disabled by Super Admin after planning."
@@ -677,7 +679,13 @@ def _save_success(
             output=output,
         )
         db.flush()
-        serialized = output.model_dump(mode="json")
+        serialized = output.model_dump(
+            mode="json",
+            exclude={
+                field for field in ("instagram_snapshot", "post_analysis_report")
+                if getattr(output, field) is None
+            },
+        )
         task.status = "COMPLETED"
         task.result = serialized
         task.error_message = None

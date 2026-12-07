@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import re
 from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
@@ -13,6 +14,7 @@ from app.modules.competitors.discovery_provider import (
     RESEARCH_FOCUS_CATALOG,
     public_hostname,
 )
+from app.modules.research.social_posts import POST_SAMPLE_LIMIT, PostType
 
 
 _FOCUS_KEYS = {item["key"] for item in RESEARCH_FOCUS_CATALOG}
@@ -23,7 +25,7 @@ class StrictModel(BaseModel):
 
 
 class GeographicScope(StrictModel):
-    tier: Literal["LOCAL", "CITY", "STATE", "NATIONAL"] | None = None
+    tier: Literal["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"] | None = None
     country: str | None = Field(default=None, max_length=120)
     state: str | None = Field(default=None, max_length=120)
     city: str | None = Field(default=None, max_length=120)
@@ -95,6 +97,7 @@ class CreateResearchRequest(StrictModel):
     objective: str = Field(min_length=8, max_length=2000)
     company_context_id: uuid.UUID | None = None
     company_snapshot: CompanySnapshot | None = None
+    instagram_username: str | None = Field(default=None, max_length=32)
     competitor_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     source_ids: list[uuid.UUID] = Field(default_factory=list, max_length=20)
     geographic_scope: GeographicScope = Field(default_factory=GeographicScope)
@@ -109,6 +112,16 @@ class CreateResearchRequest(StrictModel):
         if len(value) < 8:
             raise ValueError("Research objective must contain at least 8 characters")
         return value
+
+    @field_validator("instagram_username")
+    @classmethod
+    def normalize_instagram_username(cls, value: str | None) -> str | None:
+        if value is None or not value.strip():
+            return None
+        username = value.strip().removeprefix("@").casefold()
+        if not re.fullmatch(r"[a-z0-9._]{1,30}", username):
+            raise ValueError("Enter a valid Instagram username, not a URL.")
+        return username
 
     @field_validator("research_focus")
     @classmethod
@@ -145,6 +158,17 @@ class CreateResearchRequest(StrictModel):
         if len(self.competitor_ids) + len(self.source_ids) > 8:
             raise ValueError("Select no more than 8 competitors and website sources per research request")
         return self
+
+
+class InstagramAnalysisRequest(StrictModel):
+    iteration_id: uuid.UUID
+    objective: str = Field(min_length=8, max_length=2000)
+    selected_posts: dict[str, PostType] = Field(min_length=1, max_length=POST_SAMPLE_LIMIT)
+
+    @field_validator("objective")
+    @classmethod
+    def clean_objective(cls, value: str) -> str:
+        return CreateResearchRequest.trim_objective(value)
 
 
 class PlanTask(StrictModel):

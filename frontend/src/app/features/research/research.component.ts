@@ -12,11 +12,13 @@ import {
   ResearchJob,
   ResearchReviewStatus,
 } from '../../core/api.service';
+import { InstagramReviewComponent, InstagramReviewSnapshot } from './instagram-review.component';
+import { PostAnalysisReport, PostAnalysisReportComponent } from './post-analysis-report.component';
 
 @Component({
   selector: 'app-research',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, InstagramReviewComponent, PostAnalysisReportComponent],
   templateUrl: './research.component.html',
   styleUrl: './research.component.scss',
 })
@@ -72,6 +74,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   comparisonError = '';
 
   objective = '';
+  instagramUsername = '';
   companyContextId = '';
   selectedCompetitorIds = new Set<string>();
   selectedSourceIds = new Set<string>();
@@ -341,6 +344,23 @@ export class ResearchComponent implements OnInit, OnDestroy {
     return this.iterationDetail || this.job?.current_iteration_detail || null;
   }
 
+  get instagramReview(): InstagramReviewSnapshot | null {
+    if (this.job?.model_name !== 'instagram') return null;
+    return this.currentIteration?.tasks?.find((task: any) =>
+      task.agent === 'instagram' && task.status === 'COMPLETED' && task.result?.instagram_snapshot,
+    )?.result.instagram_snapshot ?? null;
+  }
+
+  get postAnalysisReport(): PostAnalysisReport | null {
+    return this.currentIteration?.tasks?.find((task: any) =>
+      task.agent === 'social_post_analyst' && task.status === 'COMPLETED' && task.result?.post_analysis_report,
+    )?.result.post_analysis_report ?? null;
+  }
+
+  openInstagramCollection(jobId: string): void {
+    void this.router.navigate(['/research', jobId]);
+  }
+
   get isSimulated(): boolean {
     return this.job?.provider_mode === 'DETERMINISTIC_FAKE'
       || this.currentIteration?.provider_mode === 'DETERMINISTIC_FAKE'
@@ -424,8 +444,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
       this.error = 'Select at least one approved research focus.';
       return;
     }
+    const username = this.instagramUsername.trim().replace(/^@/, '');
+    if (username && !/^[a-zA-Z0-9._]{1,30}$/.test(username)) {
+      this.error = 'Enter an Instagram username such as @brand_name.';
+      return;
+    }
     const payload = {
       objective,
+      instagram_username: username || undefined,
       company_context_id: this.companyContextId || null,
       competitor_ids: competitorIds,
       source_ids: sourceIds,

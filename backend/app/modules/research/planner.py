@@ -18,6 +18,7 @@ from app.modules.chat.providers import (
 from app.modules.integrations.instagram import SOURCE_REF
 from app.modules.research.registry import AgentRegistry
 from app.modules.research.schemas import CreateResearchRequest, PlanTask, ResearchPlan
+from app.modules.research.social_posts import POST_ANALYST
 
 
 class PlannerError(RuntimeError):
@@ -53,6 +54,8 @@ def plan_research(
         )
     try:
         plan = ResearchPlan.model_validate(raw_plan)
+        if SOURCE_REF in allowed_refs and _agent_available(POST_ANALYST, status_by_name):
+            plan = _with_post_analysis(plan, request, status_by_name)
     except ValidationError as exc:
         raise PlannerError("INVALID_PLAN", "The Planner returned a plan that failed strict schema validation.") from exc
 
@@ -77,9 +80,46 @@ def _agent_available(name: str, agent_status: dict[str, dict[str, Any]]) -> bool
 
 def _requests_instagram(request: CreateResearchRequest) -> bool:
     social_focus = {"Social media strategy", "Content patterns"}
-    return "instagram" in request.objective.casefold() or bool(
+    return bool(request.instagram_username) or "instagram" in request.objective.casefold() or bool(
         social_focus.intersection(request.research_focus)
     )
+
+
+def _with_post_analysis(
+    plan: ResearchPlan, request: CreateResearchRequest, status: dict[str, dict[str, Any]],
+) -> ResearchPlan:
+    if any(task.selected_agent == POST_ANALYST for task in plan.tasks):
+        return plan
+    tasks = list(plan.tasks)
+    source_task = next((
+        task for task in tasks
+        if task.selected_agent == "instagram" and task.availability_status == "AVAILABLE"
+        and task.permitted_source_refs == [SOURCE_REF]
+    ), None)
+    if source_task is None:
+        source_task = _make_task(
+            task_id="instagram-post-collection",
+            objective="Collect recent posts from the selected Instagram account.",
+            agent="instagram", refs=[SOURCE_REF], focus=request.research_focus,
+            request=request, status=status, priority=30,
+            explanation="Collect post evidence before analyzing it.",
+        )
+        tasks.append(source_task)
+    analyst = _make_task(
+        task_id="instagram-post-analysis",
+        objective="Analyze the collected Instagram posts for the approved objective and focus.",
+        agent=POST_ANALYST, refs=[SOURCE_REF], focus=request.research_focus,
+        request=request, status=status, dependencies=[source_task.task_id], priority=45,
+        explanation="Cite collected posts and propose content tests grounded in the sample.",
+    )
+    tasks.append(analyst)
+    tasks = [
+        task.model_copy(update={
+            "dependencies": list(dict.fromkeys([*task.dependencies, source_task.task_id, analyst.task_id])),
+        }) if task.selected_agent == "synthesizer" else task
+        for task in tasks
+    ]
+    return ResearchPlan.model_validate({**plan.model_dump(), "tasks": [task.model_dump() for task in tasks]})
 
 
 def _make_task(
@@ -263,6 +303,7 @@ def _provider_plan(
         "objective": request.objective,
         "company_context_id": str(request.company_context_id) if request.company_context_id else None,
         "company_context": company_context,
+        "instagram_username": request.instagram_username,
         "competitor_ids": [str(item) for item in request.competitor_ids],
         "source_ids": [str(item) for item in request.source_ids],
         "approved_geographic_scope": request.geographic_scope.model_dump(mode="json"),
@@ -276,6 +317,7 @@ def _provider_plan(
         "Create a structured research execution plan. Select only registered agents. "
         "Use only the supplied approved sources and focus areas; do not broaden geography, "
         "sources, or research focus. Mark unavailable optional agents SKIPPED. "
+        "The application adds the Post Analyst and its Instagram collection dependency for approved Instagram research. "
         "Return a single JSON object matching this schema, without private reasoning: "
         + json.dumps(ResearchPlan.model_json_schema())
     )
@@ -319,7 +361,7 @@ def _validate_scope(
             raise PlannerError("RESEARCH_SCOPE_VIOLATION", "The Planner introduced a source outside the approved research scope.")
         if (
             SOURCE_REF in task.permitted_source_refs
-            and task.selected_agent not in {"instagram", "social_post_analyst", "synthesizer"}
+            and task.selected_agent not in {"instagram", POST_ANALYST, "synthesizer"}
         ):
             raise PlannerError("RESEARCH_SCOPE_VIOLATION", "Only the registered Instagram agent may use the shared Instagram source.")
         if not set(task.focus_areas).issubset(set(request.research_focus)):
@@ -333,6 +375,17 @@ def _validate_scope(
                 )
             task.availability_status = "SKIPPED"
             task.availability_reason = availability.get("reason") or "Optional agent is unavailable."
+        if task.selected_agent == POST_ANALYST and task.availability_status == "AVAILABLE":
+            if task.permitted_source_refs != [SOURCE_REF] or not any(
+                (parent := by_id.get(key)) is not None
+                and parent.selected_agent == "instagram"
+                and parent.permitted_source_refs == [SOURCE_REF]
+                for key in task.dependencies
+            ):
+                raise PlannerError(
+                    "RESEARCH_SCOPE_VIOLATION",
+                    "Post Analyst must depend on a collector for the authorized Instagram source.",
+                )
     synthesizers = [task for task in plan.tasks if task.selected_agent == "synthesizer"]
     if len(synthesizers) != 1:
         raise PlannerError("INVALID_PLAN", "A plan must contain exactly one Synthesizer task.")

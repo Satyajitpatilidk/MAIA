@@ -1,10 +1,14 @@
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 
 type AdminTab = 'users' | 'permissions' | 'monitoring' | 'audit' | 'providers' | 'integrations' | 'agents';
+interface InstagramGraphTokenStatus {
+  missing_settings: string[];
+  active_source: 'facebook_login' | 'environment' | null;
+}
 
 @Component({
   selector: 'app-admin-center',
@@ -16,6 +20,7 @@ type AdminTab = 'users' | 'permissions' | 'monitoring' | 'audit' | 'providers' |
 export class AdminCenterComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
+  private readonly cdr = inject(ChangeDetectorRef);
   readonly tabs: AdminTab[] = ['users', 'permissions', 'monitoring', 'audit', 'providers', 'integrations', 'agents'];
   activeTab: AdminTab = 'users';
   role = '';
@@ -31,6 +36,9 @@ export class AdminCenterComponent implements OnInit {
   auditFilter: any = { user_id: '', action: '', resource: '', result: '' };
   providers: any[] = [];
   integrations: any[] = [];
+  graphTokenStatus: InstagramGraphTokenStatus | null = null;
+  graphTokenBusy = false;
+  graphTokenTest: { outcome: 'SUCCEEDED' | 'FAILED'; message: string } | null = null;
   agents: any[] = [];
   permissionOverrides: any[] = [];
   createUser: any = { username: '', login_id: '', user_role: 'USER', initial_password: '' };
@@ -70,6 +78,7 @@ export class AdminCenterComponent implements OnInit {
       token_expired: 'The Meta access token is expired or revoked. Reconnect the Instagram account.',
       credential_encryption_unavailable: 'Configure CREDENTIAL_ENCRYPTION_KEY on the backend, then reconnect.',
       meta_unavailable: 'MISA could not reach Meta. Check the network and retry authorization.',
+      meta_request_rejected: 'Meta rejected the linked Page or Instagram account lookup. Check that you can manage the Facebook Page and that it is linked to the intended professional Instagram account, then reconnect.',
       invalid_state: 'The Facebook Login session expired or was already used. Start the connection again.',
     };
     this.error = messages[reason] || 'Instagram authorization failed. Check the Meta app configuration and try again.';
@@ -270,6 +279,44 @@ export class AdminCenterComponent implements OnInit {
 
   loadIntegrations(): void {
     this.request<any[]>('GET', '/admin/integrations', undefined, undefined, (rows) => this.integrations = rows);
+    this.refreshGraphTokenStatus();
+  }
+
+  refreshGraphTokenStatus(): void {
+    if (this.role !== 'SUPER_ADMIN' || this.graphTokenBusy) return;
+    this.graphTokenBusy = true;
+    this.graphTokenTest = null;
+    this.api.request<InstagramGraphTokenStatus>('GET', '/admin/integrations/instagram/graph-token').subscribe({
+      next: (status) => {
+        this.graphTokenStatus = status;
+        this.graphTokenBusy = false;
+        this.cdr.markForCheck();
+      },
+      error: (error) => {
+        this.graphTokenStatus = null;
+        this.graphTokenBusy = false;
+        this.fail(error);
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  testGraphToken(): void {
+    if (this.role !== 'SUPER_ADMIN' || this.graphTokenBusy || this.graphTokenStatus?.missing_settings.length !== 0) return;
+    this.graphTokenBusy = true;
+    this.graphTokenTest = null;
+    this.api.request<{ outcome: 'SUCCEEDED' | 'FAILED'; message: string }>('POST', '/admin/integrations/instagram/graph-token/test', {}).subscribe({
+      next: (result) => {
+        this.graphTokenTest = result;
+        this.graphTokenBusy = false;
+        this.cdr.markForCheck();
+      },
+      error: (error) => {
+        this.graphTokenBusy = false;
+        this.fail(error);
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   connectInstagram(): void {

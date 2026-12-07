@@ -40,6 +40,31 @@
       </div>
     </div>
 
+    <div class="misa-solid block">
+      <h3>Discovery controls</h3>
+      <div class="three-col">
+        <label class="field-label">Maximum competitors for this session (across all selected tiers)
+          <input class="misa-input" type="number" min="1" max="25" [(ngModel)]="resultLimit" />
+        </label>
+        <label class="field-label">Candidate evaluation
+          <select class="misa-select" [(ngModel)]="useGemini">
+            <option [ngValue]="false">Search leads only</option>
+            <option [ngValue]="true">Evaluate evidence with Gemini</option>
+          </select>
+        </label>
+      </div>
+      <label class="field-label">Additional search instructions (optional)
+        <textarea class="misa-textarea" rows="3" [(ngModel)]="exaQueryTemplate"
+          [placeholder]="'Find competitors to {' + '{company_name}' + '} in {' + '{industry}' + '}, serving {' + '{geography}' + '}; offerings: {' + '{products}' + '}'"></textarea>
+      </label>
+      <small class="misa-muted">Placeholders: {{ '{{company_name}}' }}, {{ '{{industry}}' }}, {{ '{{geography}}' }}, {{ '{{products}}' }}, {{ '{{website}}' }}, {{ '{{description}}' }}, {{ '{{tier}}' }}. Leave blank to use the built-in query.</small>
+      <label class="field-label">Additional evaluation notes (optional)
+        <textarea class="misa-textarea" rows="3" [(ngModel)]="geminiPromptTemplate"
+          placeholder="Specify buyers, use cases, or required workflows."></textarea>
+      </label>
+      <small class="misa-muted">Gemini placeholders: {{ '{{company_name}}' }}, {{ '{{industry}}' }}, {{ '{{description}}' }}, {{ '{{products}}' }}, {{ '{{candidate_name}}' }}, {{ '{{candidate_website}}' }}, {{ '{{evidence}}' }}. Gemini requires a configured server API key.</small>
+    </div>
+
     <div class="config-grid">
       <!-- Entry A / B -->
       <div class="misa-solid block">
@@ -158,7 +183,7 @@
           @for (tier of tierOrder; track tier) {
             <label class="chip-check">
               <input type="checkbox" [(ngModel)]="tiers[tier]" />
-              <span>{{ tier | titlecase }}</span>
+              <span>{{ tier === 'GLOBAL' ? 'Global (worldwide)' : (tier | titlecase) }}</span>
             </label>
           }
         </div>

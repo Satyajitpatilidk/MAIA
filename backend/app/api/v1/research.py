@@ -19,6 +19,7 @@ from app.modules.research.schemas import (
     ConflictReviewRequest,
     CreateResearchRequest,
     FindingReviewRequest,
+    InstagramAnalysisRequest,
     ReviewRequest,
     SetAgentAvailabilityRequest,
     TaskApprovalRequest,
@@ -34,6 +35,7 @@ from app.modules.research.finding_service import (
 from app.modules.research.service import (
     approve_research_task,
     create_research_job,
+    create_reviewed_instagram_analysis,
     list_agent_availability,
     load_research_job,
     pause_research_job,
@@ -46,6 +48,7 @@ from app.modules.research.service import (
     serialize_iteration_detail,
     serialize_job,
     set_agent_availability,
+    require_research_feature,
     start_research_job,
     stop_research_job,
 )
@@ -84,8 +87,6 @@ def run_agent_independently(
     background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    from app.modules.research.service import require_research_feature
-
     require_research_feature(db, actor, "start")
     job = create_research_job(
         db,
@@ -93,6 +94,20 @@ def run_agent_independently(
         body,
         independent_agent_name=agent_name,
     )
+    return start_research_job(db, actor, job, background_tasks)
+
+
+@router.post("/jobs/{job_id}/instagram/analyze", status_code=status.HTTP_201_CREATED)
+def analyze_instagram_collection(
+    job_id: uuid.UUID,
+    body: InstagramAnalysisRequest,
+    actor: CurrentUserAccount,
+    background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    require_research_feature(db, actor, "start")
+    collection = load_research_job(db, job_id, actor)
+    job = create_reviewed_instagram_analysis(db, actor, collection, body)
     return start_research_job(db, actor, job, background_tasks)
 
 

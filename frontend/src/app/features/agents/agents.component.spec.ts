@@ -29,6 +29,26 @@ describe('AgentsComponent', () => {
         max_retries: 1,
         independent_run_supported: true,
       },
+      {
+        name: 'instagram',
+        responsibility: 'Read authorized Instagram account data.',
+        available: true,
+        optional: true,
+        dependencies: [],
+        timeout_seconds: 30,
+        max_retries: 1,
+        independent_run_supported: true,
+      },
+      {
+        name: 'social_post_analyst',
+        responsibility: 'Analyze Instagram posts.',
+        available: true,
+        optional: true,
+        dependencies: ['instagram'],
+        timeout_seconds: 30,
+        max_retries: 1,
+        independent_run_supported: true,
+      },
     ]),
     getResearchOptions: () => of({
       company_contexts: [{ id: 'context-1', name: 'Acme' }],
@@ -38,6 +58,8 @@ describe('AgentsComponent', () => {
         { key: 'Market positioning', label: 'Market positioning' },
         { key: 'Company overview', label: 'Company overview' },
         { key: 'Products and Services', label: 'Products and Services' },
+        { key: 'Social media strategy', label: 'Social media strategy' },
+        { key: 'Content patterns', label: 'Content patterns' },
       ],
     }),
     runResearchAgent,
@@ -139,6 +161,45 @@ describe('AgentsComponent', () => {
       },
     }));
     expect(navigate).toHaveBeenCalledWith(['/research', 'job-1']);
+  });
+
+  it('submits a normalized Instagram competitor username', () => {
+    const fixture = TestBed.createComponent(AgentsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.selectAgent('instagram');
+    component.companyContextId = 'context-1';
+    component.instagramAccountMode = 'competitor';
+    component.instagramUsername = '@Competitor_Brand';
+
+    expect(component.canSubmit).toBe(true);
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    component.runAgent();
+
+    expect(runResearchAgent).toHaveBeenCalledWith('instagram', expect.objectContaining({
+      company_context_id: 'context-1',
+      instagram_username: 'Competitor_Brand',
+    }));
+  });
+
+  it('starts company account collection from Post Analyst before asking for an objective', () => {
+    const fixture = TestBed.createComponent(AgentsComponent);
+    const component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.selectAgent('social_post_analyst');
+    component.companyContextId = 'context-1';
+    component.instagramUsername = '@competitor_brand';
+    component.selectedSourceIds.add('stale-other-source');
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+
+    expect(component.canSubmit).toBe(true);
+    component.runAgent();
+    expect(runResearchAgent).toHaveBeenCalledWith('instagram', expect.objectContaining({
+      instagram_username: undefined,
+      source_ids: [],
+      research_focus: ['Social media strategy', 'Content patterns'],
+    }));
   });
 
   it('clears the selected city when the Discover state changes', () => {

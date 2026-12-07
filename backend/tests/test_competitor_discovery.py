@@ -53,6 +53,27 @@ def test_discovery_provider_status_exposes_no_secrets(client, db_session, monkey
     assert "configured-test-value" not in str(configured)
 
 
+def test_discovery_ranks_all_selected_tiers_before_applying_session_limit(client, db_session):
+    _, headers = _user(db_session, "disc-all-tier-ranking")
+    tiers = ["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"]
+    response = client.post(
+        "/api/v1/competitor-discovery-sessions",
+        headers=headers,
+        json={
+            "seed_company_name": "Example Company",
+            "geography": {"city": "Pune", "state": "Maharashtra", "country": "India"},
+            "geographic_tiers": tiers,
+            "result_limit": 1,
+            "run_immediately": True,
+        },
+    )
+    assert response.status_code == 201, response.text
+    session = response.json()
+    assert session["status"] == "COMPLETED"
+    assert {run["tier"] for run in session["tier_runs"] if run["status"] == "COMPLETED"} == set(tiers)
+    assert [candidate["geographic_tier"] for candidate in session["candidates"]] == ["NATIONAL"]
+
+
 def test_independent_discovery_session_mock_execution_and_approval_lifecycle(client, db_session):
     owner, owner_headers = _user(db_session, "disc-owner")
     other, other_headers = _user(db_session, "disc-other")

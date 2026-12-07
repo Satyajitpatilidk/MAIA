@@ -123,12 +123,35 @@
   @if (activeTab === 'integrations') {
     <section class="panel">
       <h2>External integrations</h2>
-      <p class="muted">Instagram uses read-only Facebook Login for one shared Business or Creator account linked to a Facebook Page. Unverified connections cannot become defaults.</p>
+      <p class="muted">Connect one shared Instagram Business or Creator account through Facebook Login or a Graph API token.</p>
       @if (role === 'SUPER_ADMIN') {
         <button type="button" [disabled]="busy" (click)="connectInstagram()">Connect Instagram with Facebook</button>
+        <section class="graph-token">
+          <h3>Instagram Graph API access token</h3>
+          <p class="muted">Set <code>META_ACCESS_TOKEN</code>, <code>META_INSTAGRAM_ACCOUNT_ID</code> and <code>META_APP_SECRET</code> in the root <code>.env</code>, then restart the API. The account ID is numeric.</p>
+          @if (graphTokenStatus; as status) {
+            @if (status.missing_settings.length) {
+              <p role="status">Missing or invalid: {{ status.missing_settings.join(', ') }}</p>
+            } @else {
+              <p role="status">Token settings loaded. Test them to confirm Meta access.</p>
+            }
+            @if (status.active_source === 'facebook_login') {
+              <p class="muted">Research currently uses the verified Facebook Login connection. This test uses the token from the server environment.</p>
+            } @else if (status.active_source === 'environment') {
+              <p class="muted">Research uses the token from the server environment.</p>
+            }
+          }
+          <div class="actions">
+            <button type="button" [disabled]="graphTokenBusy" (click)="refreshGraphTokenStatus()">Refresh status</button>
+            <button type="button" [disabled]="graphTokenBusy || graphTokenStatus?.missing_settings.length !== 0" (click)="testGraphToken()">Test Graph API token</button>
+          </div>
+          @if (graphTokenTest; as test) {
+            <p class="feedback" [class.success]="test.outcome === 'SUCCEEDED'" [class.error]="test.outcome === 'FAILED'" role="status">{{ test.message }}</p>
+          }
+        </section>
       }
       <form class="form-grid" (ngSubmit)="addIntegration()">
-        <label>Integration type<input name="integrationType" [(ngModel)]="integrationForm.integration_type" placeholder="exa, firecrawl, meta_graph_api" required></label>
+        <label>Integration type<input name="integrationType" [(ngModel)]="integrationForm.integration_type" placeholder="exa, firecrawl" required></label>
         <label>Connection name<input name="integrationName" [(ngModel)]="integrationForm.name" required></label>
         <label>Configuration JSON<textarea name="integrationConfig" [(ngModel)]="integrationForm.config_text" rows="2"></textarea></label>
         <label class="inline"><input name="fallback" type="checkbox" [(ngModel)]="integrationForm.automatic_fallback"> Allow verified same-type fallback</label>

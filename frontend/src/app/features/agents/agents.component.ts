@@ -35,6 +35,8 @@ export class AgentsComponent implements OnInit {
   companyName = '';
   companyWebsite = '';
   companyProductsText = '';
+  instagramUsername = '';
+  instagramAccountMode: 'company' | 'competitor' = 'company';
   country = 'India';
   state = '';
   city = '';
@@ -67,6 +69,10 @@ export class AgentsComponent implements OnInit {
     return this.agents.find((agent) => agent.name === this.selectedAgentName);
   }
 
+  get usesInstagram(): boolean {
+    return this.selectedAgentName === 'instagram' || this.selectedAgentName === 'social_post_analyst';
+  }
+
   get visibleSources(): any[] {
     return (this.options.sources || []).filter(
       (source: any) => source.company_context_id === this.companyContextId,
@@ -94,6 +100,10 @@ export class AgentsComponent implements OnInit {
   get canSubmit(): boolean {
     const agent = this.selectedAgent;
     if (!agent?.available || !agent.independent_run_supported || this.submitting) return false;
+    if (this.usesInstagram) {
+      return !!this.companyContextId && (this.instagramAccountMode === 'company'
+        || /^[a-zA-Z0-9._]{1,30}$/.test(this.instagramUsername.trim().replace(/^@/, '')));
+    }
     if (this.selectedFocus.size === 0) return false;
     if (agent.name === 'discover') {
       return Boolean(
@@ -106,7 +116,6 @@ export class AgentsComponent implements OnInit {
     if (this.objective.trim().length < 8) return false;
     if (!this.companyContextId && !this.selectedCompetitorIds.size && !this.selectedSourceIds.size) return false;
     if (agent.name === 'crawler' && (!this.companyContextId || !this.selectedSourceIds.size)) return false;
-    if (agent.name === 'instagram' && !this.companyContextId) return false;
     return true;
   }
 
@@ -143,8 +152,10 @@ export class AgentsComponent implements OnInit {
     }
     this.error = '';
     this.submitting = true;
-    this.api.runResearchAgent(agent.name, {
-      objective: agent.name === 'discover'
+    this.api.runResearchAgent(this.usesInstagram ? 'instagram' : agent.name, {
+      objective: this.usesInstagram
+        ? 'Fetch recent Instagram posts for review and selection.'
+        : agent.name === 'discover'
         ? `Find potential competitors of ${this.companyName.trim()} based on its website and products.`
         : this.objective.trim(),
       company_context_id: agent.name === 'discover' ? null : this.companyContextId || null,
@@ -155,8 +166,11 @@ export class AgentsComponent implements OnInit {
           products: this.companyProducts,
         }
         : undefined,
-      competitor_ids: Array.from(this.selectedCompetitorIds),
-      source_ids: Array.from(this.selectedSourceIds),
+      instagram_username: this.usesInstagram && this.instagramAccountMode === 'competitor'
+        ? this.instagramUsername.trim().replace(/^@/, '')
+        : undefined,
+      competitor_ids: this.usesInstagram ? [] : Array.from(this.selectedCompetitorIds),
+      source_ids: this.usesInstagram ? [] : Array.from(this.selectedSourceIds),
       geographic_scope: agent.name === 'discover'
         ? {
           tier: this.city ? 'CITY' : this.state ? 'STATE' : 'NATIONAL',
@@ -170,7 +184,7 @@ export class AgentsComponent implements OnInit {
           state: null,
           city: null,
         },
-      research_focus: Array.from(this.selectedFocus),
+      research_focus: this.usesInstagram ? ['Social media strategy', 'Content patterns'] : Array.from(this.selectedFocus),
       user_constraints: [],
       require_approval: false,
     }).subscribe({
@@ -195,9 +209,11 @@ export class AgentsComponent implements OnInit {
   }
 
   private setDefaultFocus(): void {
-    const defaults = this.selectedAgentName === 'discover'
-      ? ['Company overview', 'Products and Services', 'Market positioning']
-      : (this.options.research_focus || []).slice(0, 2).map((focus: any) => focus.key);
+    const defaults = this.usesInstagram
+      ? ['Social media strategy', 'Content patterns']
+      : this.selectedAgentName === 'discover'
+        ? ['Company overview', 'Products and Services', 'Market positioning']
+        : (this.options.research_focus || []).slice(0, 2).map((focus: any) => focus.key);
     this.selectedFocus = new Set(
       defaults.filter((key: string) => (this.options.research_focus || []).some((focus: any) => focus.key === key)),
     );

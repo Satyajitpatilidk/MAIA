@@ -1,0 +1,13 @@
+:host { display: block; margin: 1rem 0; }
+.report { padding: 1rem; }
+.cards { display: grid; gap: .75rem; }
+.card { padding: .85rem; overflow-wrap: anywhere; }
+h4, .card p { margin: 0 0 .55rem; }
+blockquote { border-inline-start: 2px solid currentColor; margin: .5rem 0; padding-inline-start: .6rem; }
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: .5rem; text-align: start; border-bottom: 1px solid var(--misa-border, #dedee9); }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .45rem .75rem; }
+dt { font-weight: 600; }
+dd { margin: 0; }
+details { margin-top: .85rem; }

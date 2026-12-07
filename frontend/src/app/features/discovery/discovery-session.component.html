@@ -45,6 +45,9 @@
       <strong>SIMULATED RESULTS</strong> This session uses the mock provider. Its candidates and citations are synthetic.
     </div>
   }
+  @if (session.error_message) {
+    <div class="misa-banner error" role="alert"><strong>Latest discovery error:</strong> {{ session.error_message }}</div>
+  }
 
   <div class="summary-grid">
     <section class="misa-glass panel">
@@ -53,9 +56,9 @@
       <div class="tier-list">
         @for (tier of session.geographic_tiers; track tier) {
           <div class="tier-row">
-            <strong>{{ tier }}</strong>
+            <strong>{{ tier === 'GLOBAL' ? 'Global (worldwide)' : tier }}</strong>
             <button class="misa-quiet misa-small" type="button" [disabled]="running" (click)="runTiers([tier], false)">
-              Run {{ tier | titlecase }}
+              Run {{ tier === 'GLOBAL' ? 'Global (worldwide)' : (tier | titlecase) }}
             </button>
           </div>
         }
@@ -63,7 +66,7 @@
       @if (session.tier_runs?.length) {
         <div class="misa-table-wrap" style="margin-top: 12px;">
           <table>
-            <thead><tr><th>Tier</th><th>Status</th><th>Mode</th><th>Attempt</th><th>Candidates</th></tr></thead>
+            <thead><tr><th>Tier</th><th>Status</th><th>Mode</th><th>Attempt</th><th>Candidates</th><th>Error</th></tr></thead>
             <tbody>
               @for (r of session.tier_runs; track r.id) {
                 <tr>
@@ -72,6 +75,7 @@
                   <td><span class="misa-pill simulated">{{ r.provider_mode }}</span></td>
                   <td>#{{ r.attempt_count }}</td>
                   <td>{{ r.candidate_count }}</td>
+                  <td>{{ r.error_message || '—' }}</td>
                 </tr>
               }
             </tbody>
@@ -113,6 +117,29 @@
       }
     </section>
   </div>
+
+  <section class="misa-glass panel">
+    <p class="misa-eyebrow">BEST COMPETITORS</p>
+    <h2>{{ session.selected_products?.length ? 'Best Product-wise Competitors' : 'Best Overall Competitors' }}</h2>
+    <p class="misa-muted">Recommendations prioritize alternatives for the same buyers, workflows and market. Review the source evidence before approval.</p>
+    @if (bestCompetitors().length) {
+      <div class="candidate-list">
+        @for (candidate of bestCompetitors(); track candidate.id; let rank = $index) {
+          <article class="misa-solid candidate-card">
+            <div class="candidate-head">
+              <div><span class="misa-pill">#{{ rank + 1 }}</span> <strong>{{ candidate.name }}</strong></div>
+              <span class="misa-pill">{{ candidate.classification }}</span>
+            </div>
+            <p class="misa-muted">{{ candidate.classification_reason || candidate.uncertainty || 'No match explanation available.' }}</p>
+            @if (candidate.website) { <a [href]="candidate.website" target="_blank" rel="noopener">{{ candidate.website }}</a> }
+            <small class="misa-muted">Confidence: {{ candidate.confidence ?? 'unknown' }} · Review: {{ candidate.review_status }}</small>
+          </article>
+        }
+      </div>
+    } @else {
+      <p class="misa-muted">No recommendations with sufficient evidence. Review any search leads below, or start a new discovery with Gemini evaluation enabled and a specific product description.</p>
+    }
+  </section>
 
   <!-- Candidate Review & Bulk Actions -->
   <section class="misa-glass panel">

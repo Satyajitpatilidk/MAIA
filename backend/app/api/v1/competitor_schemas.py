@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 CompetitorStatus = Literal["candidate", "confirmed", "archived"]
 ApprovalStatus = Literal["APPROVED", "PENDING", "REJECTED"]
 ClassificationType = Literal["DIRECT", "INDIRECT", "POTENTIAL"]
-GeographicTierType = Literal["LOCAL", "CITY", "STATE", "NATIONAL"]
+GeographicTierType = Literal["LOCAL", "CITY", "STATE", "NATIONAL", "GLOBAL"]
 OfferingType = Literal["PRODUCT", "SERVICE"]
 DecisionType = Literal["APPROVED", "REJECTED"]
 
@@ -102,6 +102,10 @@ class DiscoverySessionCreate(StrictSchema):
     selected_target_competitor_ids: list[uuid.UUID] = Field(default_factory=list, max_length=100)
     # None preserves legacy company-wide discovery; [] means no product focus.
     selected_product_ids: list[uuid.UUID] | None = Field(default=None, max_length=100)
+    result_limit: int = Field(default=5, ge=1, le=25)
+    use_gemini: bool = False
+    exa_query_template: str | None = Field(default=None, max_length=1200)
+    gemini_prompt_template: str | None = Field(default=None, max_length=8000)
     run_immediately: bool = False
 
 

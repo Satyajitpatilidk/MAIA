@@ -1,0 +1,82 @@
+<section class="misa-glass instagram-review" aria-label="Review Instagram posts">
+  <header>
+    <p class="misa-eyebrow">{{ snapshot.account_mode === 'company' ? 'Our company account' : 'Competitor account' }}</p>
+    <h2>Review Instagram posts for @{{ snapshot.profile.username }}</h2>
+    @if (snapshot.profile.name) { <p>{{ snapshot.profile.name }}</p> }
+    @if (snapshot.profile.biography) { <p class="caption">{{ snapshot.profile.biography }}</p> }
+  </header>
+  <dl class="facts">
+    <div><dt>Followers</dt><dd>{{ snapshot.profile.followers_count ?? 'Unavailable' }}</dd></div>
+    <div><dt>Following</dt><dd>{{ snapshot.profile.follows_count ?? 'Unavailable' }}</dd></div>
+    <div><dt>Total published posts</dt><dd>{{ snapshot.profile.media_count ?? 'Unavailable' }}</dd></div>
+    <div><dt>Collected posts</dt><dd>{{ snapshot.posts.length }}</dd></div>
+    @if (snapshot.profile.id) { <div><dt>Account ID</dt><dd>{{ snapshot.profile.id }}</dd></div> }
+    @if (snapshot.profile.account_type) { <div><dt>Account type</dt><dd>{{ snapshot.profile.account_type }}</dd></div> }
+    @if (snapshot.profile.website) { <div><dt>Website</dt><dd>{{ snapshot.profile.website }}</dd></div> }
+    @for (insight of snapshot.insights | keyvalue; track insight.key) {
+      <div><dt>{{ insight.key.replaceAll('_', ' ') }} (account insight)</dt><dd>{{ insight.value }}</dd></div>
+    }
+  </dl>
+
+  @if (snapshot.posts.length) {
+    <p class="misa-muted">Post types are suggested from captions. Correct any label, then select a type or individual posts.</p>
+    <div class="controls">
+      <label>Post type
+        <select class="misa-select" [(ngModel)]="filter">
+          <option value="">All types ({{ snapshot.posts.length }})</option>
+          @for (option of typeOptions; track option[0]) {
+            <option [value]="option[0]">{{ option[1] }} ({{ countOf(option[0]) }})</option>
+          }
+        </select>
+      </label>
+      <button class="misa-quiet" type="button" (click)="selectVisible()" [disabled]="!visiblePosts.length">Select visible posts</button>
+      <button class="misa-quiet" type="button" (click)="chosen.clear()" [disabled]="!chosen.size">Clear selection</button>
+      <span aria-live="polite">{{ chosen.size }} selected</span>
+    </div>
+    <div class="post-list">
+      @for (post of visiblePosts; track post.id) {
+        <article class="misa-solid post">
+          <div class="controls">
+            <label><input type="checkbox" [checked]="chosen.has(post.id)" [disabled]="!post.permalink" (change)="toggle(post)" /> Select post {{ post.id }}</label>
+            <label>Post type
+              <select class="misa-select" [ngModel]="typeOf(post)" (ngModelChange)="overrides.set(post.id, $event)">
+                @for (option of typeOptions; track option[0]) {
+                  <option [value]="option[0]">{{ option[1] }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <p class="misa-muted">{{ post.media_type ?? 'Unknown format' }} · {{ post.timestamp ?? 'Date unavailable' }}</p>
+          @if (post.tags.length) {
+            <p class="misa-muted">Other suggested tags:
+              @for (tag of post.tags; track tag; let last = $last) { <span>{{ snapshot.post_types[tag] }}{{ last ? '' : ', ' }}</span> }
+            </p>
+          }
+          <p class="caption">{{ post.caption || 'Caption unavailable' }}</p>
+          <p>Likes: {{ post.like_count ?? 'Unavailable' }} · Comments: {{ post.comments_count ?? 'Unavailable' }}
+            @if (post.view_count != null) { · Views: {{ post.view_count }} }
+          </p>
+          @if (post.permalink) {
+            <a [href]="post.permalink" target="_blank" rel="noopener noreferrer">Open on Instagram</a>
+          } @else {
+            <p class="misa-muted">This post has no original link and cannot be cited in analysis.</p>
+          }
+        </article>
+      } @empty {
+        <p class="misa-muted">No posts match this type.</p>
+      }
+    </div>
+    <label class="objective">
+      What should Social Post Analyst find out?
+      <textarea class="misa-textarea" rows="3" maxlength="2000" [(ngModel)]="objective" placeholder="Describe the buyer, what to look for, and how you’ll use the findings."></textarea>
+    </label>
+    <div class="controls">
+      <button class="misa-quiet" type="button" (click)="objective = example">Use example objective</button>
+      <button class="misa-primary" type="button" [disabled]="busy || !chosen.size || objective.trim().length < 8" (click)="analyze()">{{ busy ? 'Starting…' : 'Analyze ' + chosen.size + ' selected posts' }}</button>
+    </div>
+    <p class="misa-muted">With a language model configured, it receives the selected captions and post metadata.</p>
+  } @else {
+    <p class="misa-muted">Meta returned no recent posts for this account.</p>
+  }
+  @if (error) { <p class="misa-banner error" role="alert">{{ error }}</p> }
+</section>

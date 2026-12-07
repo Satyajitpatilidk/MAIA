@@ -18,7 +18,7 @@
       <article class="agent-card" [class.selected]="selectedAgentName === agent.name">
         <div class="agent-card-heading">
           <div>
-            <h2>{{ agent.name.replace('_', ' ') }}</h2>
+            <h2>{{ agent.name === 'social_post_analyst' ? 'Social Post Analyst' : agent.name.replace('_', ' ') }}</h2>
             <p>{{ agent.responsibility }}</p>
           </div>
           <span class="agent-status" [class.unavailable]="!agent.available">
@@ -49,11 +49,11 @@
     <section class="agent-panel agent-form">
       <div>
         <p class="agent-eyebrow">RUN {{ selectedAgent?.name?.replace('_', ' ') | uppercase }}</p>
-        <h2>{{ selectedAgent?.name === 'discover' ? 'Company and search scope' : 'Choose the approved scope' }}</h2>
+        <h2>{{ usesInstagram ? 'Choose the Instagram account' : selectedAgent?.name === 'discover' ? 'Company and search scope' : 'Choose the approved scope' }}</h2>
         <p class="agent-muted">This creates a private research run. Findings and evidence are saved with the run.</p>
       </div>
 
-      @if (selectedAgent?.name !== 'discover') {
+      @if (!usesInstagram && selectedAgent?.name !== 'discover') {
         <label class="agent-field">
         Objective *
         <textarea rows="3" [(ngModel)]="objective" placeholder="Describe what this agent should examine"></textarea>
@@ -122,7 +122,34 @@
         }
       </div>
 
-      @if (selectedAgent?.name !== 'instagram' && selectedAgent?.name !== 'discover') {
+      @if (usesInstagram) {
+        <div class="agent-grid">
+          <label class="agent-field">
+            Account to research
+            <select [(ngModel)]="instagramAccountMode">
+              <option value="company">Our company account</option>
+              <option value="competitor">Competitor account</option>
+            </select>
+          </label>
+          @if (instagramAccountMode === 'competitor') {
+            <label class="agent-field">
+              Competitor Instagram username *
+              <input [(ngModel)]="instagramUsername" maxlength="31" placeholder="@competitor_handle" autocomplete="off" />
+              <span class="agent-field-hint">Use a public Business or Creator account.</span>
+            </label>
+          } @else {
+            <p class="agent-note">
+              @if (options.connected_instagram_username) {
+                Connected account: @{{ options.connected_instagram_username }}
+              } @else {
+                Uses the workspace Instagram credentials. The fetched profile will show the account handle.
+              }
+            </p>
+          }
+        </div>
+      }
+
+      @if (!usesInstagram && selectedAgent?.name !== 'discover') {
         <div class="agent-selection">
           <h3>Approved competitors</h3>
           <div class="agent-choices">
@@ -142,7 +169,7 @@
         </div>
       }
 
-      @if (selectedAgent?.name === 'crawler' || (selectedAgent?.name !== 'discover' && companyContextId)) {
+      @if (!usesInstagram && (selectedAgent?.name === 'crawler' || (selectedAgent?.name !== 'discover' && companyContextId))) {
         <div class="agent-selection">
           <h3>Approved website sources @if (selectedAgent?.name === 'crawler') { * }</h3>
           <div class="agent-choices">
@@ -162,6 +189,7 @@
         </div>
       }
 
+      @if (!usesInstagram) {
       <div class="agent-selection">
         <h3>Research focus *</h3>
         <div class="agent-focus-grid">
@@ -178,8 +206,9 @@
         </div>
       </div>
 
-      @if (selectedAgent?.name === 'instagram') {
-        <p class="agent-note">Instagram runs use the configured shared account and are read-only. Select a Company Context to associate this run with your workspace.</p>
+      }
+      @if (usesInstagram) {
+        <p class="agent-note">Review up to 12 recent posts, correct their suggested types, and choose which posts to analyze.</p>
       }
       @if (selectedAgent?.name === 'discover') {
         @if (options.discovery_provider?.active_discovery_mode === 'LIVE') {
@@ -198,7 +227,7 @@
           }
         </span>
         <button type="button" class="agent-primary" [disabled]="!canSubmit" (click)="runAgent()">
-          {{ submitting ? 'Starting…' : 'Run agent independently' }}
+          {{ submitting ? 'Starting…' : usesInstagram ? 'Fetch Instagram posts' : 'Run agent independently' }}
         </button>
       </div>
     </section>

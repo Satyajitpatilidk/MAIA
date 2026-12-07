@@ -49,17 +49,19 @@ from app.modules.research.registry import AgentDefinition, AgentRegistry
 from app.modules.research.schemas import (
     CreateResearchRequest,
     FindingReviewRequest,
+    InstagramAnalysisRequest,
     PlanTask,
     ResearchPlan,
     ReviewRequest,
     TaskApprovalRequest,
 )
-from app.modules.integrations.instagram import SOURCE_REF as INSTAGRAM_SOURCE_REF
+from app.modules.integrations.instagram import SOURCE_REF as INSTAGRAM_SOURCE_REF, get_default_instagram_connection
+from app.modules.research.social_posts import POST_ANALYST, InstagramReviewSnapshot
 
 
-_INDEPENDENT_AGENT_RUNNERS = {"reader", "crawler", "discover", "instagram"}
+_INSTAGRAM_AGENT_RUNNERS = {"instagram", POST_ANALYST}
+_INDEPENDENT_AGENT_RUNNERS = {"reader", "crawler", "discover", *_INSTAGRAM_AGENT_RUNNERS}
 _INDEPENDENT_AGENT_BLOCKED_REASONS = {
-    "social_post_analyst": "No social post source adapter is configured.",
     "synthesizer": "Synthesis requires findings from a research workflow.",
 }
 
@@ -108,6 +110,8 @@ def create_research_job(
     request: CreateResearchRequest,
     *,
     independent_agent_name: str | None = None,
+    reviewed_instagram: InstagramReviewSnapshot | None = None,
+    instagram_collection: dict[str, str] | None = None,
 ) -> ResearchJob:
     require_research_feature(db, actor, "create")
     context: CompanyContext | None = None
@@ -130,6 +134,12 @@ def create_research_job(
         raise HTTPException(
             status_code=422,
             detail="Inline company details are supported only for standalone Discover runs.",
+        )
+
+    if request.instagram_username is not None and independent_agent_name not in {None, *_INSTAGRAM_AGENT_RUNNERS}:
+        raise HTTPException(
+            status_code=422,
+            detail="Instagram usernames are supported by Instagram, Post Analyst, and research workflows.",
         )
     if request.source_ids:
         sources = db.scalars(
@@ -173,7 +183,7 @@ def create_research_job(
         definition = registry.get(independent_agent_name)
         if definition is None:
             raise HTTPException(status_code=404, detail="Registered research agent not found")
-        if not registry.is_available(db, definition):
+        if not registry.is_available(db, definition, saved_instagram=reviewed_instagram is not None):
             status = next(
                 (item for item in agent_status if item["name"] == independent_agent_name),
                 {},
@@ -199,7 +209,7 @@ def create_research_job(
                     status_code=422,
                     detail="Standalone Discover supports India-wide, state, or city scope; select a state before a city.",
                 )
-        if independent_agent_name == "instagram" and context is None:
+        if independent_agent_name in _INSTAGRAM_AGENT_RUNNERS and context is None:
             raise HTTPException(
                 status_code=422,
                 detail="Select a Company Context to associate the Instagram run with your workspace.",
@@ -210,7 +220,7 @@ def create_research_job(
         provider_mode = "DIRECT_AGENT"
         permitted_source_refs = (
             [INSTAGRAM_SOURCE_REF]
-            if independent_agent_name == "instagram"
+            if independent_agent_name in _INSTAGRAM_AGENT_RUNNERS
             else (
                 ([f"context:{context.id}"] if context else [])
                 + (
@@ -224,14 +234,32 @@ def create_research_job(
         )
         planned_task = PlanTask(
             task_id=f"independent-{independent_agent_name}",
-            objective=request.objective,
+            objective=request.objective[:1000],
             selected_agent=independent_agent_name,
             permitted_source_refs=permitted_source_refs,
             focus_areas=request.research_focus,
             explanation=definition.responsibility,
         )
+        tasks = [planned_task]
+        if independent_agent_name == POST_ANALYST:
+            collector = PlanTask(
+                task_id="instagram-post-collection",
+                objective=(
+                    "Load only the reviewed posts from the saved Instagram collection."
+                    if reviewed_instagram is not None else "Collect recent posts from the selected Instagram account."
+                ),
+                selected_agent="instagram",
+                permitted_source_refs=[INSTAGRAM_SOURCE_REF],
+                focus_areas=request.research_focus,
+                explanation=(
+                    "Reuse the selected posts from the saved collection."
+                    if reviewed_instagram is not None else "Collect post evidence before analyzing it."
+                ),
+            )
+            planned_task.dependencies = [collector.task_id]
+            tasks.insert(0, collector)
         plan = ResearchPlan(
-            tasks=[planned_task],
+            tasks=tasks,
             explanation=f"Independent execution of the {independent_agent_name} agent.",
         )
     else:
@@ -323,6 +351,14 @@ def create_research_job(
         }
     else:
         context_snapshot = None
+    if request.instagram_username:
+        context_snapshot = {**(context_snapshot or {}), "instagram_username": request.instagram_username}
+    if reviewed_instagram is not None:
+        context_snapshot = {
+            **(context_snapshot or {}),
+            "reviewed_instagram": reviewed_instagram.model_dump(mode="json"),
+            "instagram_collection": instagram_collection,
+        }
     job = ResearchJob(
         id=uuid.uuid4(),
         owner_user_id=actor.id,
@@ -397,6 +433,52 @@ def create_research_job(
     db.commit()
     db.refresh(job)
     return job
+
+
+def create_reviewed_instagram_analysis(
+    db: Session, actor: UserAccount, collection: ResearchJob, body: InstagramAnalysisRequest,
+) -> ResearchJob:
+    if not collection.company_context_id or (collection.context_snapshot or {}).get("reviewed_instagram"):
+        raise HTTPException(status_code=422, detail="Select posts from an Instagram collection with a Company Context.")
+    tasks = db.scalars(
+        select(ResearchTask)
+        .join(ResearchIteration, ResearchIteration.id == ResearchTask.iteration_id)
+        .where(
+            ResearchIteration.id == body.iteration_id,
+            ResearchIteration.research_job_id == collection.id,
+            ResearchIteration.owner_user_id == actor.id,
+            ResearchTask.owner_user_id == actor.id,
+            ResearchTask.agent_name == "instagram",
+            ResearchTask.status == "COMPLETED",
+        ).order_by(ResearchTask.id)
+    ).all()
+    raw = next((
+        item.result["instagram_snapshot"] for item in tasks
+        if item.permitted_sources == [INSTAGRAM_SOURCE_REF] and (item.result or {}).get("instagram_snapshot")
+    ), None)
+    if raw is None:
+        raise HTTPException(status_code=409, detail="Fetch Instagram posts before starting the analysis.")
+    snapshot = InstagramReviewSnapshot.model_validate(raw)
+    posts = [
+        post.model_copy(update={"post_type": body.selected_posts[post.id]})
+        for post in snapshot.posts if post.id in body.selected_posts and post.permalink
+    ]
+    if len(posts) != len(body.selected_posts):
+        raise HTTPException(status_code=422, detail="Every selected post must have a permalink in this collection.")
+    if len({post.permalink for post in posts}) != len(posts):
+        raise HTTPException(status_code=422, detail="Select each original Instagram post only once.")
+    request = CreateResearchRequest(
+        company_context_id=collection.company_context_id,
+        objective=body.objective,
+        instagram_username=snapshot.profile.username if snapshot.account_mode == "competitor" else None,
+        research_focus=["Social media strategy", "Content patterns"],
+    )
+    return create_research_job(
+        db, actor, request,
+        independent_agent_name=POST_ANALYST,
+        reviewed_instagram=snapshot.model_copy(update={"posts": posts, "insights": {}}),
+        instagram_collection={"job_id": str(collection.id), "iteration_id": str(body.iteration_id)},
+    )
 
 
 def _make_task(
@@ -1107,7 +1189,9 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
         max_retries=settings.RESEARCH_MAX_AGENT_RETRIES,
         db=db,
     )
+    instagram = get_default_instagram_connection(db)
     return {
+        "connected_instagram_username": (instagram.config or {}).get("username") if instagram else None,
         "company_contexts": [
             {"id": row.id, "name": row.name, "industry": row.industry}
             for row in contexts

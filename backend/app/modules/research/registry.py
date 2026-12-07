@@ -10,8 +10,14 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.modules.competitors.discovery_provider import DiscoverySettings
+from app.core.config import get_settings
 from app.db.revision13.models import ResearchAgentAvailability, ResearchAgentConfigurationVersion
-from app.modules.integrations.instagram import get_default_instagram_connection
+from app.modules.integrations.instagram import (
+    get_default_instagram_connection,
+    has_static_instagram_credentials,
+    instagram_connection_required_message,
+)
+from app.modules.research.social_posts import POST_ANALYST, InstagramReviewSnapshot, PostAnalysisReport
 
 
 class AgentInput(BaseModel):
@@ -31,6 +37,8 @@ class AgentOutput(BaseModel):
     findings: list[dict[str, Any]]
     limitations: list[str]
     is_simulated: bool
+    instagram_snapshot: InstagramReviewSnapshot | None = None
+    post_analysis_report: PostAnalysisReport | None = None
 
 
 class ReaderInput(AgentInput):
@@ -106,6 +114,8 @@ class AgentRegistry:
         db: Session | None = None,
     ) -> None:
         discovery_settings = DiscoverySettings()
+        instagram_settings = get_settings()
+        static_instagram_configured = has_static_instagram_credentials(instagram_settings)
         firecrawl_configured = bool(
             discovery_settings.FIRECRAWL_API_KEY.get_secret_value().strip()
             and discovery_settings.WEBSITE_FETCH_PROVIDER != "safe_http"
@@ -165,24 +175,23 @@ class AgentRegistry:
                     "Read explicitly authorized Instagram account data.",
                     InstagramInput,
                     InstagramOutput,
-                    False,
+                    static_instagram_configured,
                     True,
                     (),
                     timeout_seconds,
                     max_retries,
-                    "No Instagram provider or account authorization is configured.",
+                    None if static_instagram_configured else instagram_connection_required_message(instagram_settings),
                 ),
                 AgentDefinition(
-                    "social_post_analyst",
-                    "Analyze approved social posts for the selected research focus.",
+                    POST_ANALYST,
+                    "Analyze recent Instagram posts, cite the original posts, and propose content tests.",
                     SocialPostAnalystInput,
                     SocialPostAnalystOutput,
-                    False,
+                    True,
                     True,
                     ("instagram",),
                     timeout_seconds,
                     max_retries,
-                    "No social post source adapter is configured.",
                 ),
                 AgentDefinition(
                     "synthesizer",
@@ -219,11 +228,11 @@ class AgentRegistry:
             connected = get_default_instagram_connection(db) is not None
             self._definitions["instagram"] = replace(
                 instagram,
-                default_available=connected,
+                default_available=connected or static_instagram_configured,
                 unavailable_reason=(
                     None
-                    if connected
-                    else "No enabled, tested Instagram connection is selected as the shared default."
+                    if connected or static_instagram_configured
+                    else instagram.unavailable_reason
                 ),
             )
 
@@ -233,17 +242,23 @@ class AgentRegistry:
     def all(self) -> tuple[AgentDefinition, ...]:
         return tuple(self._definitions.values())
 
-    def is_available(self, db: Session, definition: AgentDefinition) -> bool:
-        if not definition.default_available:
+    def is_available(self, db: Session, definition: AgentDefinition, *, saved_instagram: bool = False) -> bool:
+        uses_saved_posts = saved_instagram and definition.name == "instagram"
+        if not definition.default_available and not uses_saved_posts:
             return False
-        if definition.name == "instagram" and get_default_instagram_connection(db) is None:
+        if (
+            definition.name == "instagram"
+            and not uses_saved_posts
+            and get_default_instagram_connection(db) is None
+            and not has_static_instagram_credentials(get_settings())
+        ):
             return False
         override = db.get(ResearchAgentAvailability, definition.name)
         if override is not None and not override.is_enabled:
             return False
         return all(
             dependency in self._definitions
-            and self.is_available(db, self._definitions[dependency])
+            and self.is_available(db, self._definitions[dependency], saved_instagram=saved_instagram)
             for dependency in definition.dependencies
         )
 
@@ -279,7 +294,13 @@ class AgentRegistry:
                 )
                 if unavailable_dependency:
                     available = False
-                    reason = f"Required agent '{unavailable_dependency}' is unavailable."
+                    dependency = self._definitions.get(unavailable_dependency)
+                    dependency_override = overrides.get(unavailable_dependency)
+                    reason = (
+                        (dependency_override.reason if dependency_override else None)
+                        or (dependency.unavailable_reason if dependency else None)
+                        or f"Required agent '{unavailable_dependency}' is unavailable."
+                    )
             result.append(
                 {
                     "name": definition.name,

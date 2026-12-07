@@ -4,7 +4,7 @@ MISA supports one application-wide, read-only Instagram Business or Creator acco
 
 ## Local Meta configuration
 
-Set these values in the ignored backend `.env` file. Do not put credentials in Git, documentation or chat.
+Set these values in the ignored `.env` at the repository root and restart the API. The tracked `.env.example` is a template. Facebook Login obtains the access token after authorization, so `META_ACCESS_TOKEN` can stay blank for this flow.
 
 ```dotenv
 META_APP_ID=
@@ -29,6 +29,8 @@ The backend also requires `CREDENTIAL_ENCRYPTION_KEY`. MISA encrypts the selecte
 The requested scopes are `instagram_basic`, `instagram_manage_insights`, `pages_show_list`, and `pages_read_engagement`. Meta may require app review or additional role-specific access depending on who uses the app and how the Page is managed.
 
 ## Data and token behavior
+
+For manual credentials, set `META_ACCESS_TOKEN`, `META_INSTAGRAM_ACCOUNT_ID` and `META_APP_SECRET` in the root `.env` and restart the API. In **Administration → Integrations → Instagram Graph API access token**, refresh status and select **Test Graph API token**. The token test always uses the server environment. Research prefers a verified default Facebook Login connection when one exists.
 
 - The adapter makes read-only GET requests to `graph.facebook.com`. It does not publish, delete, message, or modify content.
 - Research reads the account profile, at most the 12 most recent media items, and the `reach`, `accounts_engaged`, and `total_interactions` account metrics for the current daily reporting period.

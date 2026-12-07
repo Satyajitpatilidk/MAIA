@@ -16,10 +16,13 @@ from app.modules.chat.providers import (
 )
 from app.modules.companies import sources
 from app.modules.competitors.discovery_provider import (
+    DiscoveredCandidatePayload,
     DiscoveryTierRequest,
     ExaDiscoveryAdapter,
+    SimulatedEvidenceItem,
     get_provider_availability,
 )
+from app.modules.competitors.service import _gemini_evaluate_candidates
 from app.modules.research import agents
 from app.modules.research.agents import AgentExecutionContext, execute_registered_agent
 from app.modules.research.planner import _provider_plan
@@ -66,6 +69,115 @@ def test_exa_query_uses_company_website_products_and_selected_indian_location(mo
     assert "Factory analytics" in query
     assert "acme.example" in query
     assert "Kolhapur, Maharashtra, India" in query
+
+
+def test_exa_custom_query_template_preserves_api_key_header(monkeypatch):
+    seen = {}
+
+    def post(url, *, headers, json, timeout):
+        seen.update(headers=headers, payload=json)
+        return httpx.Response(200, json={"results": []})
+
+    monkeypatch.setattr("app.modules.competitors.discovery_provider.httpx.post", post)
+    adapter = ExaDiscoveryAdapter(SecretStr("test-exa-key"))
+    adapter.discover_tier(
+        DiscoveryTierRequest(
+            seed_company_name="Acme Systems",
+            seed_website=None,
+            industry="Consulting",
+            description=None,
+            offerings=["Strategy"],
+            geography={"city": "Pune", "state": "Maharashtra", "country": "India"},
+            tier="CITY",
+            permitted_sources={"categories": ["websites"]},
+            selected_research_focus=[],
+            exa_query_template="{{company_name}} competitors in {{geography}} with {{products}} ({{tier}})",
+        )
+    )
+
+    assert seen["headers"]["x-api-key"] == "test-exa-key"
+    assert "same specific buyers, use cases and workflows" in seen["payload"]["query"]
+    assert seen["payload"]["query"].endswith("Acme Systems competitors in Pune, Maharashtra, India with Strategy (CITY)")
+
+
+def test_exa_global_tier_searches_international_markets(monkeypatch):
+    seen = {}
+
+    def post(url, *, headers, json, timeout):
+        seen.update(payload=json)
+        return httpx.Response(200, json={"results": []})
+
+    monkeypatch.setattr("app.modules.competitors.discovery_provider.httpx.post", post)
+    ExaDiscoveryAdapter(SecretStr("test-exa-key")).discover_tier(
+        DiscoveryTierRequest(
+            seed_company_name="Acme Systems", seed_website=None, industry="Software",
+            description=None, offerings=["ERP"], geography={"country": "India"}, tier="GLOBAL",
+            permitted_sources={"categories": ["websites"]}, selected_research_focus=[],
+        )
+    )
+
+    assert "serving international markets" in seen["payload"]["query"]
+
+
+@pytest.mark.parametrize(("tier", "market_quote", "expected"), [
+    ("LOCAL", "On-site delivery in Pune", "DIRECT"),
+    ("CITY", "On-site delivery in Pune", "DIRECT"),
+    ("STATE", "Serving customers across Maharashtra", "DIRECT"),
+    ("NATIONAL", "Serving customers across India", "DIRECT"),
+    ("GLOBAL", "Available internationally across countries", "DIRECT"),
+    ("CITY", "Serving customers across India", "POTENTIAL"),
+    ("GLOBAL", "", "POTENTIAL"),
+])
+def test_discovery_gemini_evaluation_requires_market_evidence(monkeypatch, tier, market_quote, expected):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-gemini-key")
+    monkeypatch.setenv("DEFAULT_LLM_MODEL", "Gemini 3.1 Flash Lite")
+    seen = {}
+
+    evaluation = json.dumps({
+            "classification": "DIRECT", "confidence": 0.9, "reason": "Evidence overlaps.",
+            "offering_quote": "Foundry ERP suite", "buyer_quote": "For small foundries",
+            "workflow_quote": "Track each casting heat", "target_workflow_quote": "Track each casting heat",
+            "market_quote": market_quote,
+    })
+
+    def post(url, *, headers, json, timeout):
+        seen.update(url=url, headers=headers, payload=json)
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": evaluation}]}}]},
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr("app.modules.competitors.service.httpx.post", post)
+    candidate = DiscoveredCandidatePayload(
+        name="Example Competitor",
+        website="https://example.com",
+        location={"scope_label": "City"},
+        geographic_tier=tier,
+        industry="Software",
+        product_service_overlap=["ERP"],
+        classification="POTENTIAL",
+        classification_reason="Suggested by search.",
+        confidence=0.0,
+        uncertainty="Unverified.",
+        is_simulated=False,
+        evidence=[SimulatedEvidenceItem(
+            "https://example.com", "https://example.com", "Example",
+            f"Foundry ERP suite. For small foundries. Track each casting heat. {market_quote}", "EXA",
+        )],
+    )
+
+    result = _gemini_evaluate_candidates(
+        [candidate], prompt_template=None, company_name="Acme", industry="Software",
+        description="Track each casting heat", offerings=["Foundry ERP"], scope="PRODUCT",
+        geography={"city": "Pune", "state": "Maharashtra", "country": "India"},
+    )[0]
+
+    assert seen["url"].endswith("/models/gemini-3.1-flash-lite:generateContent")
+    assert "test-gemini-key" not in seen["url"]
+    assert seen["headers"]["x-goog-api-key"] == "test-gemini-key"
+    assert result.classification == expected
+    assert result.confidence == (0.9 if expected == "DIRECT" else 0.0)
 
 
 def test_chat_configuration_uses_configured_gemini_default(monkeypatch):

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import hashlib
+import hmac
 import logging
 import math
 import re
@@ -96,7 +98,7 @@ def _app_credentials(settings: Settings) -> tuple[str, str]:
     app_secret = settings.META_APP_SECRET.get_secret_value().strip()
     if not app_id or not app_secret:
         raise InstagramIntegrationError(
-            "Configure META_APP_ID and META_APP_SECRET in the local .env file.",
+            "Set META_APP_ID and META_APP_SECRET in the backend .env file and restart the API. Then connect Instagram in Administration → Integrations.",
             code="meta_app_not_configured",
         )
     return app_id, app_secret
@@ -104,7 +106,13 @@ def _app_credentials(settings: Settings) -> tuple[str, str]:
 
 def _redirect_uri(settings: Settings) -> str:
     value = settings.META_OAUTH_REDIRECT_URI.strip()
-    parts = urlsplit(value)
+    try:
+        parts = urlsplit(value)
+    except ValueError:
+        raise InstagramIntegrationError(
+            "Configure META_OAUTH_REDIRECT_URI as the exact callback URL registered in Meta.",
+            code="redirect_uri_invalid",
+        ) from None
     if not parts.scheme or not parts.netloc or parts.username or parts.password or parts.fragment:
         raise InstagramIntegrationError(
             "Configure META_OAUTH_REDIRECT_URI as the exact callback URL registered in Meta.",
@@ -122,6 +130,22 @@ def _redirect_uri(settings: Settings) -> str:
             code="redirect_uri_invalid",
         )
     return value
+
+
+def instagram_oauth_setup_error(settings: Settings) -> str | None:
+    try:
+        _app_credentials(settings)
+        _redirect_uri(settings)
+    except InstagramIntegrationError as exc:
+        return str(exc)
+    return None
+
+
+def instagram_connection_required_message(settings: Settings) -> str:
+    return instagram_oauth_setup_error(settings) or (
+        "In Administration → Integrations, choose Connect Instagram with Facebook, "
+        "test the connection, and set it as default."
+    )
 
 
 def begin_facebook_login(db: Session, settings: Settings, actor: UserAccount) -> str:
@@ -329,9 +353,17 @@ class InstagramGraphClient:
     def _get(self, path: str, params: dict[str, str]) -> dict[str, Any]:
         url = f"https://graph.facebook.com/{self._settings.META_GRAPH_API_VERSION}/{path.lstrip('/')}"
         try:
+            params = {**params, "access_token": self._access_token}
+            app_secret = self._settings.META_APP_SECRET.get_secret_value().strip()
+            if app_secret:
+                params["appsecret_proof"] = hmac.new(
+                    app_secret.encode("utf-8"),
+                    self._access_token.encode("utf-8"),
+                    hashlib.sha256,
+                ).hexdigest()
             response = self._client.get(
                 url,
-                params={**params, "access_token": self._access_token},
+                params=params,
             )
         except httpx.RequestError:
             raise InstagramIntegrationError(
@@ -345,7 +377,7 @@ class InstagramGraphClient:
         cursor: str | None = None
         for _ in range(5):
             params = {
-                "fields": "id,name,access_token,instagram_business_account{id,username,account_type}",
+                "fields": "id,name,access_token,instagram_business_account{id,username}",
                 "limit": "100",
             }
             if cursor:
@@ -400,7 +432,7 @@ class InstagramGraphClient:
             instagram_user_id,
             {
                 "fields": (
-                    "id,username,name,biography,account_type,followers_count,"
+                    "id,username,name,biography,followers_count,"
                     "follows_count,media_count,website"
                 )
             },
@@ -478,6 +510,78 @@ class InstagramGraphClient:
             if not cursor:
                 break
         return media
+
+    def get_business_discovery(
+        self,
+        instagram_user_id: str,
+        username: str,
+        *,
+        limit: int = 12,
+    ) -> InstagramSnapshot:
+        """Read public Business Discovery fields for one eligible professional account."""
+        if not instagram_user_id.isdigit():
+            raise InstagramIntegrationError("The connected Instagram account ID is invalid.", code="account_id_invalid")
+        target_username = username.strip().removeprefix("@").casefold()
+        if not re.fullmatch(r"[a-z0-9._]{1,30}", target_username):
+            raise InstagramIntegrationError("Enter a valid Instagram username without a URL.", code="username_invalid")
+        if not 1 <= limit <= 50:
+            raise ValueError("Instagram media limit must be between 1 and 50")
+
+        profile_fields = "id,username,name,biography,website,followers_count,follows_count,media_count"
+        fields = (
+            f"business_discovery.username({target_username})"
+            f"{{{profile_fields},media.limit({limit}){{{_MEDIA_FIELDS}}}}}"
+        )
+        payload = self._get(instagram_user_id, {"fields": fields})
+        discovered = payload.get("business_discovery")
+        if not isinstance(discovered, dict) or not discovered.get("username"):
+            raise InstagramIntegrationError(
+                "Meta did not return this Instagram profile. Check its username, professional-account status, and access permissions.",
+                code="target_not_found",
+            )
+
+        profile: dict[str, Any] = {}
+        for key, maximum in (("id", 100), ("username", 80), ("name", 240), ("biography", 4000), ("website", 2000)):
+            value = discovered.get(key)
+            if isinstance(value, str):
+                profile[key] = value[:maximum]
+            elif key == "id" and isinstance(value, int):
+                profile[key] = str(value)
+        for key in ("followers_count", "follows_count", "media_count"):
+            value = _safe_number(discovered.get(key))
+            if value is not None:
+                profile[key] = value
+
+        media_block = discovered.get("media")
+        rows = media_block.get("data") if isinstance(media_block, dict) else []
+        if not isinstance(rows, list):
+            raise InstagramIntegrationError(
+                "Meta returned an invalid Business Discovery media list.",
+                code="meta_response_invalid",
+            )
+        media: list[dict[str, Any]] = []
+        for item in rows[:limit]:
+            if not isinstance(item, dict):
+                continue
+            normalized: dict[str, Any] = {}
+            for key, maximum in (("id", 100), ("media_type", 30), ("caption", 4000), ("timestamp", 80)):
+                value = item.get(key)
+                if isinstance(value, str):
+                    normalized[key] = value[:maximum]
+            permalink = item.get("permalink")
+            if isinstance(permalink, str):
+                parts = urlsplit(permalink)
+                if parts.scheme != "https" or parts.hostname not in {"instagram.com", "www.instagram.com"}:
+                    permalink = None
+            if isinstance(permalink, str) and len(permalink) <= 2000:
+                normalized["permalink"] = permalink
+            for key in ("like_count", "comments_count", "view_count"):
+                value = _safe_number(item.get(key))
+                if value is not None:
+                    normalized[key] = value
+            if normalized.get("id"):
+                media.append(normalized)
+        return InstagramSnapshot(profile=profile, media=media, insights={})
 
     def get_insights(self, instagram_user_id: str) -> dict[str, Any]:
         if not instagram_user_id.isdigit():
@@ -640,15 +744,25 @@ def get_default_instagram_connection(db: Session) -> IntegrationConnection | Non
     return rows[0] if len(rows) == 1 else None
 
 
+def has_static_instagram_credentials(settings: Settings) -> bool:
+    return bool(
+        settings.META_ACCESS_TOKEN.get_secret_value().strip()
+        and settings.META_APP_SECRET.get_secret_value().strip()
+        and settings.META_INSTAGRAM_ACCOUNT_ID.strip().isdigit()
+    )
+
+
 def fetch_instagram_snapshot(
-    connection: IntegrationConnection,
+    connection: IntegrationConnection | None,
     settings: Settings,
     *,
     media_limit: int = 12,
     transport: httpx.BaseTransport | None = None,
 ) -> InstagramSnapshot:
-    config = connection.config or {}
-    instagram_user_id = str(config.get("instagram_user_id") or "")
+    config = (connection.config or {}) if connection is not None else {}
+    instagram_user_id = str(
+        config.get("instagram_user_id") or settings.META_INSTAGRAM_ACCOUNT_ID
+    ).strip()
     if not instagram_user_id.isdigit():
         raise InstagramIntegrationError("The connected Instagram account configuration is invalid.", code="account_id_invalid")
     expiry_value = config.get("token_expires_at")
@@ -661,15 +775,23 @@ def fetch_instagram_snapshot(
             raise InstagramIntegrationError("The connected Instagram token expiry is invalid. Reconnect the account.", code="token_expiry_invalid")
         if expiry <= datetime.now(timezone.utc):
             raise InstagramIntegrationError("The Meta access token has expired. Reconnect the Instagram account.", code="token_expired")
-    if not connection.credential_ciphertext:
-        raise InstagramIntegrationError("The Instagram access token is not configured. Reconnect the account.", code="token_missing")
-    try:
-        token = decrypt_credential(connection.credential_ciphertext)
-    except CredentialVaultError:
-        raise InstagramIntegrationError(
-            "The stored Instagram credential cannot be decrypted. Check CREDENTIAL_ENCRYPTION_KEY and reconnect.",
-            code="credential_decryption_failed",
-        ) from None
+    if connection is not None:
+        if not connection.credential_ciphertext:
+            raise InstagramIntegrationError("The Instagram access token is not configured. Reconnect the account.", code="token_missing")
+        try:
+            token = decrypt_credential(connection.credential_ciphertext)
+        except CredentialVaultError:
+            raise InstagramIntegrationError(
+                "The stored Instagram credential cannot be decrypted. Check CREDENTIAL_ENCRYPTION_KEY and reconnect.",
+                code="credential_decryption_failed",
+            ) from None
+    else:
+        token = settings.META_ACCESS_TOKEN.get_secret_value().strip()
+        if not token:
+            raise InstagramIntegrationError(
+                "Connect an Instagram account or configure META_ACCESS_TOKEN in the backend environment.",
+                code="token_missing",
+            )
     with InstagramGraphClient(settings, token, transport=transport) as graph:
         profile = graph.get_profile(instagram_user_id)
         if str(profile.get("id") or "") != instagram_user_id:
@@ -680,3 +802,61 @@ def fetch_instagram_snapshot(
         media = graph.get_media(instagram_user_id, limit=media_limit)
         insights = graph.get_insights(instagram_user_id)
     return InstagramSnapshot(profile=profile, media=media, insights=insights)
+
+
+def fetch_instagram_business_discovery(
+    username: str,
+    settings: Settings,
+    *,
+    connection: IntegrationConnection | None = None,
+    transport: httpx.BaseTransport | None = None,
+    media_limit: int = 12,
+) -> InstagramSnapshot:
+    """Read a target professional account using the connected account or server token."""
+    if connection is not None:
+        connection_config = connection.config or {}
+        authorized_account_id = str(connection_config.get("instagram_user_id") or "")
+        expiry_value = connection_config.get("token_expires_at")
+        if expiry_value:
+            try:
+                expiry = datetime.fromisoformat(str(expiry_value))
+            except ValueError:
+                raise InstagramIntegrationError(
+                    "The connected Instagram token expiry is invalid. Reconnect the account.",
+                    code="token_expiry_invalid",
+                ) from None
+            if expiry.tzinfo is None:
+                raise InstagramIntegrationError(
+                    "The connected Instagram token expiry is invalid. Reconnect the account.",
+                    code="token_expiry_invalid",
+                )
+            if expiry <= datetime.now(timezone.utc):
+                raise InstagramIntegrationError(
+                    "The Meta access token has expired. Reconnect the Instagram account.",
+                    code="token_expired",
+                )
+        if not connection.credential_ciphertext:
+            raise InstagramIntegrationError("The Instagram access token is not configured.", code="token_missing")
+        try:
+            access_token = decrypt_credential(connection.credential_ciphertext)
+        except CredentialVaultError:
+            raise InstagramIntegrationError(
+                "The stored Instagram credential cannot be decrypted. Check CREDENTIAL_ENCRYPTION_KEY and reconnect.",
+                code="credential_decryption_failed",
+            ) from None
+    else:
+        authorized_account_id = settings.META_INSTAGRAM_ACCOUNT_ID.strip()
+        access_token = settings.META_ACCESS_TOKEN.get_secret_value().strip()
+        if not access_token:
+            raise InstagramIntegrationError(
+                "Connect an Instagram account or configure META_ACCESS_TOKEN in the backend environment.",
+                code="token_missing",
+            )
+
+    if not authorized_account_id.isdigit():
+        raise InstagramIntegrationError(
+            "Configure the authorized Instagram professional account ID before running Business Discovery.",
+            code="account_id_invalid",
+        )
+    with InstagramGraphClient(settings, access_token, transport=transport) as graph:
+        return graph.get_business_discovery(authorized_account_id, username, limit=media_limit)

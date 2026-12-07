@@ -38,6 +38,12 @@ export class DiscoveryLandingComponent implements OnInit {
   seedWebsite = '';
   industry = '';
   description = '';
+  resultLimit = 5;
+  useGemini = false;
+  exaQueryTemplate = '';
+  geminiPromptTemplate = '';
+  private companyPromptDraft = '';
+  private productPromptDraft = '';
   city = '';
   state = '';
   country = 'India';
@@ -48,8 +54,9 @@ export class DiscoveryLandingComponent implements OnInit {
     CITY: true,
     STATE: false,
     NATIONAL: false,
+    GLOBAL: false,
   };
-  readonly tierOrder = ['LOCAL', 'CITY', 'STATE', 'NATIONAL'];
+  readonly tierOrder = ['LOCAL', 'CITY', 'STATE', 'NATIONAL', 'GLOBAL'];
 
   selectedTargetIds = new Set<string>();
   selectedProductIds = new Set<string>();
@@ -188,7 +195,11 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   setDiscoveryMode(mode: 'company' | 'product'): void {
+    if (mode === this.discoveryMode) return;
+    if (this.discoveryMode === 'company') this.companyPromptDraft = this.geminiPromptTemplate;
+    else this.productPromptDraft = this.geminiPromptTemplate;
     this.discoveryMode = mode;
+    this.geminiPromptTemplate = mode === 'product' ? this.productPromptDraft : this.companyPromptDraft;
     if (mode === 'product' && !this.selectedProductIds.size) this.selectAllProducts();
   }
 
@@ -295,6 +306,10 @@ export class DiscoveryLandingComponent implements OnInit {
       seed_website: this.entryMode === 'independent' ? normalizeWebsiteUrl(this.seedWebsite) || null : null,
       industry: this.industry.trim() || null,
       description: this.description.trim() || null,
+      result_limit: Number(this.resultLimit) || 5,
+      use_gemini: this.useGemini,
+      exa_query_template: this.exaQueryTemplate.trim() || null,
+      gemini_prompt_template: this.geminiPromptTemplate.trim() || null,
       geography: {
         city: this.city.trim() || null,
         state: this.state.trim() || null,

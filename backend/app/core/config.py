@@ -242,6 +242,7 @@ class Settings(BaseSettings):
     CREDENTIAL_ENCRYPTION_KEY: str = ""
     META_APP_ID: str = ""
     META_APP_SECRET: SecretStr = SecretStr("")
+    META_ACCESS_TOKEN: SecretStr = SecretStr("")
     META_GRAPH_API_VERSION: str = "v27.0"
     META_OAUTH_REDIRECT_URI: str = ""
     META_INSTAGRAM_ACCOUNT_ID: str = ""

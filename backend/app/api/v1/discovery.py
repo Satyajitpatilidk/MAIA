@@ -38,7 +38,11 @@ from app.modules.competitors.discovery_provider import (
     get_provider_availability,
     resolve_discovery_provider,
 )
-from app.modules.integrations.instagram import get_default_instagram_connection
+from app.modules.integrations.instagram import (
+    get_default_instagram_connection,
+    has_static_instagram_credentials,
+    instagram_oauth_setup_error,
+)
 from app.modules.competitors.service import (
     apply_candidate_decision,
     ensure_owned_context,
@@ -68,14 +72,11 @@ def discovery_provider_status(
 ) -> dict[str, Any]:
     availability = get_provider_availability()
     settings = get_settings()
-    configured = bool(
-        settings.META_APP_ID.strip()
-        and settings.META_APP_SECRET.get_secret_value().strip()
-    )
-    connected = get_default_instagram_connection(db) is not None
+    oauth_configured = instagram_oauth_setup_error(settings) is None
+    available = get_default_instagram_connection(db) is not None or has_static_instagram_credentials(settings)
     availability["providers"]["meta_instagram"] = {
-        "status": "AVAILABLE" if connected else "AUTHORIZATION_REQUIRED" if configured else "NOT_CONFIGURED",
-        "configured": configured,
+        "status": "AVAILABLE" if available else "AUTHORIZATION_REQUIRED" if oauth_configured else "NOT_CONFIGURED",
+        "configured": available or oauth_configured,
         "is_simulated": False,
     }
     availability["supported_tiers"] = list(GEOGRAPHIC_TIERS)
@@ -134,6 +135,7 @@ def create_discovery_session(
         ).all()
         if body.selected_product_ids is None:
             offerings = [item.name for item in context_offerings]
+            scoped_offerings = context_offerings
             selected_products: list[str] = []
         else:
             products_by_id = {
@@ -146,6 +148,7 @@ def create_discovery_session(
                 raise HTTPException(status_code=422, detail="Selected products must belong to the saved Company Context.")
             selected_products = list(dict.fromkeys(products_by_id[item_id].name for item_id in body.selected_product_ids))
             offerings = selected_products
+            scoped_offerings = list(dict.fromkeys(products_by_id[item_id] for item_id in body.selected_product_ids))
     else:
         if not body.seed_company_name or not body.seed_company_name.strip():
             raise HTTPException(
@@ -157,6 +160,7 @@ def create_discovery_session(
         seed_industry = body.industry.strip() if body.industry else None
         seed_description = body.description.strip() if body.description else None
         offerings = []
+        scoped_offerings = []
         selected_products = []
         if body.selected_product_ids:
             raise HTTPException(status_code=422, detail="Product selection requires a saved Company Context.")
@@ -245,7 +249,15 @@ def create_discovery_session(
             "description": seed_description,
             "offerings": offerings,
             "selected_products": selected_products,
+            "offering_details": {
+                item.name: item.description[:500] for item in scoped_offerings if item.description
+            },
             "entry_mode": "COMPANY_CONTEXT" if context else "INDEPENDENT_COMPANY",
+            "discovery_scope": "PRODUCT" if body.selected_product_ids is not None else "COMPANY",
+            "result_limit": body.result_limit,
+            "use_gemini": body.use_gemini,
+            "exa_query_template": body.exa_query_template,
+            "gemini_prompt_template": body.gemini_prompt_template,
         },
         geography=dict(body.geography or {}),
         geographic_tiers=unique_tiers,

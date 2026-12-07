@@ -27,10 +27,24 @@ The standalone Agents page provides a direct run for a supported independent age
 | Crawler | Yes | Fetches only explicitly approved public website sources through the configured website adapter |
 | Discover | Yes | Live Exa discovery when configured; otherwise mock/simulated discovery |
 | Instagram | Conditional | Reads an authorized application-wide Instagram account |
-| Social Post Analyst | No | Adapter not yet implemented |
+| Social Post Analyst | Conditional | Collects approved Instagram posts first, then reports sample statistics and source-backed content insights |
 | Synthesizer | No | Combines upstream findings and requires dependent tasks |
 
 Standalone Discover accepts inline company name, website, products and India geography. It does not silently create a permanent Company Context. Candidate matches remain suggestions until evidence is reviewed.
+
+### Instagram post research
+
+From **Agents → Instagram** or **Agents → Social Post Analyst**, select your Company Context and choose **Our company account** or **Competitor account**. Enter a public professional username for competitors. Fetch the posts, review the saved profile, and confirm or change suggested post types. Filter by type and select a group or individual posts. The analysis run uses that exact saved selection and links back to the collection.
+
+In **Research Center**, enter the username or choose **Social media strategy** or **Content patterns** to include Instagram in a broader workflow.
+
+Use the objective to name the buyer, the question you want answered, and the decision you plan to make. For example:
+
+> Review this account’s recent posts for messages aimed at small foundry owners and production managers. Identify recurring hooks, formats, product demos, proof points and calls to action. Compare visible likes and comments where both are reported. Cite the relevant posts and propose two BWays content tests, each with a metric we can track on our own account.
+
+The analyst uses up to 12 recent posts and links findings to posts collected in the same research run. The report separates what captions show, why it may matter to a named or inferred buyer, and what remains uncertain. A recurring pattern needs checked quotes from at least two posts. Content tests link back to an insight and specify a control, variant, things to keep constant, one metric, and a comparison rule.
+
+A configured language model receives the selected captions and metadata for qualitative analysis. Sample coverage and visible engagement remain available without it. The report summarizes likes and comments only within groups of at least two posts of the same format and publication week where both counters were available. It cannot measure conversion rates, infer unseen visuals, or establish why a post performed well.
 
 ## Execution flow
 

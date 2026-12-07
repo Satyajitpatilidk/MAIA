@@ -39,6 +39,11 @@
 
       <div class="selection-grid">
         <label class="field-label">
+          Instagram username (optional)
+          <input class="misa-input" [(ngModel)]="instagramUsername" maxlength="31" placeholder="@brand_name" autocomplete="off" />
+          <small class="misa-muted">Enter a public professional username, or select a social research focus to use the connected account.</small>
+        </label>
+        <label class="field-label">
           Company Context
           <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="selectedSourceIds.clear()">
             <option value="">No Company Context</option>
@@ -201,6 +206,17 @@
   }
 
   @if (currentIteration; as iteration) {
+    @if (job.context_snapshot?.instagram_collection; as collection) {
+      <button class="misa-quiet" type="button" (click)="openInstagramCollection(collection.job_id)">
+        Back to the Instagram collection
+      </button>
+    }
+    @if (instagramReview; as snapshot) {
+      <app-instagram-review [collectionId]="job.id" [iterationId]="iteration.id" [snapshot]="snapshot" />
+    }
+    @if (postAnalysisReport; as report) {
+      <app-post-analysis-report [report]="report" />
+    }
     <div class="detail-grid">
       <section class="misa-glass detail-panel plan-panel">
         <div class="panel-heading">
