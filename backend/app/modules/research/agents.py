@@ -260,45 +260,58 @@ def _crawler(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
     limitations: list[str] = []
     for source_ref in context.task.permitted_sources:
         source_type, separator, identifier = source_ref.partition(":")
-        if not separator or source_type != "website":
+        if not separator or source_type not in {"website", "competitor"}:
+            if separator and source_type == "competitor_url":
+                continue
             raise ToolFailure(
                 "TOOL_SCOPE_DENIED",
-                "The Crawler may fetch only explicitly approved website sources.",
+                "The Crawler may fetch only explicitly approved website sources or competitor URLs.",
             )
-        source_data = context.tools.execute(
-            name="read_approved_source",
-            arguments={"source_id": identifier},
-            scope=context.scope,
-        )["data"]
-        status, provider_mode, title, content, error = check_approved_website(
-            source_data["url"]
-        )
-        if status not in {"HEALTHY", "PARTIAL"} or not content:
-            limitations.append(
-                f"Approved source {source_data['url']} could not be crawled"
-                + (f" ({error})." if error else ".")
-            )
-            continue
-        excerpt = content[:4000]
-        findings.append(
-            FindingDraft(
-                title=f"Approved website source: {title or source_data['url']}"[:500],
-                summary=content[:5000],
-                finding_type="OBSERVED_FACT",
-                evidence=[
-                    {
-                        "source_ref": source_ref,
-                        "url": source_data["url"],
-                        "title": title or source_data["url"],
+        if source_type == "website":
+            source_data = context.tools.execute(
+                name="read_approved_source",
+                arguments={"source_id": identifier},
+                scope=context.scope,
+            )["data"]
+            approved_urls = [{"url": source_data["url"]}]
+            label = "Approved website source"
+        else:
+            approved_urls = context.tools.execute(
+                name="list_approved_competitor_urls",
+                arguments={"competitor_id": identifier},
+                scope=context.scope,
+            )["data"]["urls"]
+            label = "Approved competitor website"
+            if not approved_urls:
+                limitations.append("No crawl URLs are approved for the selected competitor. Approve a URL in its profile first.")
+                continue
+        for approved in approved_urls:
+            url = approved["url"]
+            status, provider_mode, title, content, error = check_approved_website(url)
+            if status not in {"HEALTHY", "PARTIAL"} or not content:
+                limitations.append(
+                    f"Approved URL {url} could not be crawled" + (f" ({error})." if error else ".")
+                )
+                continue
+            excerpt = content[:4000]
+            evidence_ref = f"competitor_url:{approved['id']}" if source_type == "competitor" else source_ref
+            findings.append(
+                FindingDraft(
+                    title=f"{label}: {title or url}"[:500],
+                    summary=content[:5000],
+                    finding_type="OBSERVED_FACT",
+                    evidence=[{
+                        "source_ref": evidence_ref,
+                        "url": url,
+                        "title": title or url,
                         "excerpt": excerpt,
                         "provider_mode": provider_mode,
-                    }
-                ],
-                source_refs=[source_ref],
+                    }],
+                    source_refs=[evidence_ref],
+                )
             )
-        )
     if not findings and not limitations:
-        limitations.append("No approved website sources were selected for crawling.")
+        limitations.append("No approved website sources or competitor URLs were selected for crawling.")
     return AgentResult(
         findings=findings,
         limitations=limitations,

@@ -52,6 +52,8 @@ Company Context delete is not exposed as a normal SaaS User action.
 - Mock/simulated discovery for deterministic test and demo flows
 - Candidate evidence, review and bulk application
 - Competitor profiles and source/evidence views
+- Public Instagram account suggestions by competitor name, website and location; users approve a suggestion or enter a handle manually
+- Instagram suggestions remain unverified until user approval and are separate from Meta collection
 
 Discovery suggestions require source review and are not treated as verified facts.
 
@@ -129,6 +131,14 @@ Before a main database migration, use a native backup/restore rehearsal and expl
 
 ## Current verification boundary
 
+### Competitor Instagram account discovery (8 December 2026)
+
+- The competitor Instagram action searches public Exa results using competitor name, website domain and location, filters to Instagram profile URLs, and presents any evidence as unverified suggestions.
+- Users approve a suggested handle or reject suggestions and enter one manually. Only a saved handle is available to the Instagram collection form. Search failures and empty results retain the manual-entry path.
+- The Web Crawler remains limited to explicitly approved competitor crawl URLs. This account discovery feature does not activate Meta or collect Instagram posts.
+- Full frontend suite: 60 passed; final agent-focused suite: 14 passed. Relevant backend suites: 49 passed, with 5 focused tests passing after the audit-log fix. Production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB).
+- No live Exa search or Meta collection was performed; suggestion relevance and live Instagram access remain unverified.
+
 ### Competitor discovery update (7 December 2026)
 
 - Added optional Global (worldwide) discovery across the UI, API validation, provider tier catalog and research geographic scope. The Exa query targets companies serving international markets. No database migration was needed because existing constraints already include `GLOBAL`.
@@ -136,7 +146,7 @@ Before a main database migration, use a native backup/restore rehearsal and expl
 - Focused discovery/provider tests: 18 passed. Frontend production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB).
 - A PC live Exa/Gemini run completed successfully before the Global addition, returning five ranked recommendations. It ran LOCAL only; the live Global tier remains unverified.
 - Full backend suite before the Global change: 181 passed, 18 skipped, 1 unrelated report-export failure because Windows Application Control blocked `lxml` during DOCX generation.
-- See [Codex handoff, 7 December 2026](CODEX-HANDOFF-2026-12-07.md) for continuation steps and caveats.
+- See [Codex handoff, updated 8 December 2026](CODEX-HANDOFF-2026-12-07.md) for continuation steps and caveats.
 
 Verified in this repository:
 

@@ -175,6 +175,56 @@
   color: #898aa0;
 }
 
+.agent-approved-urls {
+  display: grid;
+  gap: 6px;
+  margin: 0 0 10px 24px;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.agent-approved-urls p {
+  margin-bottom: 0;
+}
+
+.instagram-review {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #e9eaf3;
+  border-radius: 12px;
+  background: #fbfaff;
+}
+
+.instagram-saved-account,
+.instagram-suggestion-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.instagram-suggestion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px;
+  border: 1px solid #ededf4;
+  border-radius: 9px;
+  background: white;
+}
+
+.instagram-suggestion p {
+  margin: 5px 0;
+}
+
+.instagram-suggestion a,
+.instagram-saved-account a {
+  color: #4e58a4;
+  overflow-wrap: anywhere;
+}
+
 .agent-note {
   padding: 10px 12px;
   border-radius: 8px;

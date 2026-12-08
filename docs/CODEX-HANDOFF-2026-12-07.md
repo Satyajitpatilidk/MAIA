@@ -1,6 +1,6 @@
 # Codex handoff — MISA
 
-**Updated:** 7 December 2026
+**Updated:** 8 December 2026
 
 **Workspace:** `C:\Users\sp222\Desktop\marketing-intelligence-saas-phase2`
 
@@ -9,6 +9,14 @@
 Instagram collection and Social Post Analyst are implemented. Users can fetch recent posts, review suggested post types, select the posts they want, and run analysis on that exact saved selection. The new report separates caption evidence, buyer interpretation, and experiments.
 
 Competitor discovery supports **Local, City, State, National, and Global**. Every selected tier contributes candidates before the session result limit is applied. The shortlist requires evidence of a shared buyer, workflow, offering, and market.
+
+## Competitor Instagram account discovery
+
+- Clicking a competitor’s Instagram icon searches public web results using its name, website domain, and location. Search uses Exa and is separate from Meta collection.
+- Results are limited to Instagram profile URLs and shown as unverified suggestions with the profile link and available search evidence. Suggestions are never saved automatically.
+- Approving a suggestion saves the normalized handle on the competitor. Rejecting a suggestion reveals manual handle entry. A handle must be saved before the Instagram collection run can use it.
+- If Exa is not configured or returns no profiles, the user can enter a handle manually. Meta remains inactive, so the account can be reviewed and saved, but post collection stays unavailable until Meta is active.
+- The Web Crawler action is separate and displays the competitor’s explicitly approved crawl URLs. Instagram search does not approve website URLs.
 
 ## Instagram collection and post analysis
 
@@ -30,8 +38,11 @@ Visible engagement is summarized only for groups with at least two posts of the 
 
 - Global discovery completed in a live Exa and Gemini run. The broad BWays description still produced general manufacturing ERP matches. For the next product run, describe the actual buyer and workflows, including foundries, machine shops, press shops, heat traceability, and job costing. Keep suggestions pending until reviewed.
 - Discovery sends the Exa key in the `x-api-key` header and the Gemini key in the `x-goog-api-key` header. Human-readable Gemini model names are normalized before requests.
+- Public Instagram account suggestions use the configured Exa key. Results are mock-tested; live search relevance and profile matching have not been verified.
 
 ## Verification and open items
+
+- **Competitor account discovery.** Full frontend suite: 60 passed; final agent-focused suite: 14 passed. Relevant backend suites: 49 passed, with 5 focused tests passing after an audit-log follow-up. Production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB). No live Exa search or Meta collection was performed.
 
 - **Latest post analysis checks.** 51 backend tests and 3 frontend tests passed. The frontend build passed with the existing `app.scss` budget warning. Tests covered evidence reuse, fabricated quotes, unsupported patterns, engagement grouping, and report rendering.
 - **Latest live checks.** The local API and frontend responded after restart. PostgreSQL on port `15432` was not listening at that time, so the database health check timed out. Gemini returned HTTP 503 on the synthetic prompt checks. A complete live report run remains unverified.
@@ -42,6 +53,7 @@ Visible engagement is summarized only for groups with at least two posts of the 
 1. Check the local database listener and API health, then rerun a small analysis when Gemini responds.
 2. Fetch posts for an eligible professional account, select a few citable demos or customer proof posts, and confirm the report links only to the selected posts and proposes a measurable BWays content test.
 3. Verify a fresh Facebook Login callback if that connection path is needed. Keep credentials in ignored environment files. Check whether the previously exposed Gemini key has been rotated.
+4. When Exa is available, review suggestions for a known competitor and confirm the result links support the account before approval. Meta collection remains a separate, inactive step.
 
 ## Key files
 
@@ -49,6 +61,8 @@ Visible engagement is summarized only for groups with at least two posts of the 
 - `backend/app/modules/research/agents.py`, `findings.py`, and `service.py` — collection, saved post selection, analysis, and evidence persistence.
 - `backend/app/modules/integrations/instagram.py` and `backend/app/api/v1/admin.py` — Meta connection, Graph token setup, and testing.
 - `frontend/src/app/features/research/instagram-review.component.ts` and `post-analysis-report.component.ts` — post selection and results.
+- `backend/app/modules/competitors/discovery_provider.py` and `backend/app/api/v1/competitors.py` — public account search and owner-scoped suggestions endpoint.
+- `frontend/src/app/features/agents/agents.component.ts` and `competitor-directory.component.ts` — account review, manual fallback, and competitor-specific agent entry points.
 
 ## Run focused checks
 

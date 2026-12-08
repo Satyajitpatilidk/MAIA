@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
@@ -38,8 +39,40 @@ from app.modules.competitors.service import (
     serialize_competitor,
     serialize_evidence,
 )
+from app.modules.competitors.discovery_provider import (
+    ProviderNotConfiguredError,
+    ProviderUnavailableError,
+    search_instagram_accounts,
+)
 
 router = APIRouter(prefix="/api/v1/competitors", tags=["Competitor Directory"])
+
+
+def _merge_competitor_profile(incoming: dict[str, Any], existing: dict[str, Any] | None = None) -> dict[str, Any]:
+    unknown = set(incoming) - COMPETITOR_PROFILE_FIELDS
+    if unknown:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Competitor Information fields: {', '.join(sorted(unknown))}",
+        )
+    profile = dict(existing or {})
+    provenance = dict(profile.get("_provenance", {}))
+    for key, value in incoming.items():
+        if isinstance(value, str):
+            value = value.strip() or None
+        if key == "instagram_username" and value is not None:
+            if not isinstance(value, str):
+                raise HTTPException(status_code=422, detail="Instagram username must be text")
+            value = value.removeprefix("@").strip()
+            if not re.fullmatch(r"[A-Za-z0-9._]{1,30}", value):
+                raise HTTPException(status_code=422, detail="Enter a valid Instagram username")
+        if key == "founded_year" and value is not None and (not isinstance(value, int) or not 1000 <= value <= utc_now().year):
+            raise HTTPException(status_code=422, detail="Founded year is outside the supported range")
+        if profile.get(key) != value:
+            profile[key] = value
+            provenance[key] = "MANUAL"
+    profile["_provenance"] = provenance
+    return profile
 
 
 def _audit(
@@ -158,7 +191,7 @@ def create_competitor(
         name=body.name,
         website=website,
         description=body.description.strip() if body.description else None,
-        profile={},
+        profile=_merge_competitor_profile(body.profile),
         status=body.status,
         approval_status="APPROVED",
         classification=body.classification,
@@ -202,6 +235,26 @@ def get_competitor_profile(
     return build_competitor_profile_detail(db, row)
 
 
+@router.post("/{competitor_id}/instagram-suggestions")
+def suggest_competitor_instagram_accounts(
+    competitor_id: uuid.UUID,
+    actor: CurrentUserAccount,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    competitor = load_competitor_for_read(db, competitor_id, actor)
+    try:
+        items = search_instagram_accounts(
+            company_name=competitor.name,
+            website=competitor.website,
+            location=competitor.location,
+        )
+    except ProviderNotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail="Public account search is not configured. Enter an Instagram username manually.") from exc
+    except ProviderUnavailableError as exc:
+        raise HTTPException(status_code=503, detail="Public account search is unavailable. Enter an Instagram username manually.") from exc
+    return {"provider_mode": "EXA", "items": items}
+
+
 @router.patch("/{competitor_id}")
 def patch_competitor(
     competitor_id: uuid.UUID,
@@ -211,6 +264,7 @@ def patch_competitor(
 ) -> dict[str, Any]:
     row = load_competitor_for_write(db, competitor_id, actor)
     changes = body.model_dump(exclude_unset=True)
+    profile_updated = False
     if "company_context_id" in changes:
         ensure_owned_context(db, actor.id, changes["company_context_id"])
 
@@ -219,24 +273,8 @@ def patch_competitor(
 
     if "profile" in changes and changes["profile"] is not None:
         incoming_profile = changes.pop("profile")
-        unknown = set(incoming_profile) - COMPETITOR_PROFILE_FIELDS
-        if unknown:
-            raise HTTPException(
-                status_code=422,
-                detail=f"Unsupported Competitor Information fields: {', '.join(sorted(unknown))}",
-            )
-        profile = dict(row.profile or {})
-        provenance = dict(profile.get("_provenance", {}))
-        for key, value in incoming_profile.items():
-            if isinstance(value, str):
-                value = value.strip() or None
-            if key == "founded_year" and value is not None and (not isinstance(value, int) or not 1000 <= value <= utc_now().year):
-                raise HTTPException(status_code=422, detail="Founded year is outside the supported range")
-            if profile.get(key) != value:
-                profile[key] = value
-                provenance[key] = "MANUAL"
-        profile["_provenance"] = provenance
-        row.profile = profile
+        row.profile = _merge_competitor_profile(incoming_profile, row.profile)
+        profile_updated = True
 
     new_name = changes.get("name", row.name)
     new_website = changes.get("website", row.website)
@@ -260,7 +298,10 @@ def patch_competitor(
             value = value.strip() or None
         setattr(row, key, value)
     row.updated_at = utc_now()
-    _audit(db, actor, row, "competitor.updated", details={"changed_fields": sorted(changes.keys())})
+    changed_fields = set(changes)
+    if profile_updated:
+        changed_fields.add("profile")
+    _audit(db, actor, row, "competitor.updated", details={"changed_fields": sorted(changed_fields)})
     db.commit()
     db.refresh(row)
     return serialize_competitor(row)

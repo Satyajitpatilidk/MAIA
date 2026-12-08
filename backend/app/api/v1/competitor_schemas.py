@@ -32,6 +32,7 @@ class CompetitorCreate(StrictSchema):
     industry: str | None = Field(default=None, max_length=200)
     product_service_overlap: list[str] = Field(default_factory=list, max_length=30)
     classification_reason: str | None = Field(default=None, max_length=5000)
+    profile: dict[str, Any] = Field(default_factory=dict)
 
     @field_validator("name")
     @classmethod

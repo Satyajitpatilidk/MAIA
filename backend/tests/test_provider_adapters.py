@@ -21,6 +21,7 @@ from app.modules.competitors.discovery_provider import (
     ExaDiscoveryAdapter,
     SimulatedEvidenceItem,
     get_provider_availability,
+    search_instagram_accounts,
 )
 from app.modules.competitors.service import _gemini_evaluate_candidates
 from app.modules.research import agents
@@ -69,6 +70,45 @@ def test_exa_query_uses_company_website_products_and_selected_indian_location(mo
     assert "Factory analytics" in query
     assert "acme.example" in query
     assert "Kolhapur, Maharashtra, India" in query
+
+
+def test_exa_instagram_search_returns_only_unique_profile_urls(monkeypatch):
+    monkeypatch.setenv("EXA_API_KEY", "test-exa-key")
+    seen = {}
+
+    def post(url, *, headers, json, timeout):
+        seen.update(url=url, headers=headers, payload=json)
+        return httpx.Response(200, json={"results": [
+            {"url": "https://www.instagram.com/acme_official/?igsh=abc", "title": "Acme", "highlights": ["Official account"]},
+            {"url": "https://instagram.com/acme_official/", "title": "Duplicate", "highlights": []},
+            {"url": "https://www.instagram.com/p/abc123/", "title": "Post", "highlights": []},
+            {"url": "https://example.com/acme", "title": "Other site", "highlights": []},
+            {"url": "https://instagram.com/acme_fanpage/", "title": "Fan page", "highlights": []},
+        ]})
+
+    monkeypatch.setattr("app.modules.competitors.discovery_provider.httpx.post", post)
+    suggestions = search_instagram_accounts(
+        company_name="Acme Systems",
+        website="https://acme.example",
+        location={"city": "Pune", "country": "India"},
+    )
+
+    assert seen["url"] == "https://api.exa.ai/search"
+    assert seen["headers"] == {"x-api-key": "test-exa-key"}
+    assert "Acme Systems" in seen["payload"]["query"]
+    assert "acme.example" in seen["payload"]["query"]
+    assert "Pune, India" in seen["payload"]["query"]
+    assert suggestions == [{
+        "username": "acme_official",
+        "profile_url": "https://www.instagram.com/acme_official/",
+        "title": "Acme",
+        "evidence": "Official account",
+    }, {
+        "username": "acme_fanpage",
+        "profile_url": "https://www.instagram.com/acme_fanpage/",
+        "title": "Fan page",
+        "evidence": "",
+    }]
 
 
 def test_exa_custom_query_template_preserves_api_key_header(monkeypatch):

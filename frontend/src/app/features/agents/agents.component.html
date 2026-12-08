@@ -45,13 +45,17 @@
     }
   </section>
 
-  @if (selectedAgent?.available && selectedAgent?.independent_run_supported) {
+  @if (selectedAgent?.independent_run_supported && (selectedAgent?.available || usesInstagram)) {
     <section class="agent-panel agent-form">
       <div>
         <p class="agent-eyebrow">RUN {{ selectedAgent?.name?.replace('_', ' ') | uppercase }}</p>
         <h2>{{ usesInstagram ? 'Choose the Instagram account' : selectedAgent?.name === 'discover' ? 'Company and search scope' : 'Choose the approved scope' }}</h2>
         <p class="agent-muted">This creates a private research run. Findings and evidence are saved with the run.</p>
       </div>
+
+      @if (usesInstagram && !selectedAgent?.available) {
+        <p class="agent-note" role="status">The competitor account is prefilled, but Instagram collection is unavailable until Meta is active. You can save or correct the handle on the competitor profile.</p>
+      }
 
       @if (!usesInstagram && selectedAgent?.name !== 'discover') {
         <label class="agent-field">
@@ -123,30 +127,94 @@
       </div>
 
       @if (usesInstagram) {
-        <div class="agent-grid">
-          <label class="agent-field">
-            Account to research
-            <select [(ngModel)]="instagramAccountMode">
-              <option value="company">Our company account</option>
-              <option value="competitor">Competitor account</option>
-            </select>
-          </label>
-          @if (instagramAccountMode === 'competitor') {
+        @if (instagramCompetitorId) {
+          <section class="instagram-review" aria-label="Instagram account suggestions">
+            <div>
+              <p class="agent-eyebrow">INSTAGRAM ACCOUNT FOR {{ instagramCompetitorName | uppercase }}</p>
+              <p class="agent-muted">Search results are suggestions. Check the profile and approve the correct account.</p>
+            </div>
+
+            @if (instagramUsername && !instagramManualEntry) {
+              <div class="instagram-saved-account">
+                <strong>Selected account</strong>
+                <a [href]="'https://www.instagram.com/' + instagramUsername + '/'" target="_blank" rel="noreferrer">@{{ instagramUsername }}</a>
+                <button class="agent-select" type="button" (click)="instagramManualEntry=true">Change manually</button>
+                <button class="agent-select" type="button" (click)="instagramUsername='';findInstagramSuggestions()">Search for another account</button>
+              </div>
+            }
+
+            @if (instagramAccountNotice) {
+              <p class="agent-note" role="status">{{ instagramAccountNotice }}</p>
+            }
+            @if (instagramSearchError) {
+              <p class="agent-reason" role="alert">{{ instagramSearchError }}</p>
+            }
+            @if (instagramSearching) {
+              <p class="agent-note" role="status">Searching public web results for Instagram profiles…</p>
+            }
+
+            @for (suggestion of instagramSuggestions; track suggestion.username) {
+              <article class="instagram-suggestion">
+                <div>
+                  <a [href]="suggestion.profile_url" target="_blank" rel="noreferrer"><strong>{{ suggestion.title }}</strong> · @{{ suggestion.username }}</a>
+                  @if (suggestion.evidence) {
+                    <p class="agent-muted">{{ suggestion.evidence }}</p>
+                  }
+                  <small class="agent-muted">Public search result · unverified</small>
+                </div>
+                <div class="instagram-suggestion-actions">
+                  <button class="agent-primary" type="button" [disabled]="instagramAccountSaving" (click)="approveInstagramSuggestion(suggestion)">Approve</button>
+                  <button class="agent-select" type="button" (click)="rejectInstagramSuggestion(suggestion.username)">Reject</button>
+                </div>
+              </article>
+            }
+
+            @if (!instagramUsername && !instagramSearching && !instagramSuggestions.length && !instagramSearchError) {
+              <p class="agent-muted">No account suggestions were found. Enter the username manually.</p>
+            }
+            @if (instagramSuggestions.length && !instagramManualEntry) {
+              <button class="agent-select" type="button" (click)="instagramManualEntry=true">Enter a different username manually</button>
+            }
+            @if (!instagramUsername && !instagramSuggestions.length && !instagramSearching && instagramSearchError) {
+              <button class="agent-select" type="button" (click)="findInstagramSuggestions()">Search again</button>
+            }
+            @if (instagramManualEntry) {
+              <label class="agent-field">
+                Instagram username
+                <input [(ngModel)]="instagramUsername" maxlength="31" placeholder="@competitor_handle" autocomplete="off" />
+                <span class="agent-field-hint">Enter a public account handle, with or without @.</span>
+              </label>
+              <button class="agent-primary" type="button" [disabled]="instagramAccountSaving" (click)="saveManualInstagramUsername()">
+                {{ instagramAccountSaving ? 'Saving…' : 'Save Instagram account' }}
+              </button>
+            }
+          </section>
+        } @else {
+          <div class="agent-grid">
             <label class="agent-field">
-              Competitor Instagram username *
-              <input [(ngModel)]="instagramUsername" maxlength="31" placeholder="@competitor_handle" autocomplete="off" />
-              <span class="agent-field-hint">Use a public Business or Creator account.</span>
+              Account to research
+              <select [(ngModel)]="instagramAccountMode">
+                <option value="company">Our company account</option>
+                <option value="competitor">Competitor account</option>
+              </select>
             </label>
-          } @else {
-            <p class="agent-note">
-              @if (options.connected_instagram_username) {
-                Connected account: @{{ options.connected_instagram_username }}
-              } @else {
-                Uses the workspace Instagram credentials. The fetched profile will show the account handle.
-              }
-            </p>
-          }
-        </div>
+            @if (instagramAccountMode === 'competitor') {
+              <label class="agent-field">
+                Competitor Instagram username *
+                <input [(ngModel)]="instagramUsername" maxlength="31" placeholder="@competitor_handle" autocomplete="off" />
+                <span class="agent-field-hint">Use a public Business or Creator account.</span>
+              </label>
+            } @else {
+              <p class="agent-note">
+                @if (options.connected_instagram_username) {
+                  Connected account: @{{ options.connected_instagram_username }}
+                } @else {
+                  Uses the workspace Instagram credentials. The fetched profile will show the account handle.
+                }
+              </p>
+            }
+          </div>
+        }
       }
 
       @if (!usesInstagram && selectedAgent?.name !== 'discover') {
@@ -162,6 +230,18 @@
                 />
                 <span>{{ competitor.name }}</span>
               </label>
+              @if (selectedAgent?.name === 'crawler' && selectedCompetitorIds.has(competitor.id)) {
+                @if (competitor.approved_crawl_urls?.length) {
+                  <div class="agent-approved-urls">
+                    <p class="agent-muted">These approved URLs will be crawled:</p>
+                    @for (approved of competitor.approved_crawl_urls; track approved.id) {
+                      <a [href]="approved.url" target="_blank" rel="noreferrer">{{ approved.url }}</a>
+                    }
+                  </div>
+                } @else {
+                  <p class="agent-reason">Approve a crawl URL in this competitor’s <a [routerLink]="['/competitors', competitor.id]">profile</a> before running Crawler.</p>
+                }
+              }
             } @empty {
               <p class="agent-muted">No approved competitors are available.</p>
             }
@@ -169,7 +249,7 @@
         </div>
       }
 
-      @if (!usesInstagram && (selectedAgent?.name === 'crawler' || (selectedAgent?.name !== 'discover' && companyContextId))) {
+      @if (!usesInstagram && (selectedAgent?.name !== 'crawler' || !selectedCompetitorIds.size) && (selectedAgent?.name === 'crawler' || companyContextId)) {
         <div class="agent-selection">
           <h3>Approved website sources @if (selectedAgent?.name === 'crawler') { * }</h3>
           <div class="agent-choices">

@@ -13,6 +13,7 @@ from app.db.revision13.models import (
     DiscoveryTierRun,
     UserAccount,
 )
+from app.modules.competitors.discovery_provider import ProviderNotConfiguredError
 
 
 def _user(db, login: str, role: str = "USER"):
@@ -45,12 +46,14 @@ def test_competitor_directory_crud_is_owner_private_and_audited(client, db_sessi
             "name": "  Northstar  ",
             "website": "northstar.example",
             "company_context_id": str(context.id),
+            "profile": {"instagram_username": "@northstarhq"},
         },
     )
     assert created.status_code == 201, created.text
     competitor = created.json()
     assert competitor["name"] == "Northstar" and competitor["status"] == "candidate"
     assert competitor["website"] == "https://northstar.example"
+    assert competitor["profile"]["instagram_username"] == "northstarhq"
     assert competitor["approval_status"] == "APPROVED"
     assert client.get("/api/v1/competitors?search=north", headers=owner_headers).json()[0]["id"] == competitor["id"]
     assert client.get(f"/api/v1/competitors/{competitor['id']}", headers=other_headers).status_code == 404
@@ -81,6 +84,53 @@ def test_competitor_directory_crud_is_owner_private_and_audited(client, db_sessi
     )
     assert client.delete(f"/api/v1/competitors/{competitor['id']}", headers=owner_headers).status_code == 204
     assert client.get(f"/api/v1/competitors/{competitor['id']}", headers=owner_headers).status_code == 404
+
+
+def test_instagram_suggestions_are_owner_scoped_and_not_saved_automatically(client, db_session, monkeypatch):
+    owner, owner_headers = _user(db_session, "instagram-suggestion-owner")
+    other, other_headers = _user(db_session, "instagram-suggestion-other")
+    created = client.post(
+        "/api/v1/competitors",
+        headers=owner_headers,
+        json={"name": "Northwind", "website": "northwind.example", "location": {"city": "Pune", "country": "India"}},
+    )
+    assert created.status_code == 201
+    competitor_id = created.json()["id"]
+    calls = []
+
+    def fake_search(**kwargs):
+        calls.append(kwargs)
+        return [{
+            "username": "northwind_co",
+            "profile_url": "https://www.instagram.com/northwind_co/",
+            "title": "Northwind",
+            "evidence": "Northwind official social profile",
+        }]
+
+    monkeypatch.setattr("app.api.v1.competitors.search_instagram_accounts", fake_search)
+    response = client.post(f"/api/v1/competitors/{competitor_id}/instagram-suggestions", headers=owner_headers)
+    assert response.status_code == 200
+    assert response.json()["provider_mode"] == "EXA"
+    assert response.json()["items"][0]["username"] == "northwind_co"
+    assert calls == [{
+        "company_name": "Northwind",
+        "website": "https://northwind.example",
+        "location": {"city": "Pune", "country": "India"},
+    }]
+    stored = client.get(f"/api/v1/competitors/{competitor_id}", headers=owner_headers).json()
+    assert stored["profile"].get("instagram_username") is None
+
+    hidden = client.post(f"/api/v1/competitors/{competitor_id}/instagram-suggestions", headers=other_headers)
+    assert hidden.status_code == 404
+    assert len(calls) == 1
+
+    def missing_search(**_kwargs):
+        raise ProviderNotConfiguredError("exa", "missing key")
+
+    monkeypatch.setattr("app.api.v1.competitors.search_instagram_accounts", missing_search)
+    unconfigured = client.post(f"/api/v1/competitors/{competitor_id}/instagram-suggestions", headers=owner_headers)
+    assert unconfigured.status_code == 503
+    assert "Enter an Instagram username manually" in unconfigured.json()["detail"]
 
 
 def test_delete_competitor_preserves_discovery_history_without_competitor_links(client, db_session):
@@ -258,11 +308,27 @@ def test_competitor_directory_filtering_sorting_pagination_duplicates_and_profil
                 "mission": "Empower independent retailers",
                 "founded_year": 2019,
                 "market_positioning": "Mid-market retail",
+                "instagram_username": "@Northwind_Brand",
             },
         },
     )
     assert patch_info.status_code == 200
     assert patch_info.json()["profile"]["_provenance"]["mission"] == "MANUAL"
+    assert patch_info.json()["profile"]["instagram_username"] == "Northwind_Brand"
+    assert patch_info.json()["profile"]["mission"] == "Empower independent retailers"
+    profile_audit = db_session.query(AuditEvent).filter(
+        AuditEvent.entity_type == "competitor",
+        AuditEvent.entity_id == uuid.UUID(c1["id"]),
+        AuditEvent.action == "competitor.updated",
+    ).order_by(AuditEvent.created_at.desc()).first()
+    assert "profile" in profile_audit.details["changed_fields"]
+
+    invalid_instagram = client.patch(
+        f"/api/v1/competitors/{c1['id']}",
+        headers=owner_headers,
+        json={"profile": {"instagram_username": "not a valid handle!"}},
+    )
+    assert invalid_instagram.status_code == 422
 
     prod = client.post(
         f"/api/v1/competitors/{c1['id']}/offerings",

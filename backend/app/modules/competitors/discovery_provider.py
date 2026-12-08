@@ -323,6 +323,88 @@ class ExaDiscoveryAdapter:
         )
 
 
+def search_instagram_accounts(
+    *, company_name: str, website: str | None = None, location: dict[str, Any] | None = None,
+    result_limit: int = 5,
+) -> list[dict[str, str]]:
+    """Suggest public Instagram profile URLs from Exa results; suggestions are never auto-approved."""
+    settings = DiscoverySettings()
+    key = settings.EXA_API_KEY.get_secret_value().strip()
+    if not key:
+        raise ProviderNotConfiguredError("exa", "EXA_API_KEY is required to search for Instagram accounts.")
+
+    location_text = ", ".join(
+        str((location or {}).get(field) or "").strip()
+        for field in ("city", "state", "country")
+        if (location or {}).get(field)
+    )
+    host = public_hostname(website)
+    query = f'Find the official Instagram profile for the company "{company_name.strip()}"'
+    if host:
+        query += f" whose website is {host}"
+    if location_text:
+        query += f" located in {location_text}"
+    query += ". Return Instagram profile pages, not posts, reels, or fan accounts."
+
+    try:
+        response = httpx.post(
+            ExaDiscoveryAdapter._SEARCH_URL,
+            headers={"x-api-key": key},
+            json={"query": query[:1000], "type": "auto", "numResults": min(max(result_limit, 1), 10), "contents": {"highlights": True}},
+            timeout=15,
+        )
+    except httpx.RequestError:
+        raise ProviderUnavailableError("exa", "Could not reach public Instagram account search.") from None
+    if response.status_code in {401, 403}:
+        raise ProviderUnavailableError("exa", "Exa rejected the configured API key.")
+    if not response.is_success:
+        raise ProviderUnavailableError("exa", f"Public Instagram account search failed (HTTP {response.status_code}).")
+    try:
+        results = response.json()["results"]
+        if not isinstance(results, list):
+            raise TypeError
+    except (ValueError, KeyError, TypeError):
+        raise ProviderUnavailableError("exa", "Exa returned an invalid Instagram account search response.") from None
+
+    blocked_paths = {"accounts", "explore", "p", "reel", "reels", "stories", "direct", "challenge", "about"}
+    suggestions: list[dict[str, str]] = []
+    seen: set[str] = set()
+    for result in results:
+        if not isinstance(result, dict):
+            continue
+        url = result.get("url")
+        if not isinstance(url, str):
+            continue
+        try:
+            parsed = urlsplit(url)
+        except ValueError:
+            continue
+        if parsed.scheme not in {"https", "http"} or parsed.hostname not in {"instagram.com", "www.instagram.com"}:
+            continue
+        path_parts = [part for part in parsed.path.split("/") if part]
+        if len(path_parts) != 1:
+            continue
+        username = path_parts[0].removeprefix("@").strip()
+        if username.casefold() in blocked_paths or not re.fullmatch(r"[A-Za-z0-9._]{1,30}", username):
+            continue
+        if username.casefold() in seen:
+            continue
+        seen.add(username.casefold())
+        highlights = result.get("highlights")
+        excerpt = " ".join(
+            item.strip() for item in highlights if isinstance(item, str) and item.strip()
+        ) if isinstance(highlights, list) else ""
+        suggestions.append({
+            "username": username,
+            "profile_url": f"https://www.instagram.com/{username}/",
+            "title": str(result.get("title") or username)[:240],
+            "evidence": excerpt[:1200],
+        })
+        if len(suggestions) >= min(max(result_limit, 1), 10):
+            break
+    return suggestions
+
+
 def public_hostname(url: object) -> str | None:
     if not isinstance(url, str) or len(url) > 1000:
         return None

@@ -224,6 +224,10 @@ export class ApiService {
     return this.request('GET', `/competitors/${id}/profile`);
   }
 
+  suggestCompetitorInstagramAccounts(id: string): Observable<any> {
+    return this.request('POST', `/competitors/${id}/instagram-suggestions`, {});
+  }
+
   addCompetitorOffering(competitorId: string, payload: any): Observable<any> {
     return this.request('POST', `/competitors/${competitorId}/offerings`, payload);
   }

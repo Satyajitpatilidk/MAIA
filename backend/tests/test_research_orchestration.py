@@ -492,6 +492,16 @@ def test_independent_agent_run_creates_an_owner_scoped_single_agent_job(
     _configure_research(monkeypatch, tmp_path)
     owner, headers = _user(db_session, "independent-agent-owner")
     competitor = _competitor(db_session, owner.id)
+    saved_handle = client.patch(
+        f"/api/v1/competitors/{competitor.id}",
+        headers=headers,
+        json={"profile": {"instagram_username": "@northwind_co"}},
+    )
+    assert saved_handle.status_code == 200
+    options = client.get("/api/v1/research/options", headers=headers)
+    assert options.status_code == 200
+    option = next(item for item in options.json()["competitors"] if item["id"] == str(competitor.id))
+    assert option["instagram_username"] == "northwind_co"
     monkeypatch.setattr(
         research_service,
         "plan_research",
@@ -526,6 +536,55 @@ def test_independent_agent_run_creates_an_owner_scoped_single_agent_job(
     status_by_name = {item["name"]: item for item in agent_status.json()}
     assert status_by_name["reader"]["independent_run_supported"] is True
     assert status_by_name["synthesizer"]["independent_run_supported"] is False
+
+    approval = client.post(
+        "/api/v1/source-url-approvals",
+        headers=headers,
+        json={"competitor_id": str(competitor.id), "url": "https://northwind.example/about"},
+    )
+    assert approval.status_code == 201, approval.text
+    options = client.get("/api/v1/research/options", headers=headers)
+    assert options.status_code == 200, options.text
+    competitor_options = next(item for item in options.json()["competitors"] if item["id"] == str(competitor.id))
+    assert competitor_options["approved_crawl_urls"] == [{
+        "id": approval.json()["id"],
+        "url": "https://northwind.example/about",
+    }]
+    monkeypatch.setenv("FIRECRAWL_API_KEY", "test-firecrawl-key")
+    monkeypatch.setenv("WEBSITE_FETCH_PROVIDER", "auto")
+    monkeypatch.setattr(
+        research_agents,
+        "check_approved_website",
+        lambda _url: ("HEALTHY", "MOCK", "Northwind", "Approved competitor content.", None),
+    )
+    crawler = client.post(
+        "/api/v1/research/agents/crawler/run",
+        headers=headers,
+        json={
+            "objective": "Review this competitor website",
+            "competitor_ids": [str(competitor.id)],
+            "research_focus": ["Market positioning"],
+        },
+    )
+    assert crawler.status_code == 201, crawler.text
+    crawler_job = client.get(f"/api/v1/research/jobs/{crawler.json()['id']}", headers=headers).json()
+    assert crawler_job["status"] == "COMPLETED", crawler_job["current_iteration_detail"]["tasks"]
+    assert crawler_job["current_iteration_detail"]["tasks"][0]["agent"] == "crawler"
+    assert crawler_job["current_iteration_detail"]["findings"][0]["evidence"][0]["url"] == "https://northwind.example/about"
+
+    client.post(f"/api/v1/source-url-approvals/{approval.json()['id']}/revoke", headers=headers)
+    blocked_crawler = client.post(
+        "/api/v1/research/agents/crawler/run",
+        headers=headers,
+        json={
+            "objective": "Review this competitor website",
+            "competitor_ids": [str(competitor.id)],
+            "research_focus": ["Market positioning"],
+        },
+    )
+    assert blocked_crawler.status_code == 422
+    assert "Approve at least one crawl URL" in blocked_crawler.json()["detail"]
+
     unsupported = client.post(
         "/api/v1/research/agents/synthesizer/run",
         headers=headers,

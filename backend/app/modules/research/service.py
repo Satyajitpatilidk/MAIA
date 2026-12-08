@@ -28,6 +28,7 @@ from app.db.revision13.models import (
     ResearchResult,
     ResearchTask,
     ResearchToolExecution,
+    SourceUrlApproval,
     UserAccount,
 )
 from app.modules.chat.providers import (
@@ -192,8 +193,22 @@ def create_research_job(
                 status_code=409,
                 detail=status.get("reason") or "This research agent is unavailable.",
             )
-        if independent_agent_name == "crawler" and not request.source_ids:
-            raise HTTPException(status_code=422, detail="Select at least one approved website source to run the Crawler.")
+        if independent_agent_name == "crawler" and not request.source_ids and not request.competitor_ids:
+            raise HTTPException(status_code=422, detail="Select an approved website source or competitor to run the Crawler.")
+        if independent_agent_name == "crawler" and request.competitor_ids:
+            approved_competitor_ids = set(db.scalars(
+                select(SourceUrlApproval.competitor_id).where(
+                    SourceUrlApproval.owner_user_id == actor.id,
+                    SourceUrlApproval.competitor_id.in_(request.competitor_ids),
+                    SourceUrlApproval.scope == "COMPETITOR_CRAWL",
+                    SourceUrlApproval.status == "APPROVED",
+                ).distinct()
+            ).all())
+            if not set(request.competitor_ids).issubset(approved_competitor_ids):
+                raise HTTPException(
+                    status_code=422,
+                    detail="Approve at least one crawl URL in each competitor profile before running Crawler.",
+                )
         if independent_agent_name == "discover" and (
             (context is None and request.company_snapshot is None)
             or request.geographic_scope.tier is None
@@ -232,6 +247,16 @@ def create_research_job(
                 + [f"website:{item}" for item in request.source_ids]
             )
         )
+        if independent_agent_name == "crawler" and request.competitor_ids:
+            approval_ids = db.scalars(
+                select(SourceUrlApproval.id).where(
+                    SourceUrlApproval.owner_user_id == actor.id,
+                    SourceUrlApproval.competitor_id.in_(request.competitor_ids),
+                    SourceUrlApproval.scope == "COMPETITOR_CRAWL",
+                    SourceUrlApproval.status == "APPROVED",
+                )
+            ).all()
+            permitted_source_refs.extend(f"competitor_url:{approval_id}" for approval_id in approval_ids)
         planned_task = PlanTask(
             task_id=f"independent-{independent_agent_name}",
             objective=request.objective[:1000],
@@ -1181,6 +1206,18 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
         )
         .order_by(Competitor.name)
     ).all()
+    approved_crawl_urls: dict[uuid.UUID, list[dict[str, str]]] = {}
+    for approval in db.scalars(
+        select(SourceUrlApproval).where(
+            SourceUrlApproval.owner_user_id == actor.id,
+            SourceUrlApproval.competitor_id.in_([item.id for item in competitors]) if competitors else False,
+            SourceUrlApproval.scope == "COMPETITOR_CRAWL",
+            SourceUrlApproval.status == "APPROVED",
+        )
+    ).all():
+        approved_crawl_urls.setdefault(approval.competitor_id, []).append(
+            {"id": str(approval.id), "url": approval.url}
+        )
     settings = get_settings()
     from app.modules.research.findings import get_finding_category_catalog
 
@@ -1213,6 +1250,8 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
                 "website": row.website,
                 "industry": row.industry,
                 "classification": row.classification,
+                "instagram_username": (row.profile or {}).get("instagram_username"),
+                "approved_crawl_urls": approved_crawl_urls.get(row.id, []),
             }
             for row in competitors
         ],

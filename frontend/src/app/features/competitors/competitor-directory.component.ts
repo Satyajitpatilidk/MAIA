@@ -67,6 +67,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       country: '',
       description: '',
       classification_reason: '',
+      instagram_username: '',
       product_service_overlap: [] as string[],
     };
   }
@@ -203,6 +204,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       country: item.location?.country || '',
       description: item.description || '',
       classification_reason: item.classification_reason || '',
+      instagram_username: item.profile?.instagram_username || '',
       product_service_overlap: [...(item.product_service_overlap || [])],
     };
     this.loadFormProducts(this.form.company_context_id);
@@ -250,6 +252,11 @@ export class CompetitorDirectoryComponent implements OnInit {
       this.formError = 'Enter a valid public competitor website, such as example.com.';
       return;
     }
+    const instagramUsername = String(this.form.instagram_username || '').trim().replace(/^@/, '');
+    if (instagramUsername && !/^[A-Za-z0-9._]{1,30}$/.test(instagramUsername)) {
+      this.formError = 'Enter a valid Instagram username.';
+      return;
+    }
     this.saving = true;
     this.formError = '';
     const location =
@@ -270,6 +277,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       location,
       description: this.form.description?.trim() || null,
       classification_reason: this.form.classification_reason?.trim() || null,
+      profile: { instagram_username: instagramUsername || null },
       product_service_overlap: this.form.product_service_overlap || [],
     };
     if (!this.editingId) {

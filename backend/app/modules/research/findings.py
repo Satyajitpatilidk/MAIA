@@ -22,6 +22,7 @@ from app.db.revision13.models import (
     ResearchConflictMember,
     ResearchEvidence,
     ResearchFinding,
+    SourceUrlApproval,
     ResearchFindingEvidence,
     ResearchFindingRelation,
     ResearchIteration,
@@ -208,6 +209,27 @@ class EvidenceManager:
             if supplied_url is not None and supplied_url != source.source_url:
                 raise ValueError("Evidence URL does not match the explicitly approved website source.")
             return EvidenceSource("approved_website", source.source_url, source.source_url, None, False)
+
+        if source_type == "competitor_url":
+            approval_id = _parse_source_uuid(identifier)
+            approval = db.scalar(
+                select(SourceUrlApproval).where(
+                    SourceUrlApproval.id == approval_id,
+                    SourceUrlApproval.owner_user_id == owner_id,
+                    SourceUrlApproval.scope == "COMPETITOR_CRAWL",
+                    SourceUrlApproval.status == "APPROVED",
+                )
+            )
+            selected = {str(item) for item in (job.competitor_ids or [])}
+            if (
+                task.agent_name != "crawler"
+                or source_ref not in approved_refs
+                or approval is None
+                or str(approval.competitor_id) not in selected
+                or supplied_url != approval.url
+            ):
+                raise ValueError("Evidence references a competitor URL outside the explicitly approved crawl scope.")
+            return EvidenceSource("approved_website", approval.url, approval.url, approval.competitor_id, False)
 
         if source_type == "company_site":
             snapshot = job.context_snapshot or {}

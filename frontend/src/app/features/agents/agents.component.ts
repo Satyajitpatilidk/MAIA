@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 
 import { ApiService, ResearchAgentStatus } from '../../core/api.service';
@@ -11,13 +11,14 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
 @Component({
   selector: 'app-agents',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterLink],
   templateUrl: './agents.component.html',
   styleUrl: './agents.component.scss',
 })
 export class AgentsComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
+  private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
 
   loading = true;
@@ -37,6 +38,14 @@ export class AgentsComponent implements OnInit {
   companyProductsText = '';
   instagramUsername = '';
   instagramAccountMode: 'company' | 'competitor' = 'company';
+  instagramCompetitorId = '';
+  instagramCompetitorName = '';
+  instagramSuggestions: any[] = [];
+  instagramSearching = false;
+  instagramSearchError = '';
+  instagramManualEntry = false;
+  instagramAccountSaving = false;
+  instagramAccountNotice = '';
   country = 'India';
   state = '';
   city = '';
@@ -50,12 +59,34 @@ export class AgentsComponent implements OnInit {
       next: ({ agents, options }) => {
         this.agents = agents || [];
         this.options = options || this.options;
+        const requestedAgent = this.route.snapshot.queryParamMap.get('agent');
+        const requestedCompetitorId = this.route.snapshot.queryParamMap.get('competitorId');
         this.selectedAgentName = this.agents.find(
+          (agent) => agent.name === requestedAgent && agent.independent_run_supported,
+        )?.name || this.agents.find(
           (agent) => agent.available && agent.independent_run_supported,
         )?.name || this.agents[0]?.name || '';
+        const selectedCompetitor = (this.options.competitors || []).find(
+          (competitor: any) => competitor.id === requestedCompetitorId,
+        );
+        if (selectedCompetitor) {
+          this.selectedCompetitorIds.add(selectedCompetitor.id);
+          this.companyContextId = selectedCompetitor.company_context_id || '';
+          this.objective = `Review ${selectedCompetitor.name} using its approved competitor information.`;
+          if (requestedAgent === 'instagram') {
+            this.instagramAccountMode = 'competitor';
+            this.instagramUsername = selectedCompetitor.instagram_username || '';
+            this.instagramCompetitorId = selectedCompetitor.id;
+            this.instagramCompetitorName = selectedCompetitor.name;
+            this.instagramManualEntry = false;
+          }
+        }
         this.setDefaultFocus();
         this.loading = false;
         this.cdr.detectChanges();
+        if (this.instagramCompetitorId && !this.instagramUsername) {
+          this.findInstagramSuggestions();
+        }
       },
       error: (error) => {
         this.loading = false;
@@ -101,6 +132,7 @@ export class AgentsComponent implements OnInit {
     const agent = this.selectedAgent;
     if (!agent?.available || !agent.independent_run_supported || this.submitting) return false;
     if (this.usesInstagram) {
+      if (this.instagramCompetitorId && (this.instagramManualEntry || !this.instagramUsername)) return false;
       return !!this.companyContextId && (this.instagramAccountMode === 'company'
         || /^[a-zA-Z0-9._]{1,30}$/.test(this.instagramUsername.trim().replace(/^@/, '')));
     }
@@ -115,6 +147,11 @@ export class AgentsComponent implements OnInit {
     }
     if (this.objective.trim().length < 8) return false;
     if (!this.companyContextId && !this.selectedCompetitorIds.size && !this.selectedSourceIds.size) return false;
+    if (agent.name === 'crawler' && this.selectedCompetitorIds.size) {
+      const selected = (this.options.competitors || []).filter((item: any) => this.selectedCompetitorIds.has(item.id));
+      return selected.length === this.selectedCompetitorIds.size
+        && selected.every((item: any) => (item.approved_crawl_urls || []).length > 0);
+    }
     if (agent.name === 'crawler' && (!this.companyContextId || !this.selectedSourceIds.size)) return false;
     return true;
   }
@@ -138,6 +175,72 @@ export class AgentsComponent implements OnInit {
   toggleSelection(target: Set<string>, id: string): void {
     if (target.has(id)) target.delete(id);
     else target.add(id);
+  }
+
+  findInstagramSuggestions(): void {
+    if (!this.instagramCompetitorId || this.instagramSearching) return;
+    this.instagramSearching = true;
+    this.instagramSearchError = '';
+    this.instagramAccountNotice = '';
+    this.instagramSuggestions = [];
+    this.instagramManualEntry = false;
+    this.api.suggestCompetitorInstagramAccounts(this.instagramCompetitorId).subscribe({
+      next: (response) => {
+        this.instagramSuggestions = response?.items || [];
+        this.instagramSearching = false;
+        if (!this.instagramSuggestions.length) this.instagramManualEntry = true;
+        this.cdr.detectChanges();
+      },
+      error: (error) => {
+        this.instagramSearching = false;
+        this.instagramSearchError = this.readError(error);
+        this.instagramManualEntry = true;
+        this.cdr.detectChanges();
+      },
+    });
+  }
+
+  rejectInstagramSuggestion(username: string): void {
+    this.instagramSuggestions = this.instagramSuggestions.filter((item) => item.username !== username);
+    this.instagramUsername = '';
+    this.instagramManualEntry = true;
+    this.cdr.detectChanges();
+  }
+
+  approveInstagramSuggestion(suggestion: any): void {
+    this.saveInstagramUsername(suggestion.username, `Instagram account @${suggestion.username} approved.`);
+  }
+
+  saveManualInstagramUsername(): void {
+    const username = this.instagramUsername.trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9._]{1,30}$/.test(username)) {
+      this.instagramSearchError = 'Enter a valid Instagram username.';
+      return;
+    }
+    this.saveInstagramUsername(username, `Instagram account @${username} saved.`);
+  }
+
+  private saveInstagramUsername(username: string, notice: string): void {
+    if (!this.instagramCompetitorId || this.instagramAccountSaving) return;
+    this.instagramAccountSaving = true;
+    this.instagramSearchError = '';
+    this.api.updateCompetitor(this.instagramCompetitorId, {
+      profile: { instagram_username: username },
+    }).subscribe({
+      next: (competitor) => {
+        this.instagramUsername = competitor?.profile?.instagram_username || username;
+        this.instagramSuggestions = [];
+        this.instagramManualEntry = false;
+        this.instagramAccountNotice = notice;
+        this.instagramAccountSaving = false;
+        this.cdr.detectChanges();
+      },
+      error: (error) => {
+        this.instagramAccountSaving = false;
+        this.instagramSearchError = this.readError(error);
+        this.cdr.detectChanges();
+      },
+    });
   }
 
   changeCompanyContext(): void {

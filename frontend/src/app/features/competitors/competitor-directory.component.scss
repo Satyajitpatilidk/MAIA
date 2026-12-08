@@ -135,8 +135,36 @@
 
 .actions-cell {
   display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: 8px;
   white-space: nowrap;
+}
+
+.primary-actions,
+.agent-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.agent-actions {
+  padding-top: 2px;
+}
+
+.agent-action {
+  width: 32px;
+  height: 30px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.agent-action svg {
+  width: 17px;
+  height: 17px;
 }
 
 .card-grid {
@@ -175,10 +203,12 @@
 }
 
 .card-foot {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
   margin-top: auto;
   padding-top: 10px;
   border-top: 1px solid var(--misa-border);
-  justify-content: space-between;
 }
 
 .empty-box {

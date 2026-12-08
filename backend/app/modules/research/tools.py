@@ -20,6 +20,7 @@ from app.db.revision13.models import (
     CompanyWebsiteSource,
     Competitor,
     ResearchToolExecution,
+    SourceUrlApproval,
 )
 from app.db.session import session_scope
 
@@ -37,6 +38,10 @@ class SourceInput(StrictToolModel):
 
 
 class CompetitorInput(StrictToolModel):
+    competitor_id: uuid.UUID
+
+
+class CompetitorUrlsInput(StrictToolModel):
     competitor_id: uuid.UUID
 
 
@@ -172,6 +177,31 @@ def _read_competitor(args: dict[str, Any], scope: ResearchScope) -> dict[str, An
         }
 
 
+def _list_approved_competitor_urls(args: dict[str, Any], scope: ResearchScope) -> dict[str, Any]:
+    competitor_id = args["competitor_id"]
+    if competitor_id not in scope.competitor_ids:
+        raise ToolFailure("TOOL_SCOPE_DENIED", "The competitor was not selected for this research job.")
+    with session_scope() as db:
+        competitor = db.scalar(
+            select(Competitor).where(
+                Competitor.id == competitor_id,
+                Competitor.owner_user_id == scope.owner_user_id,
+                Competitor.approval_status == "APPROVED",
+            )
+        )
+        if competitor is None:
+            raise ToolFailure("TOOL_SCOPE_DENIED", "The approved competitor is unavailable.")
+        approvals = db.scalars(
+            select(SourceUrlApproval).where(
+                SourceUrlApproval.owner_user_id == scope.owner_user_id,
+                SourceUrlApproval.competitor_id == competitor_id,
+                SourceUrlApproval.scope == "COMPETITOR_CRAWL",
+                SourceUrlApproval.status == "APPROVED",
+            ).order_by(SourceUrlApproval.approved_at)
+        ).all()
+        return {"data": {"urls": [{"id": str(item.id), "url": item.url} for item in approvals]}}
+
+
 class ResearchToolRegistry:
     """Runs only registered, read-only tools over IDs selected by the owner."""
 
@@ -200,6 +230,14 @@ class ResearchToolRegistry:
                 ResearchToolOutput,
                 timeout_seconds,
                 _read_competitor,
+            ),
+            "list_approved_competitor_urls": ToolDefinition(
+                "list_approved_competitor_urls",
+                "List only explicitly approved crawl URLs for a selected approved competitor.",
+                CompetitorUrlsInput,
+                ResearchToolOutput,
+                timeout_seconds,
+                _list_approved_competitor_urls,
             ),
         }
 

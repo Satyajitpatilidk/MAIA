@@ -57,6 +57,7 @@ COMPETITOR_PROFILE_FIELDS = {
     "founded_year",
     "market_positioning",
     "differentiators",
+    "instagram_username",
 }
 
 
