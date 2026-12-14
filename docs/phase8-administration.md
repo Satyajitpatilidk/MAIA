@@ -34,3 +34,7 @@ Phase 8 uses the existing MISA identity, ownership, audit and research infrastru
 ## Verification boundary
 
 Disposable SQLite verifies migrations, API authorization, credential masking, fake/simulated tests, notification persistence, mocked Instagram Graph API behavior and Angular component/build behavior. It does not verify a production PostgreSQL deployment or live provider/external API credentials.
+
+## Temporary LinkedIn storage (14 December 2026)
+
+Temporary LinkedIn storage is active by default on this backend. A local SQLite sidecar stores analysis metadata and results; screenshots stay in private local storage. Records and screenshots expire after seven days, with cleanup at startup and hourly while the API runs. PostgreSQL still verifies the signed-in owner and approved competitor. The local files belong to this backend only. See [storage, cleanup and migration](hostinger-postgresql-operations.md#temporary-linkedin-storage-14-december-2026) before changing storage modes or planning migration.

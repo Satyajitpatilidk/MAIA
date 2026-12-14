@@ -1,8 +1,12 @@
 # Codex handoff — MISA
 
-**Updated:** 8 December 2026
+**Updated:** 14 December 2026
 
 **Workspace:** `C:\Users\sp222\Desktop\marketing-intelligence-saas-phase2`
+
+## Temporary LinkedIn storage (14 December 2026)
+
+Temporary LinkedIn storage is active by default on this backend. A local SQLite sidecar stores analysis metadata and results; screenshots stay in private local storage. Records and screenshots expire after seven days, with cleanup at startup and hourly while the API runs. PostgreSQL still verifies the signed-in owner and approved competitor. The local files belong to this backend only. See [storage, cleanup and migration](hostinger-postgresql-operations.md#temporary-linkedin-storage-14-december-2026) before changing storage modes or planning migration.
 
 ## Current task status
 
@@ -78,3 +82,13 @@ From `frontend`:
 npm test -- --watch=false --include=src/app/features/research/post-analysis-report.component.spec.ts --include=src/app/features/research/instagram-review.component.spec.ts
 npm run build
 ```
+
+## Website Intelligence Explorer plan
+
+13 December 2026. Start with one approved landing page. Save discovered links locally and require explicit selection and approval for each deeper batch. Use PostgreSQL for account, competitor and permission checks. Keep page history in local SQLite. Review Gemini suggestions against source quotes before updating a profile. See the [crawler plan](WEB-CRAWLER-REFINEMENT.md).
+
+## Crawler follow-up
+
+Monitoring, version comparisons, PDF text extraction and reviewed product, pricing and marketing quotes are implemented. See WEB-CRAWLER-REFINEMENT for limits and test results.
+
+In Brave, a signed-in Epicor run saved one approved page with 25 headings, left 206 links uncollected and showed zero failures. Monitoring stayed off.
