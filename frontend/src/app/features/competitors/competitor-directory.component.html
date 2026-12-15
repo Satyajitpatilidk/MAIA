@@ -134,7 +134,7 @@
             <tr>
               <td>
                 <div class="name-cell">
-                  <button class="name-link" type="button" (click)="openProfile(item.id)">{{ item.name }}</button>
+                  <button class="name-link" [title]="item.name" type="button" (click)="openProfile(item.id)">{{ displayName(item) }}</button>
                   @if (item.is_simulated) {
                     <span class="misa-pill simulated">SIMULATED</span>
                   }
@@ -178,7 +178,8 @@
                 </div>
                 <div class="agent-actions" aria-label="Competitor agents">
                   <a class="misa-quiet misa-small agent-action" [routerLink]="['/agents']" [queryParams]="{ agent: 'instagram', competitorId: item.id }" [attr.aria-label]="'Open Instagram agent for ' + item.name" title="Instagram agent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-                  <a class="misa-quiet misa-small agent-action" [routerLink]="['/agents']" [queryParams]="{ agent: 'crawler', competitorId: item.id }" [attr.aria-label]="'Run Web Crawler for ' + item.name" title="Run Web Crawler">🕸️</a>
+                  <a class="misa-quiet misa-small agent-action" [routerLink]="['/competitors', item.id, 'website-intelligence']" [attr.aria-label]="'Run Web Crawler for ' + item.name" title="Run Web Crawler">🕸️</a>
+                  <a class="misa-quiet misa-small agent-action linkedin-action" [routerLink]="['/competitors', item.id, 'linkedin']" [attr.aria-label]="'Analyze LinkedIn screenshots for ' + item.name" title="Analyze LinkedIn post screenshots"><span aria-hidden="true">in</span></a>
                 </div>
               </td>
             </tr>
@@ -203,7 +204,7 @@
               }
             </div>
           </div>
-          <h3>{{ item.name }}</h3>
+          <h3 [title]="item.name">{{ displayName(item) }}</h3>
           <p class="misa-muted">{{ item.industry || 'Industry not set' }} · {{ formatLocation(item.location) }}</p>
           @if (item.product_service_overlap?.length) {
             <div class="product-pills" aria-label="Product overlap">
@@ -226,7 +227,8 @@
             </div>
             <div class="agent-actions" aria-label="Competitor agents">
               <a class="misa-quiet misa-small agent-action" [routerLink]="['/agents']" [queryParams]="{ agent: 'instagram', competitorId: item.id }" [attr.aria-label]="'Open Instagram agent for ' + item.name" title="Instagram agent"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="18" height="18" rx="5" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="2"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></a>
-              <a class="misa-quiet misa-small agent-action" [routerLink]="['/agents']" [queryParams]="{ agent: 'crawler', competitorId: item.id }" [attr.aria-label]="'Run Web Crawler for ' + item.name" title="Run Web Crawler">🕸️</a>
+              <a class="misa-quiet misa-small agent-action" [routerLink]="['/competitors', item.id, 'website-intelligence']" [attr.aria-label]="'Run Web Crawler for ' + item.name" title="Run Web Crawler">🕸️</a>
+              <a class="misa-quiet misa-small agent-action linkedin-action" [routerLink]="['/competitors', item.id, 'linkedin']" [attr.aria-label]="'Analyze LinkedIn screenshots for ' + item.name" title="Analyze LinkedIn post screenshots"><span aria-hidden="true">in</span></a>
             </div>
           </div>
         </article>

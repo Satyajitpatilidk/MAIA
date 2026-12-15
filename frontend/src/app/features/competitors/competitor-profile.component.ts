@@ -81,6 +81,10 @@ export class CompetitorProfileComponent implements OnInit {
         this.loadProfile();
       }
     });
+    this.route.queryParamMap.subscribe((params) => {
+      const tab = params.get('tab');
+      if (tab === 'sources') this.activeTab = 'Sources & Evidence';
+    });
   }
 
   loadProfile(): void {

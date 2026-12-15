@@ -90,7 +90,10 @@ describe('Phase 3 Competitor Directory, Profile, and Discovery', () => {
         provideRouter(routes),
         {
           provide: ActivatedRoute,
-          useValue: { paramMap: of(convertToParamMap({ id: 'comp-1' })) },
+          useValue: {
+            paramMap: of(convertToParamMap({ id: 'comp-1' })),
+            queryParamMap: of(convertToParamMap({ tab: 'sources' })),
+          },
         },
       ],
     });
@@ -160,15 +163,10 @@ describe('Phase 3 Competitor Directory, Profile, and Discovery', () => {
     const el = fixture.nativeElement as HTMLElement;
     expect(comp.tabs.length).toBe(8);
     expect(el.querySelector('#mobile-profile-tab')).toBeTruthy();
-    expect(el.textContent).toContain('Deep research has not been run yet');
 
-    const sourcesTab = Array.from(el.querySelectorAll('button')).find(
-      (button) => button.textContent?.trim() === 'Sources & Evidence',
-    ) as HTMLButtonElement;
-    sourcesTab.click();
-    await fixture.whenStable();
-    fixture.detectChanges();
+    expect(comp.activeTab).toBe('Sources & Evidence');
     expect(el.textContent).toContain('Explicit Crawl-URL Approval');
+    expect(comp.crawlUrlInput).toBe('https://northstar.example');
     comp.approveCrawlUrl();
     const approveReq = http.expectOne('http://localhost:8000/api/v1/source-url-approvals');
     expect(approveReq.request.body.url).toBe('https://northstar.example');

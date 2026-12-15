@@ -57,3 +57,7 @@
 - Production Redis/Celery operations design
 - Final production database backup and disaster-recovery evidence
 - Additional live database compatibility certification
+
+## Website Intelligence Explorer plan
+
+13 December 2026. Start with one approved landing page. Save discovered links locally and require explicit selection and approval for each deeper batch. Use PostgreSQL for account, competitor and permission checks. Keep page history in local SQLite. Review Gemini suggestions against source quotes before updating a profile. See the [crawler plan](WEB-CRAWLER-REFINEMENT.md).

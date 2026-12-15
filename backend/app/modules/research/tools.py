@@ -23,6 +23,7 @@ from app.db.revision13.models import (
     SourceUrlApproval,
 )
 from app.db.session import session_scope
+from app.modules.companies.evidence import storage_key
 
 
 class StrictToolModel(BaseModel):
@@ -124,9 +125,12 @@ def _read_source(args: dict[str, Any], scope: ResearchScope) -> dict[str, Any]:
                 CompanyWebsiteSource.id == source_id,
                 CompanyWebsiteSource.owner_user_id == scope.owner_user_id,
                 CompanyWebsiteSource.company_context_id == scope.company_context_id,
+                CompanyWebsiteSource.approval_user_id == scope.owner_user_id,
+                CompanyWebsiteSource.status != "REVOKED",
             )
         )
-        if source is None:
+        company = db.get(CompanyContext, scope.company_context_id) if scope.company_context_id else None
+        if source is None or company is None or company.owner_user_id != scope.owner_user_id:
             raise ToolFailure("TOOL_SCOPE_DENIED", "The approved source is unavailable.")
         check = db.scalar(
             select(CompanySourceCheck)
@@ -142,6 +146,8 @@ def _read_source(args: dict[str, Any], scope: ResearchScope) -> dict[str, Any]:
             "data": {
                 "id": str(source.id),
                 "url": source.source_url,
+                "workspace": storage_key(company),
+                "approved_at": source.approved_at.timestamp(),
                 "status": check.status if check else "NOT_READ",
                 "provider_mode": check.adapter_mode if check else None,
                 "title": check.page_title if check else None,
@@ -199,7 +205,10 @@ def _list_approved_competitor_urls(args: dict[str, Any], scope: ResearchScope) -
                 SourceUrlApproval.status == "APPROVED",
             ).order_by(SourceUrlApproval.approved_at)
         ).all()
-        return {"data": {"urls": [{"id": str(item.id), "url": item.url} for item in approvals]}}
+        return {"data": {"urls": [
+            {"id": str(item.id), "url": item.url, "workspace": storage_key(competitor),
+             "approved_at": item.approved_at.timestamp()} for item in approvals
+        ]}}
 
 
 class ResearchToolRegistry:

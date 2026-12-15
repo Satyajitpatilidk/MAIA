@@ -48,3 +48,20 @@ def test_production_cors_does_not_add_loopback_aliases():
     with TestClient(app) as client:
         assert _preflight(client, "http://localhost:4200").status_code == 200
         assert _preflight(client, "http://127.0.0.1:4200").status_code == 400
+
+
+def test_database_outage_is_readable_by_the_frontend_without_exposing_details():
+    from sqlalchemy.exc import OperationalError
+    origin = "http://localhost:4200"
+    app = create_app(_settings(environment="development", origins=[origin]))
+
+    @app.get("/test-outage")
+    def outage():
+        raise OperationalError("SELECT private_column", {}, Exception("host offline"))
+
+    with TestClient(app) as client:
+        response = client.get("/test-outage", headers={"Origin":origin})
+        assert response.status_code == 503
+        assert response.headers["access-control-allow-origin"] == origin
+        assert "Database temporarily unavailable" in response.json()["detail"]
+        assert "private_column" not in response.text

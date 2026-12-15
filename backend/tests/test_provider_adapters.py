@@ -493,7 +493,7 @@ def test_research_crawler_reads_only_approved_website_source(monkeypatch):
     monkeypatch.setattr(
         agents,
         "check_approved_website",
-        lambda url: ("HEALTHY", "FIRECRAWL", "Approved title", "Visible source content.", None),
+        lambda url: ("HEALTHY", "FIRECRAWL", "Approved title", "Visible source content."),
     )
     context = AgentExecutionContext(
         owner_user_id=owner_id,

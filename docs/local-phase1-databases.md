@@ -4,6 +4,8 @@
 
 PostgreSQL is the target for new MISA deployments.
 
+The currently verified development connection uses a Windows OpenSSH local forward to the Hostinger cloud PostgreSQL host. Its observed endpoint and pending migration are recorded in [Hostinger PostgreSQL operations](hostinger-postgresql-operations.md). Do not treat `127.0.0.1:15432` as a local database: it forwards to the remote Hostinger server.
+
 Use two database roles:
 
 - Migration role: owns the MISA application schema and runs Alembic
@@ -29,7 +31,7 @@ python -m app.cli db doctor
 python -m app.cli identity bootstrap-super-admin
 ```
 
-The doctor must find the active Revision 13 revision and no missing MISA application tables. API and worker processes should receive only `APP_DATABASE_URL`.
+The doctor must find the active Revision 13 revision and no missing MISA application tables. For existing databases, the guarded migration requires backup and restore-test references from a completed rehearsal. API and worker processes should receive only `APP_DATABASE_URL`.
 
 For backup/recovery, include PostgreSQL data, `STORAGE_LOCAL_DIR` and `RESEARCH_CHECKPOINT_URL`. A native database backup alone does not verify file-backed research state or checkpoint recovery.
 

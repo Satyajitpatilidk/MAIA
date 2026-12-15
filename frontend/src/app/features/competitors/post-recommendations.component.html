@@ -1,0 +1,151 @@
+<section>
+  <small>CONTENT PLANNING</small>
+  <h2>Post Recommendations for {{company}}</h2>
+  <p>Choose the material Gemini can use to draft up to three original posts. Gemini checks the copy in a separate request and rechecks corrections once if needed. No new crawl or publishing.</p>
+  @if (error) { <p class="error" role="alert">{{error}} <button (click)="load()">Reload sources</button></p> }
+  @if (recovering) { <p role="status">Checking saved drafts for your previous request. No new generation will run.</p> }
+  @if (loading) { <p role="status">Checking available sources...</p> }
+  @else if (groups.length) {
+    <fieldset [disabled]="busy || recovering">
+      <div class="line">
+        <label>Platform<select [(ngModel)]="platform"><option>LinkedIn</option><option>Instagram</option></select></label>
+        <label class="stretch">What should this post achieve?
+          <textarea class="goal" rows="2" maxlength="600" [(ngModel)]="goal" (ngModelChange)="suggestions=undefined"></textarea>
+        </label>
+      </div>
+      <div class="bar">
+        <h3>Source material &middot; {{selected.size}} of {{available}} selected</h3>
+        <button (click)="suggest()" [disabled]="!goal.trim()">Suggest sources</button>
+        <button (click)="load()">Refresh sources</button>
+        <button (click)="selected.clear()">Clear selection</button>
+      </div>
+      @if (available>80) { <p>Choose up to 80 excerpts. Group selection stops at 80.</p> }
+      <p>Only checked excerpts, their labels and URLs, your company name, platform and goal go to Gemini. Review private details before including them.</p>
+      @if (suggestions; as matches) {
+        <h4>Matches for your goal</h4>
+        <p>Ranked by matching words in available excerpts. Check the ones to include.</p>
+        @for (match of matches; track match.id) {
+          <label class="source">
+            <input type="checkbox" [checked]="selected.has(match.id)" [disabled]="!selected.has(match.id) && selected.size>=80"
+              (change)="toggle([match.id],$any($event.target).checked)"/>
+            <b>{{sources[match.id].label}}</b> &middot; {{sources[match.id].group}}
+            @if (sources[match.id].private) { <strong> &middot; Private</strong> }
+            <span>{{sources[match.id].own?'Company':'Inspiration only'}} &middot; {{match.terms.join(', ')}}</span>
+            <span>{{sources[match.id].text}}</span>
+          </label>
+        } @empty { <p>No matching excerpts. Try a product, audience or problem in your goal.</p> }
+      }
+      @for (note of notes; track note) { <p>{{note}}</p> }
+      @for (group of groups; track group.name) {
+        <details>
+          <summary>{{group.name}} &middot; {{count(group.ids)}} / {{group.ids.length}}</summary>
+          <div class="line">
+            <button (click)="toggle(group.ids,true)">Select group</button>
+            <button (click)="toggle(group.ids,false)">Clear group</button>
+          </div>
+          @for (id of group.ids; track id) {
+            <label class="source">
+              <input type="checkbox" [checked]="selected.has(id)" [disabled]="!selected.has(id) && selected.size>=80"
+                (change)="toggle([id],$any($event.target).checked)"/>
+              <b>{{sources[id].label}}</b> @if (sources[id].private) { <strong> &middot; Private</strong> }
+              <span>{{sources[id].url}}</span>
+              <span>{{sources[id].text}}</span>
+            </label>
+          }
+        </details>
+      }
+      <div class="line">
+        @if (!hasOwn) { <p>Select at least one company profile, offering, audience or own website excerpt.</p> }
+        <button class="primary" [disabled]="!hasOwn || busy || !goal.trim()" (click)="generate()">
+          {{busy?'Drafting and checking claims...':'Generate '+platform+' ideas'}}
+        </button>
+      </div>
+    </fieldset>
+  } @else if (!error) {
+    <p>Add company information, an offering or a website page to create your first brief.</p>
+  }
+</section>
+@if (active; as run) {
+  <section>
+    @if (error || busy) { <strong>Previously saved drafts</strong> }
+    <div class="bar">
+      <h2>{{run.platform}} drafts</h2>
+      <select aria-label="Recent drafts" [ngModel]="active" (ngModelChange)="active=$event; copied=''">
+        @for (r of runs; track r.id) { <option [ngValue]="r">{{r.platform}} &middot; {{r.at*1000 | date:'medium'}}</option> }
+      </select>
+    </div>
+    <p>{{run.goal}}</p>
+    <p>{{run.source_count}} selected sources &middot; {{run.model}} &middot; {{run.prompt}}</p>
+    <p>Review claims before posting. Copy checks current source permissions. Customer stories and numbers require exact approved proof. The latest 20 sets of drafts stay on this backend.</p>
+    @for (idea of run.items; track $index) {
+      <aside>
+        <small>{{ $index+1 }} &middot; {{idea.format}}</small>
+        <h3>{{idea.title}}</h3>
+        <p>For {{idea.audience}}</p>
+        <div class="draft">
+          <b>{{idea.hook}}</b>
+          <p>{{idea.caption}}</p>
+          <b>{{idea.cta}}</b>
+        </div>
+        @if (issue(idea); as warning) { <p class="error">{{warning}}</p> }
+        @if (idea.claims?.length) {
+          @if (!issue(idea)) {
+            <details class="verification" open>
+              <summary>Gemini claim review &middot; {{idea.claims?.length}} sentences</summary>
+              <p>Verified means supported by the cited company material. Review the evidence before approving.</p>
+              @for (change of idea.corrections; track $index) {
+                <div class="claim">
+                  <span class="verdict" [attr.data-status]="change.status">{{verdicts[change.status]}}</span>
+                  <strong> Corrected and rechecked &middot; {{change.field}}</strong>
+                  <p>{{change.reason}}</p><p>Revised wording &middot; {{change.replacement}}</p>
+                </div>
+              }
+              @for (claim of idea.claims; track $index) {
+                <div class="claim">
+                  <span class="verdict" [attr.data-status]="claim.status">{{verdicts[claim.status]}}</span>
+                  <strong> {{claim.field}}</strong>
+                  <p>{{claim.text}}</p>
+                  <small>{{claim.reason}}</small>
+                  @if (claim.source_id && sources[claim.source_id]; as source) {
+                    <blockquote>{{claim.quote}}<br><b>{{source.label}}</b></blockquote>
+                  }
+                </div>
+              }
+            </details>
+            @if (idea.approved_at) { <p>Approved {{idea.approved_at*1000 | date:'medium'}}</p> }
+          }
+        } @else {
+          <p>Earlier draft &middot; No Gemini claim review. Generate a new draft to run verification.</p>
+        }
+        <button [disabled]="loading || busy || !!checking || !!issue(idea)" (click)="copy(idea)">
+          {{checking===idea?'Checking evidence...':copied===idea.caption?'Copied':idea.claims?.length && !idea.approved_at?'Approve and copy':'Copy post'}}
+        </button>
+        @if (idea.quality; as quality) {
+          <details>
+            <summary>Draft checklist &middot; {{quality.score}}/100</summary>
+            <p>Each check earns 20 points. Checks cover current company sources, evidence rules, originality, hook length and a focused call to action.</p>
+            @for (check of quality.review; track check) { <p>Review &middot; {{check}}</p> }
+            <p>This score does not predict engagement.</p>
+          </details>
+        }
+        <div class="line" role="group" aria-label="Draft feedback">
+          @for (choice of ['useful','revise','dismiss']; track choice) {
+            <button [disabled]="!!saving || busy || loading" [attr.aria-pressed]="idea.feedback===choice"
+              (click)="feedback(idea,choice)">{{choice}}</button>
+          }
+        </div>
+        <h4>Visual direction</h4><p>{{idea.visual}}</p>
+        <h4>Why this idea</h4><p>{{idea.rationale}}</p>
+        <strong>Track {{idea.metric}}</strong>
+        <details>
+          <summary>Supporting sources ({{idea.source_ids.length}})</summary>
+          @for (id of idea.source_ids; track id) {
+            @if (sources[id]; as source) {
+              <p><b>{{source.group}} &middot; {{source.label}}</b><br>{{source.url}}<br>{{source.text}}</p>
+            } @else { <p>Source changed or unavailable. Recheck this draft before use.</p> }
+          }
+        </details>
+      </aside>
+    }
+  </section>
+}

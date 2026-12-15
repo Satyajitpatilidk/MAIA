@@ -43,7 +43,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_CONFIG = BACKEND_DIR / "alembic_revision13.ini"
 VERSION_TABLE = "misa_alembic_version"
 APP_TABLES = set(Revision13Base.metadata.tables)
-MIGRATION_HEAD = "r13_0012"
+MIGRATION_HEAD = "r13_0013"
 ADOPTION_GATE = {
     "confirmation": "r13_0001",
     "backup_reference": "BACKUP-TEST-123",
@@ -636,7 +636,7 @@ def test_live_compatible_schema_adoption_preserves_records(dialect_name: str, mo
                     "(id, username, user_role, login_id, password_hash, is_active, datecreated, datetimepc) "
                     "VALUES (:id, 'Adopt Live', 'USER', :login, 'test-hash', 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)"
                 ),
-                {"id": str(user_id), "login": f"adopt-{user_id.hex}"},
+                {"id": user_id.hex if dialect_name == "mysql" else str(user_id), "login": f"adopt-{user_id.hex}"},
             )
         with pytest.raises(RuntimeError, match="requires backup and restore-test reference"):
             _migrate(url)
@@ -650,7 +650,7 @@ def test_live_compatible_schema_adoption_preserves_records(dialect_name: str, mo
         capsys.readouterr()
         with engine.connect() as connection:
             assert connection.scalar(text(f"SELECT version_num FROM {VERSION_TABLE}")) == MIGRATION_HEAD
-            assert connection.scalar(text("SELECT username FROM misa_user_accounts WHERE id=:id"), {"id": str(user_id)}) == "Adopt Live"
+            assert connection.scalar(text("SELECT username FROM misa_user_accounts WHERE id=:id"), {"id": user_id.hex if dialect_name == "mysql" else str(user_id)}) == "Adopt Live"
     finally:
         engine.dispose()
 

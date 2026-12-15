@@ -176,6 +176,11 @@ def test_independent_discovery_session_mock_execution_and_approval_lifecycle(cli
     comp_id = approved_payload["competitor"]["id"]
     assert approved_payload["competitor"]["approval_status"] == "APPROVED"
     assert approved_payload["competitor"]["is_simulated"] is True
+    assert approved_payload["competitor"]["website"] == first_cand["website"]
+    assert approved_payload["competitor"]["industry"] == first_cand["industry"]
+    assert approved_payload["competitor"]["location"] == first_cand["location"]
+    assert approved_payload["competitor"]["product_service_overlap"] == first_cand["product_service_overlap"]
+    assert approved_payload["competitor"]["products_services"] == []
 
     # Crawl URL approvals remain empty until explicitly approved by user
     assert client.get(f"/api/v1/source-url-approvals?competitor_id={comp_id}", headers=owner_headers).json() == []

@@ -23,7 +23,7 @@ The active system is MISA, implemented as an Angular frontend and FastAPI modula
 - Notification records and filtering
 - Audit events and account lifecycle history
 - Provider, integration and agent configuration records
-- Migrations `r13_0001` through `r13_0012`
+- Migrations `r13_0001` through `r13_0013`
 
 The password recovery command is an operator utility, not a self-service reset. It runs with the migration/operator database connection and creates an audit event.
 
@@ -116,7 +116,7 @@ Active migration chain:
 ```text
 backend/alembic_revision13
 misa_alembic_version
-r13_0001 ... r13_0012
+r13_0001 ... r13_0013
 ```
 
 The database doctor is read-only. It reports application namespace, migration revision and schema state. The migration command is explicit and does not run automatically at API startup.
@@ -127,7 +127,11 @@ python -m app.cli db migrate --confirm-main-misa
 python -m app.cli db doctor
 ```
 
-Before a main database migration, use a native backup/restore rehearsal and explicit approval. Existing application-shaped schemas must be reviewed; MISA migrations do not automatically rename or overwrite unrelated records.
+Before a main database migration, use a native backup/restore rehearsal and explicit approval. Existing application-shaped schemas must be reviewed; MISA migrations do not automatically rename or overwrite unrelated records. The currently connected Hostinger database is documented in [Hostinger PostgreSQL operations](hostinger-postgresql-operations.md): the active revision was `r13_0012` when checked on 12 December 2026, so `r13_0013` remains pending until the required backup and restore-test evidence is recorded and the guarded migration runs.
+
+### Temporary LinkedIn storage (14 December 2026)
+
+Temporary local storage is enabled with seven-day expiry. PostgreSQL still controls account access and competitor ownership. See [storage, cleanup and migration](hostinger-postgresql-operations.md#temporary-linkedin-storage-14-december-2026).
 
 ## Current verification boundary
 
@@ -169,3 +173,27 @@ Not claimed as verified:
 - Object-storage delivery
 
 Do not present skipped or mocked tests as successful live verification.
+
+## Website Intelligence Explorer (13 December 2026)
+
+The directory crawler opens a dedicated workspace. Each batch records URL approvals in PostgreSQL. Page content, links, history and Gemini reports are saved in website-explorer.sqlite3 under the backend storage directory. The workspace is scoped by owner, competitor and saved website. Changing the saved website opens a separate history. Skips are temporary. Interrupted batches can be retried after three minutes without progress. Profile updates require explicit review and can fill empty description, mission, vision, positioning and differentiator fields with verified quotes.
+
+The full backend suite passed 212 tests with 18 skipped. All 62 frontend tests passed and the production build succeeded with the existing stylesheet budget warning. A live check on an approved Epicor page found 207 same-site URLs and 25 headings. Gemini returned two recommendations. Recursive batches and profile writes were tested on fixtures. In Brave, a signed-in Epicor run saved one approved page with 25 headings, left 206 links uncollected and showed zero failures. Monitoring stayed off.
+
+### Original plan
+
+13 December 2026. Start with one approved landing page. Save discovered links locally and require explicit selection and approval for each deeper batch. Use PostgreSQL for account, competitor and permission checks. Keep page history in local SQLite. Review Gemini suggestions against source quotes before updating a profile. See the [crawler plan](WEB-CRAWLER-REFINEMENT.md).
+
+## Crawler follow-up
+
+The backend suite passed 215 tests with 18 skipped. All 63 frontend tests passed. The production build passed with an existing stylesheet warning. Live checks used two previously approved URLs. Epicor yielded 212 same-site links and 25 headings. Winsoft yielded 14 links and 12 headings. Counts can change. Tests used simulated child pages, scheduled refreshes and profile writes. No live monitoring was enabled during testing. See [features and limits](WEB-CRAWLER-REFINEMENT.md).
+
+## Website Intelligence on 14 December 2026
+
+Company Contexts and Competitor Directory share Explorer with separate approvals and storage. Seven prompt templates cover link ranking, facts, both analysis modes, research gaps, comparison and changes. See [Website Intelligence Explorer](WEB-CRAWLER-REFINEMENT.md) for review semantics and limits. 218 backend tests passed, 18 skipped and 65 frontend tests passed. No schema migration.
+
+Brave showed seven previously approved Compserv URLs, the comparison list and the existing Epicor history. Live Gemini tests used fictional company data for both analysis modes.
+
+## Post Recommendations on 14 December 2026
+
+Company Contexts now offers source selection and Gemini drafts for LinkedIn and Instagram. See the Website Intelligence guide for scope, source limits, local history and review. Gemini returned three drafts for each platform with fictional data. No posts were published.

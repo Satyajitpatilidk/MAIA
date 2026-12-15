@@ -357,6 +357,25 @@ export class ApiService {
     return this.request('POST', `/research/jobs/${encodeURIComponent(jobId)}/instagram/analyze`, payload);
   }
 
+  listLinkedInAnalyses(competitorId: string): Observable<{items:any[]; retention_days:number|null}> {
+    return this.request('GET', `/competitors/${encodeURIComponent(competitorId)}/linkedin-analysis?include_storage=true`);
+  }
+
+  createLinkedInAnalysis(competitorId: string, payload: any): Observable<any> {
+    return this.request('POST', `/competitors/${encodeURIComponent(competitorId)}/linkedin-analysis`, payload);
+  }
+
+  getLinkedInAnalysis(analysisId: string): Observable<any> {
+    return this.request('GET', `/competitors/linkedin-analyses/${encodeURIComponent(analysisId)}`);
+  }
+
+  getLinkedInAnalysisImage(analysisId: string, imageIndex: number): Observable<Blob> {
+    return this.http.get(`${this.api}/competitors/linkedin-analyses/${encodeURIComponent(analysisId)}/images/${imageIndex}`, {
+      headers: this.headers(),
+      responseType: 'blob',
+    });
+  }
+
   listResearchJobs(): Observable<ResearchJob[]> {
     return this.request('GET', '/research/jobs');
   }

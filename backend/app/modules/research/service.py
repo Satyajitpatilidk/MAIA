@@ -237,14 +237,19 @@ def create_research_job(
             [INSTAGRAM_SOURCE_REF]
             if independent_agent_name in _INSTAGRAM_AGENT_RUNNERS
             else (
-                ([f"context:{context.id}"] if context else [])
-                + (
-                    [company_website_reference(request.company_snapshot.website)]
-                    if request.company_snapshot is not None
-                    else []
-                )
-                + [f"competitor:{item}" for item in request.competitor_ids]
+                [f"competitor:{item}" for item in request.competitor_ids]
                 + [f"website:{item}" for item in request.source_ids]
+                if independent_agent_name == "crawler"
+                else (
+                    ([f"context:{context.id}"] if context else [])
+                    + (
+                        [company_website_reference(request.company_snapshot.website)]
+                        if request.company_snapshot is not None
+                        else []
+                    )
+                    + [f"competitor:{item}" for item in request.competitor_ids]
+                    + [f"website:{item}" for item in request.source_ids]
+                )
             )
         )
         if independent_agent_name == "crawler" and request.competitor_ids:

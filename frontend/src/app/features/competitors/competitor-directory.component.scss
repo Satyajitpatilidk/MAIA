@@ -167,6 +167,13 @@
   height: 17px;
 }
 
+.linkedin-action {
+  color: #0a66c2;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+
 .card-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
@@ -289,4 +296,13 @@
   .three-col {
     grid-template-columns: 1fr;
   }
+}
+
+.misa-table-wrap {overflow-x:auto}
+.name-link {max-width:20rem; white-space:normal; overflow-wrap:anywhere; text-align:left}
+.primary-actions, .agent-actions {flex-wrap:wrap}
+@media (max-width: 767px) {
+  .actions-cell {min-width:9rem}
+  .agent-action {min-width:40px; min-height:40px}
+  .name-link {min-width:8rem}
 }

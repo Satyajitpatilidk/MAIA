@@ -23,7 +23,7 @@ def upgrade() -> None:
     with op.batch_alter_table("misa_company_website_sources") as batch_op:
         batch_op.add_column(sa.Column("source_url_hash", sa.String(length=64), nullable=True))
         batch_op.drop_constraint("uq_misa_web_source_url", type_="unique")
-    if connection.dialect.name == "mssql":
+    if connection.dialect.name in ("mssql", "mysql"):
         op.alter_column(
             "misa_company_website_sources",
             "source_url",

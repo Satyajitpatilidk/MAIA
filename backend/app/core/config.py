@@ -234,6 +234,7 @@ class Settings(BaseSettings):
     CORS_ORIGINS: list[str] = ["http://localhost:4200"]
     # Files go to a local folder until object storage is added (Phase 7)
     STORAGE_LOCAL_DIR: str = "storage_data"
+    LINKEDIN_STORAGE: Literal["temporary", "database"] = "temporary"
     FILE_MAX_UPLOAD_BYTES: int = Field(default=25 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     ENVIRONMENT: str = Field(
         default="development",

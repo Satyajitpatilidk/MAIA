@@ -111,6 +111,19 @@ class CompetitorDiscoveryProvider(Protocol):
     def discover_tier(self, request: DiscoveryTierRequest) -> DiscoveryTierResult: ...
 
 
+def directory_name(title: str, host: str) -> str:
+    """Prefer an explicit matching brand segment and preserve the page title as evidence."""
+    parts = re.split(r"\s+[|\-\u2013\u2014]\s+|\s*\|\s*", title.strip())
+    labels = {re.sub(r"[^a-z0-9]", "", label.lower()) for label in host.split(".")[:-1]
+              if len(label) > 2 and label.lower() != "www"}
+    for part in reversed(parts):
+        if re.sub(r"[^a-z0-9]", "", part.lower()) in labels:
+            return part.strip()
+    if len(parts) > 1 or len(title) > 65 or re.search(r"\b(?:case study|product brochure|pricing|homepage)\b", title, re.I):
+        return host
+    return title.strip() or host
+
+
 class DiscoverySettings(BaseSettings):
     model_config = SettingsConfigDict(
         env_file=(ROOT_DIR / ".env", ROOT_DIR / ".env.discovery.local"),
@@ -300,7 +313,8 @@ class ExaDiscoveryAdapter:
                 continue
             seen.add(host)
             title = result.get("title")
-            name = (title.strip() if isinstance(title, str) else "") or host
+            page_title = title.strip() if isinstance(title, str) else ""
+            name = directory_name(page_title, host)
             highlights = result.get("highlights")
             excerpt = "\n".join(
                 item.strip() for item in highlights if isinstance(item, str) and item.strip()
@@ -312,7 +326,7 @@ class ExaDiscoveryAdapter:
                 classification="POTENTIAL", classification_reason="Suggested by Exa public company search.",
                 confidence=0.0, uncertainty="Competitor overlap and location have not been verified.",
                 is_simulated=False, evidence=[SimulatedEvidenceItem(
-                    source_reference=url, source_url=url, title=name[:500], excerpt=excerpt[:2000],
+                    source_reference=url, source_url=url, title=(page_title or name)[:500], excerpt=excerpt[:2000],
                     provider_mode=self.provider_mode,
                 )],
             ))

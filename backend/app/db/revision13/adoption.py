@@ -68,6 +68,9 @@ BASELINE_TABLES = set(Revision13Base.metadata.tables) - {
     "misa_report_versions",
     "misa_report_version_findings",
     "misa_report_version_files",
+    # LinkedIn screenshot analyses were added in r13_0013, after the r13_0001
+    # adoption boundary, so legacy unversioned schemas must not require this table.
+    "misa_competitor_linkedin_analyses",
 }
 _BASELINE_METADATA = MetaData(naming_convention=Revision13Base.metadata.naming_convention)
 for _table in Revision13Base.metadata.sorted_tables:

@@ -116,3 +116,9 @@ def client(engine):
             yield client
     finally:
         use_sessionmaker(None)
+
+
+@pytest.fixture(autouse=True)
+def isolate_linkedin_storage(monkeypatch, tmp_path):
+    from app.modules.competitors import linkedin_store
+    monkeypatch.setattr(linkedin_store, "storage_root", lambda: tmp_path)

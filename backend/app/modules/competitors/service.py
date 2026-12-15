@@ -48,6 +48,7 @@ from app.modules.competitors.discovery_provider import (
 )
 from app.modules.chat.providers import _gemini_model_id
 from app.modules.identity.access import authorize_owner_access
+from app.modules.competitors.linkedin_profiles import company_link
 
 COMPETITOR_PROFILE_FIELDS = {
     "business_description",
@@ -58,6 +59,7 @@ COMPETITOR_PROFILE_FIELDS = {
     "market_positioning",
     "differentiators",
     "instagram_username",
+    "linkedin_company_url",
 }
 
 
@@ -503,7 +505,8 @@ def build_competitor_profile_detail(db: Session, competitor: Competitor) -> dict
         "social_media": {
             "researched": False,
             "status": "NOT_RESEARCHED",
-            "platforms": ["Instagram"],
+            "platforms": ["Instagram", "LinkedIn"],
+            "linkedin_company": company_link(competitor, url_approvals),
             "accounts": [],
             "posts": [],
             "note": "Social media collection has not been run yet for this competitor.",

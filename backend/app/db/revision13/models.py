@@ -526,6 +526,36 @@ class CompetitorEvidence(Revision13Base):
     captured_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
 
 
+class CompetitorLinkedInAnalysis(Revision13Base):
+    """Private screenshot-based LinkedIn post analyses for a competitor."""
+
+    __tablename__ = "misa_competitor_linkedin_analyses"
+    __table_args__ = (
+        CheckConstraint("status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'FAILED')", name="ck_misa_linkedin_analysis_status"),
+        ForeignKeyConstraint(
+            ["owner_user_id", "competitor_id"],
+            ["misa_competitors.owner_user_id", "misa_competitors.id"],
+            name="fk_misa_linkedin_analysis_competitor_owner",
+            ondelete="CASCADE",
+        ),
+        Index("ix_misa_linkedin_analysis_owner_competitor", "owner_user_id", "competitor_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    competitor_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="QUEUED")
+    model_provider: Mapped[str] = mapped_column(String(40), nullable=False)
+    model_name: Mapped[str] = mapped_column(String(160), nullable=False)
+    prompt: Mapped[str] = mapped_column(Text, nullable=False)
+    images: Mapped[list] = mapped_column(JSON, nullable=False, default=list)
+    result: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
 class DiscoverySession(Revision13Base):
     __tablename__ = "misa_discovery_sessions"
     __table_args__ = (

@@ -20,11 +20,13 @@ from app.db.revision13.models import (
     AuditEvent,
     Competitor,
     CompetitorEvidence,
+    CompetitorLinkedInAnalysis,
     DiscoveryCandidate,
     DiscoveryCandidateDecision,
     UserAccount,
 )
 from app.db.session import get_db
+from app.modules.competitors.linkedin_profiles import normalize as normalize_linkedin
 from app.modules.competitors.service import (
     COMPETITOR_PROFILE_FIELDS,
     build_competitor_profile_detail,
@@ -44,6 +46,7 @@ from app.modules.competitors.discovery_provider import (
     ProviderUnavailableError,
     search_instagram_accounts,
 )
+from app.modules.files.storage import get_file_storage
 
 router = APIRouter(prefix="/api/v1/competitors", tags=["Competitor Directory"])
 
@@ -60,6 +63,10 @@ def _merge_competitor_profile(incoming: dict[str, Any], existing: dict[str, Any]
     for key, value in incoming.items():
         if isinstance(value, str):
             value = value.strip() or None
+        if key == "linkedin_company_url" and value is not None:
+            value = normalize_linkedin(value)
+            if not value:
+                raise HTTPException(422, "Use a company page such as https://www.linkedin.com/company/example/")
         if key == "instagram_username" and value is not None:
             if not isinstance(value, str):
                 raise HTTPException(status_code=422, detail="Instagram username must be text")
@@ -232,7 +239,19 @@ def get_competitor_profile(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     row = load_competitor_for_read(db, competitor_id, actor)
-    return build_competitor_profile_detail(db, row)
+    detail = build_competitor_profile_detail(db, row)
+    evidence = [e for e in detail["sources_evidence"]["evidence"] if e["provider_mode"] == "WEBSITE"]
+    detail["website_quotes"] = {field: [e for e in evidence if e["title"] == field]
+                                 for field in ("pricing", "target_audience", "marketing", "customer_proof", "social_media")}
+    if row.owner_user_id == actor.id:
+        from app.modules.competitors.explorer import store
+        with store(f"{actor.id}/{row.id}/{row.website or ''}") as (state, _):
+            pages = [p["url"] for p in state["pages"].values() if p["versions"]]
+            detail["website_history"] = state["history"][:50]
+            if pages:
+                detail["website_analysis"].update(researched=True, status="COLLECTED", pages=pages,
+                    note="Open Website Explorer for locally saved pages, evidence and analysis.")
+    return detail
 
 
 @router.post("/{competitor_id}/instagram-suggestions")
@@ -413,6 +432,13 @@ def delete_competitor(
     db: Session = Depends(get_db),
 ) -> Response:
     row = load_competitor_for_write(db, competitor_id, actor)
+    analyses = db.scalars(select(CompetitorLinkedInAnalysis).where(
+        CompetitorLinkedInAnalysis.owner_user_id == actor.id,
+        CompetitorLinkedInAnalysis.competitor_id == row.id,
+    )).all()
+    image_keys = [image["storage_key"] for analysis in analyses for image in (analysis.images or [])]
+    for analysis in analyses:
+        db.delete(analysis)
     _audit(db, actor, row, "competitor.deleted")
     db.execute(
         update(DiscoveryCandidate)
@@ -432,4 +458,7 @@ def delete_competitor(
     )
     db.delete(row)
     db.commit()
+    storage = get_file_storage()
+    for key in image_keys:
+        storage.delete(key)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

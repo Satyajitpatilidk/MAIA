@@ -550,18 +550,27 @@ def test_independent_agent_run_creates_an_owner_scoped_single_agent_job(
         "id": approval.json()["id"],
         "url": "https://northwind.example/about",
     }]
+    crawler_context = CompanyContext(
+        owner_user_id=owner.id,
+        name="Research Context",
+        website="https://our-company.example",
+        version=1,
+    )
+    db_session.add(crawler_context)
+    db_session.commit()
     monkeypatch.setenv("FIRECRAWL_API_KEY", "test-firecrawl-key")
     monkeypatch.setenv("WEBSITE_FETCH_PROVIDER", "auto")
     monkeypatch.setattr(
         research_agents,
         "check_approved_website",
-        lambda _url: ("HEALTHY", "MOCK", "Northwind", "Approved competitor content.", None),
+        lambda _url: ("HEALTHY", "MOCK", "Northwind", "Approved competitor content."),
     )
     crawler = client.post(
         "/api/v1/research/agents/crawler/run",
         headers=headers,
         json={
             "objective": "Review this competitor website",
+            "company_context_id": str(crawler_context.id),
             "competitor_ids": [str(competitor.id)],
             "research_focus": ["Market positioning"],
         },

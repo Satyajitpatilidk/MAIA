@@ -1,0 +1,32 @@
+main{max-width:1240px;margin:auto;padding:28px 4%;color:var(--misa-text);overflow-wrap:anywhere}
+.bar,.line,.stats,article{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.bar,.stats{justify-content:space-between}
+section,header,aside{padding:22px;border:1px solid var(--misa-border);background:var(--misa-surface);border-radius:16px;margin:16px 0}
+header{background:linear-gradient(115deg,var(--misa-surface) 40%,var(--misa-accent-bg))}
+small,strong,a,.title{color:var(--misa-accent-text);font-weight:700}
+small{letter-spacing:1px}
+h1,h2,h3{margin:6px 0}
+.stats{margin-top:22px;border-top:1px solid var(--misa-border);padding-top:15px}
+.stats b{display:block;font-size:24px;color:var(--misa-text)}
+.line,details,label{display:flex;margin:14px 0}
+label,details,.goal{display:block}
+summary{cursor:pointer}
+input,select,button{background:var(--misa-input-bg);color:inherit;border:1px solid var(--misa-border);border-radius:9px;padding:10px;font:inherit;max-width:100%}
+button{cursor:pointer;font-weight:600}
+button:hover,.active,aside,.rank{background:var(--misa-accent-bg);color:var(--misa-accent-text)}
+button:disabled{opacity:.5;cursor:default}
+.primary,.primary:hover{margin-left:auto;background:#5946c6;color:white}
+.stretch,article>div{flex:1;min-width:140px}
+.goal,progress{width:100%;box-sizing:border-box;margin-top:7px}
+.rows{max-height:65vh;overflow:auto}
+article{padding:12px 6px;border-bottom:1px solid var(--misa-border)}
+article,p,.stats,details{font-size:14px;color:var(--misa-text-secondary);line-height:1.6}
+.title{border:0;text-align:left;padding:3px;background:none;color:var(--misa-text)}
+.good{color:#15966e}
+.error{color:#cf4949}
+.close{float:right}
+pre{max-height:320px;overflow:auto;white-space:pre-wrap;color:var(--misa-text)}
+@media(max-width:700px){main,section{padding:12px}article>div{flex-basis:80%}.stats>div{width:45%}}
+
+.gap {padding:6px 12px;border-radius:20px;background:var(--misa-accent-bg);color:var(--misa-accent-text)}
+blockquote {margin:12px 0;border-left:3px solid var(--misa-accent-text);padding:6px 16px;color:var(--misa-text);white-space:pre-wrap}

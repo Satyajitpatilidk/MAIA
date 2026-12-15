@@ -1,0 +1,156 @@
+<div class="linkedin-page">
+  <div class="topline">
+    <a class="back-link" routerLink="/competitors">← Competitor Directory</a>
+    <span class="eyebrow">COMPETITOR POST ANALYSIS</span>
+  </div>
+
+  @if (error) { <div class="message error" role="alert">{{ error }}</div> }
+  @if (notice) { <div class="message success" role="status">{{ notice }}</div> }
+
+  <section class="hero panel">
+    <span class="in-mark" aria-hidden="true">in</span>
+    <div>
+      <p class="eyebrow">LINKEDIN SCREENSHOT ANALYSIS</p>
+      <h1>{{ competitorName }}</h1>
+      <p class="muted">Add screenshots of one LinkedIn post. Gemini analyzes only what is visible in the images.</p>
+    </div>
+  </section>
+
+  @if (profileLoaded) {
+    <section class="panel profile-link" aria-label="LinkedIn company page">
+      <div>
+        <h2>LinkedIn company page</h2>
+        @if (profileUrl) {
+          <a class="profile-url" [href]="profileUrl" target="_blank" rel="noopener noreferrer">{{profileUrl}} &#8599;</a>
+          <p class="muted">{{linkSource}}</p>
+        } @else {
+          <p class="muted">No matching company link yet. Find the company on LinkedIn and save its page here.</p>
+        }
+      </div>
+      <div class="link-actions">
+        @if (profileUrl) {
+          <a class="open-posts" [href]="profileUrl+'posts/'" target="_blank" rel="noopener noreferrer">Open posts &#8599;</a>
+        } @else {
+          <a class="open-posts" [href]="searchUrl" target="_blank" rel="noopener noreferrer">Find on LinkedIn &#8599;</a>
+        }
+        @if (!editingLink) {
+          <button type="button" (click)="linkDraft=profileUrl;editingLink=true;linkError=''">{{profileUrl?'Edit link':'Add link'}}</button>
+        }
+      </div>
+      @if (editingLink) {
+        <div class="link-editor">
+          <label class="field-label" for="company-url">Company page URL</label>
+          <input id="company-url" type="url" class="control" placeholder="https://www.linkedin.com/company/example/" [(ngModel)]="linkDraft"/>
+          <div class="link-actions">
+            <button type="button" [disabled]="savingLink || !linkDraft.trim()" (click)="saveProfileLink()">Save link</button>
+            <button type="button" [disabled]="savingLink" (click)="editingLink=false;linkError=''">Cancel</button>
+          </div>
+        </div>
+      }
+    </section>
+  }
+  @if (linkError) { <p class="message error" role="alert">{{linkError}}</p> }
+  @if (loading) {
+    <section class="panel" role="status">Checking screenshot storage...</section>
+  } @else if (!storageReady) {
+    <section class="panel"><button type="button" class="run-button" (click)="loadHistory()">Retry connection</button></section>
+  } @else {
+    @if (retentionDays) {
+      <p class="message" role="status">Temporary storage &middot; Screenshots, prompts and results expire after {{retentionDays}} days on this backend. Save anything you need before it expires.</p>
+    }
+    <section class="panel setup-panel">
+      <div class="section-heading">
+        <span class="step">1</span>
+        <div>
+          <h2>Choose the analysis prompt</h2>
+          <p class="muted">Review and edit the prompt before sending screenshots to Gemini.</p>
+        </div>
+      </div>
+      <label class="field-label" for="prompt-template">Prompt template</label>
+      <select id="prompt-template" class="control" [(ngModel)]="promptTemplate" (ngModelChange)="usePromptTemplate($event)">
+        <option value="recommended">Full post analysis (recommended)</option>
+        <option value="message">Messaging and positioning</option>
+        <option value="creative">Creative and format</option>
+      </select>
+      <label class="field-label prompt-label" for="analysis-prompt">Prompt sent to the model</label>
+      <textarea maxlength="12000" id="analysis-prompt" class="control prompt-area" [(ngModel)]="prompt" rows="18"></textarea>
+
+      <div class="section-heading upload-heading">
+        <span class="step">2</span>
+        <div>
+          <h2>Add screenshots for one post</h2>
+          <p class="muted">Use upload or paste. Add up to five images in the order they should be read.</p>
+        </div>
+      </div>
+      <div class="paste-box" tabindex="0" (paste)="onPaste($event)" aria-label="Paste a LinkedIn screenshot here">
+        <b>Paste a screenshot</b>
+        <span>Click this area and press Ctrl+V to paste an image from your clipboard.</span>
+      </div>
+      <label class="upload-button">
+        ＋ Upload screenshots
+        <input type="file" accept="image/png,image/jpeg,image/webp" multiple (change)="onFilesSelected($event)" />
+      </label>
+
+      @if (screenshots.length) {
+        <div class="draft-grid">
+          @for (shot of screenshots; track shot.preview; let i = $index) {
+            <article class="draft-card">
+              <img [src]="shot.preview" [alt]="'Screenshot ' + (i + 1)" />
+              <div class="draft-caption"><b>Screenshot {{ i + 1 }}</b><small>{{ shot.file.name || 'Pasted screenshot' }} · {{ shot.file.size | number }} bytes</small></div>
+              <div class="draft-actions">
+                <button type="button" [disabled]="i === 0" (click)="moveScreenshot(i, -1)" aria-label="Move screenshot earlier">↑</button>
+                <button type="button" [disabled]="i === screenshots.length - 1" (click)="moveScreenshot(i, 1)" aria-label="Move screenshot later">↓</button>
+                <button type="button" class="remove" (click)="removeScreenshot(i)">Remove</button>
+              </div>
+            </article>
+          }
+        </div>
+        <p class="muted limit-note">{{ screenshots.length }} of 5 screenshots · {{ totalScreenshotBytes | number }} of 12 MB</p>
+      }
+
+      <div class="privacy-note">Screenshots are stored privately with this competitor analysis and sent to the workspace’s configured Gemini model.</div>
+      <div class="submit-row">
+        <span class="muted">Uses the workspace’s configured Gemini model.</span>
+        <button class="run-button" type="button" [disabled]="!canSubmit || submitting" (click)="submitAnalysis()">
+          {{ submitting ? 'Starting…' : 'Analyze post' }}
+        </button>
+      </div>
+    </section>
+  }
+
+  @if (currentAnalysis?.status === 'QUEUED' || currentAnalysis?.status === 'RUNNING') {
+    <section class="panel current-run" aria-live="polite">
+      <span class="status" [class.running]="currentAnalysis.status === 'RUNNING'">{{ currentAnalysis.status }}</span>
+      <b>Screenshot analysis is running</b>
+      <p class="muted">You can leave this page. The analysis and screenshots are saved in this competitor’s history.</p>
+    </section>
+  }
+
+  @if (storageReady) {
+  <section class="history-section">
+    <div class="history-heading"><div><p class="eyebrow">SAVED ANALYSES</p><h2>Post history</h2></div><span class="muted">{{ analyses.length }} saved</span></div>
+    @for (analysis of analyses; track analysis.id) {
+      <article class="panel history-card">
+        <div class="history-top">
+          <div><span class="status" [class.running]="analysis.status === 'RUNNING' || analysis.status === 'QUEUED'">{{ analysis.status }}</span><span class="muted">{{ analysis.created_at | date:'medium' }}</span>
+          @if (analysis.expires_at) { <span class="muted">Expires {{ analysis.expires_at | date:'medium' }}</span> }</div>
+          <span class="model-name">{{ analysis.model_provider }} · {{ analysis.model_name }}</span>
+        </div>
+        <details>
+          <summary>Prompt used · {{ analysis.images?.length || 0 }} screenshot(s)</summary>
+          <pre class="saved-prompt">{{ analysis.prompt }}</pre>
+        </details>
+        @if (analysis.previewUrls?.length) {
+          <div class="history-images">
+            @for (src of analysis.previewUrls; track $index) { @if (src) { <img [src]="src" [alt]="'Saved post screenshot ' + ($index + 1)" /> } }
+          </div>
+        }
+        @if (analysis.result) { <pre class="analysis-result">{{ analysis.result }}</pre> }
+        @if (analysis.error_message) { <div class="message error">{{ analysis.error_message }}</div> }
+      </article>
+    } @empty {
+      <div class="panel empty-history">No LinkedIn screenshot analyses saved for this competitor yet.</div>
+    }
+  </section>
+  }
+</div>

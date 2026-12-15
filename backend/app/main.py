@@ -2,12 +2,15 @@
 """Create the MISA API."""
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import OperationalError, TimeoutError as DatabaseTimeout
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import health
 from app.api.v1 import accounts as v13_accounts
 from app.api.v1 import company_contexts as v13_company_contexts
+from app.api.v1 import explorer
 from app.api.v1 import competitors as v13_competitors
 from app.api.v1 import discovery as v13_discovery
 from app.api.v1 import chat as v13_chat
@@ -15,6 +18,7 @@ from app.api.v1 import research as v13_research
 from app.api.v1 import reports as v13_reports
 from app.api.v1 import auth as v13_auth
 from app.api.v1 import admin as v13_admin
+from app.api.v1 import linkedin as v13_linkedin
 from app.core.config import Settings, get_settings
 from app.core.context import RequestContextMiddleware
 from app.core.logging import setup_logging
@@ -72,7 +76,15 @@ class MetaOAuthCallbackLogRedactionMiddleware:
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    application = FastAPI(title=settings.APP_NAME)
+    application = FastAPI(title=settings.APP_NAME, lifespan=explorer.lifespan)
+    @application.exception_handler(OperationalError)
+    @application.exception_handler(DatabaseTimeout)
+    async def database_unavailable(request: Request, exc: Exception):
+        # The client must reconcile writes before resubmitting a request.
+        return JSONResponse(status_code=503, content={
+            "detail": "Database temporarily unavailable. Check the connection and reload before retrying."
+        })
+
     application.add_middleware(RequestContextMiddleware)
     application.add_middleware(
         CORSMiddleware,
@@ -87,12 +99,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(v13_auth.router)
     application.include_router(v13_accounts.router)
     application.include_router(v13_company_contexts.router)
+    application.include_router(explorer.router, prefix="/api/v1/competitors/{competitor_id:uuid}/website-intelligence")
+    application.include_router(explorer.router, prefix="/api/v1/company-contexts/{context_id:uuid}/website-intelligence")
     application.include_router(v13_competitors.router)
     application.include_router(v13_discovery.router)
     application.include_router(v13_chat.router)
     application.include_router(v13_research.router)
     application.include_router(v13_reports.router)
     application.include_router(v13_admin.router)
+    application.include_router(v13_linkedin.router)
 
     return application
 

@@ -207,3 +207,14 @@ def test_postgresql_rejects_unverified_or_ambiguous_server_urls(monkeypatch, opt
         Settings(DATABASE_URL=f"postgresql+psycopg://misa_migrator:private-password@db.example.test/misa?{options}")
 
     assert "private-password" not in str(error.value)
+
+
+@pytest.mark.parametrize("query,expected", [("", "8"), ("?connect_timeout=4", "4")])
+def test_runtime_postgres_bounds_connection_wait_without_overriding_deployment(query, expected):
+    from app.db.session import _postgresql_engine
+    engine = _postgresql_engine("", "postgresql+psycopg://app:secret@localhost/misa" + query)
+    try:
+        assert engine.url.query["connect_timeout"] == expected
+        assert engine.pool.timeout() == 8
+    finally:
+        engine.dispose()

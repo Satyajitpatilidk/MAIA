@@ -648,6 +648,13 @@ def approve_crawl_url(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    row = record_crawl_approval(body, actor, db)
+    db.commit()
+    db.refresh(row)
+    return serialize_url_approval(row)
+
+
+def record_crawl_approval(body: SourceUrlApprovalCreate, actor: CurrentUserAccount, db: Session) -> SourceUrlApproval:
     competitor = load_competitor_for_write(db, body.competitor_id, actor)
     normalized_url, url_hash = normalize_url_and_hash(body.url)
 
@@ -701,9 +708,7 @@ def approve_crawl_url(
             details={"competitor_id": str(competitor.id), "url": normalized_url, "scope": body.scope},
         )
     )
-    db.commit()
-    db.refresh(row)
-    return serialize_url_approval(row)
+    return row
 
 
 @router.post("/source-url-approvals/{approval_id}/revoke")

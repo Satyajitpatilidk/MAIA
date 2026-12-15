@@ -71,7 +71,8 @@ def upgrade() -> None:
     sa.Column('id', sa.Uuid(), nullable=False),
     sa.Column('owner_user_id', sa.Uuid(), nullable=False),
     sa.Column('company_context_id', sa.Uuid(), nullable=False),
-    sa.Column('source_url', sa.String(length=2000), nullable=False),
+    # Keep the temporary composite unique key within InnoDB's utf8mb4 limit until r13_0008.
+    sa.Column('source_url', sa.String(length=2000).with_variant(sa.String(400), 'mysql'), nullable=False),
     sa.Column('approval_user_id', sa.Uuid(), nullable=False),
     sa.Column('approved_at', app.db.revision13.base.UTCDateTime(), nullable=False),
     sa.Column('status', sa.String(length=30), nullable=False),

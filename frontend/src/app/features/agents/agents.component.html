@@ -239,7 +239,7 @@
                     }
                   </div>
                 } @else {
-                  <p class="agent-reason">Approve a crawl URL in this competitor’s <a [routerLink]="['/competitors', competitor.id]">profile</a> before running Crawler.</p>
+                  <p class="agent-reason">Review and approve the prefilled website URL in this competitor’s <a [routerLink]="['/competitors', competitor.id]" [queryParams]="{ tab: 'sources' }">Sources &amp; Evidence</a> before running Crawler.</p>
                 }
               }
             } @empty {

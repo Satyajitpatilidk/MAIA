@@ -42,6 +42,17 @@ export class CompetitorDirectoryComponent implements OnInit {
   directoryMode: 'company' | 'product' = 'company';
   product = '';
   sortBy = 'name';
+
+  displayName(item:{name:string; website?:string|null}) {
+    const name = item.name.trim();
+    if (!item.website || (name.length <= 65 && !name.includes('|'))) return name;
+    try {
+      const host = new URL(normalizeWebsiteUrl(item.website) || '').hostname.replace(/^www\./,'');
+      const labels = host.split('.').slice(0,-1).map(x=>x.replace(/-/g,''));
+      return name.split('|').map(x=>x.trim()).find(x=>x.length>2 &&
+        labels.includes(x.toLowerCase().replace(/[^a-z0-9]/g,''))) || host || name;
+    } catch { return name; }
+  }
   sortDir: 'asc' | 'desc' = 'asc';
 
   modalOpen = false;

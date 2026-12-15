@@ -29,6 +29,14 @@ describe('CompetitorDirectoryComponent', () => {
     }).compileComponents();
   });
 
+  it('keeps the original page title while showing the matching brand', () => {
+    const c = TestBed.createComponent(CompetitorDirectoryComponent).componentInstance;
+    const item = {name:'Kinetic ERP | Production Management | Epicor',website:'https://www.epicor.com/en/products/'};
+    expect(c.displayName(item)).toBe('Epicor');
+    expect(item.name).toContain('Kinetic ERP');
+    expect(c.displayName({name:'Example Solutions'})).toBe('Example Solutions');
+  });
+
   it('accepts a bare website domain and submits it with HTTPS', () => {
     const fixture = TestBed.createComponent(CompetitorDirectoryComponent);
     const component = fixture.componentInstance;
@@ -63,7 +71,7 @@ describe('CompetitorDirectoryComponent', () => {
     }));
   });
 
-  it('shows competitor-specific Instagram and Crawler links in the directory', () => {
+  it('shows competitor-specific Instagram, Crawler, and LinkedIn links in the directory', () => {
     directoryResponse = {
       items: [{
         id: 'competitor-7', name: 'Northwind', classification: 'DIRECT',
@@ -79,14 +87,16 @@ describe('CompetitorDirectoryComponent', () => {
     const links = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[aria-label]'));
     expect(links.map((link) => link.getAttribute('aria-label'))).toContain('Open Instagram agent for Northwind');
     expect(links.map((link) => link.getAttribute('aria-label'))).toContain('Run Web Crawler for Northwind');
-    expect(links.every((link) => link.getAttribute('href')?.includes('competitorId=competitor-7'))).toBe(true);
+    expect(links.map((link) => link.getAttribute('aria-label'))).toContain('Analyze LinkedIn screenshots for Northwind');
     expect(links.some((link) => link.getAttribute('href')?.includes('agent=instagram'))).toBe(true);
-    expect(links.some((link) => link.getAttribute('href')?.includes('agent=crawler'))).toBe(true);
+    expect(links.some((link) => link.getAttribute('href')?.includes('/competitors/competitor-7/website-intelligence'))).toBe(true);
+    expect(links.some((link) => link.getAttribute('href')?.includes('/competitors/competitor-7/linkedin'))).toBe(true);
 
     fixture.componentInstance.viewMode = 'cards';
     fixture.detectChanges();
     const cardActions = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('a[aria-label]'));
     expect(cardActions.map((link) => link.getAttribute('aria-label'))).toContain('Open Instagram agent for Northwind');
     expect(cardActions.map((link) => link.getAttribute('aria-label'))).toContain('Run Web Crawler for Northwind');
+    expect(cardActions.map((link) => link.getAttribute('aria-label'))).toContain('Analyze LinkedIn screenshots for Northwind');
   });
 });

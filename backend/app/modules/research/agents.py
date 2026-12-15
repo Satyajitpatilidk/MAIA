@@ -32,6 +32,7 @@ from app.modules.chat.providers import (
 )
 from app.modules.companies.reader import DeterministicFakeReaderProvider
 from app.modules.companies.sources import check_approved_website
+from app.modules.companies.evidence import fresh_page
 from app.modules.competitors.discovery_provider import (
     DiscoveryTierRequest,
     company_website_reference,
@@ -273,7 +274,7 @@ def _crawler(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
                 arguments={"source_id": identifier},
                 scope=context.scope,
             )["data"]
-            approved_urls = [{"url": source_data["url"]}]
+            approved_urls = [source_data]
             label = "Approved website source"
         else:
             approved_urls = context.tools.execute(
@@ -287,10 +288,15 @@ def _crawler(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
                 continue
         for approved in approved_urls:
             url = approved["url"]
-            status, provider_mode, title, content, error = check_approved_website(url)
+            cached = fresh_page(approved.get("workspace"), url, approved.get("approved_at"))
+            if cached:
+                status, provider_mode = "HEALTHY", cached["provider"]
+                title, content = cached["title"], cached["content"]
+            else:
+                status, provider_mode, title, content = check_approved_website(url)
             if status not in {"HEALTHY", "PARTIAL"} or not content:
                 limitations.append(
-                    f"Approved URL {url} could not be crawled" + (f" ({error})." if error else ".")
+                    f"Approved URL {url} could not be crawled" + (f" ({content})." if content else ".")
                 )
                 continue
             excerpt = content[:4000]
@@ -301,6 +307,8 @@ def _crawler(context: AgentExecutionContext, _db_sessionmaker) -> AgentResult:
                     summary=content[:5000],
                     finding_type="OBSERVED_FACT",
                     evidence=[{
+                        **({"explorer_version": cached["version"], "collected_at": cached["collected"]}
+                           if cached else {}),
                         "source_ref": evidence_ref,
                         "url": url,
                         "title": title or url,

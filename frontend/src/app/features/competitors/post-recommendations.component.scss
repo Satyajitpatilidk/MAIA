@@ -1,0 +1,23 @@
+fieldset {border:0; min-width:0; padding:0; margin:0}
+select {display:block; margin-top:7px}
+textarea {font:inherit; color:inherit; background:var(--misa-input-bg); border:1px solid var(--misa-border); border-radius:9px; padding:10px; resize:vertical}
+details {border-top:1px solid var(--misa-border); padding-top:12px}
+summary {font-weight:600}
+.source {cursor:pointer}
+.source span {display:block; margin-left:24px; overflow-wrap:anywhere}
+.source span:last-child {max-height:10rem; overflow:auto; white-space:pre-wrap}
+.draft {background:var(--misa-surface); color:var(--misa-text); padding:18px; border-radius:12px; margin:12px 0; white-space:pre-wrap}
+h4 {margin:18px 0 4px}
+h4+p {margin-top:4px}
+
+button[aria-pressed] {text-transform:capitalize}
+button[aria-pressed=true] {background:#4942aa; color:white}
+
+.verification {margin:16px 0; overflow-wrap:anywhere}
+.claim {border-top:1px solid var(--misa-border); padding:12px 0}
+.claim p {margin:6px 0}
+.claim blockquote {margin:8px 0; padding-left:12px; border-left:3px solid #6b77d9}
+.verdict {display:inline-block; padding:4px 9px; border-radius:8px; font-size:12px; font-weight:700; color:#25449c; background:#e6efff}
+.verdict[data-status=VERIFIED] {color:#075939; background:#dbf7eb}
+.verdict[data-status=PARTIAL] {color:#774305; background:#fff1c9}
+.verdict[data-status=UNSUPPORTED] {color:#952234; background:#ffe4e7}

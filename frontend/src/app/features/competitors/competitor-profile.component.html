@@ -190,12 +190,19 @@
       </div>
 
       <div class="offering-block">
+        @if (data.website_quotes?.pricing?.length) {
+          <h3>Pricing and offers</h3>
+          @for (q of data.website_quotes.pricing; track q.id) {
+            <blockquote>{{q.excerpt}} <a class="ext-link" [href]="q.source_url" target="_blank" rel="noreferrer">Source</a></blockquote>
+          }
+        }
         <h3>Products ({{ products().length }})</h3>
         <div class="offering-grid">
           @for (item of products(); track item.id) {
             <article class="misa-solid offering-card">
               <span class="misa-pill">PRODUCT</span>
               <h4>{{ item.name }}</h4>
+              @if (item.source_url) { <a class="ext-link" [href]="item.source_url" target="_blank" rel="noreferrer">Website source</a> }
               <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
               <div class="btn-row">
                 <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
@@ -215,6 +222,7 @@
             <article class="misa-solid offering-card">
               <span class="misa-pill">SERVICE</span>
               <h4>{{ item.name }}</h4>
+              @if (item.source_url) { <a class="ext-link" [href]="item.source_url" target="_blank" rel="noreferrer">Website source</a> }
               <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
               <div class="btn-row">
                 <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
@@ -226,6 +234,18 @@
           }
         </div>
       </div>
+
+      @if (competitor.product_service_overlap?.length) {
+        <div class="misa-banner info" style="margin-top: 18px;">
+          <strong>Discovery-identified overlap areas</strong>
+          <p>These are areas associated with the competitor during discovery. They are suggestions for review, not verified product or service listings.</p>
+          <ul>
+            @for (area of competitor.product_service_overlap; track area) {
+              <li>{{ area }}</li>
+            }
+          </ul>
+        </div>
+      }
     </section>
   }
 
@@ -234,6 +254,7 @@
     <section class="misa-glass panel">
       <p class="misa-eyebrow">WEBSITE ANALYSIS BOUNDARY</p>
       <h2>Website Analysis</h2>
+      <a class="ext-link" [routerLink]="['/competitors', competitorId, 'website-intelligence']">Open Website Explorer</a>
       <div class="misa-banner info">{{ data.website_analysis.note }}</div>
       <p class="misa-muted">
         Status: <strong>{{ data.website_analysis.status }}</strong> · Collected pages: {{ data.website_analysis.pages.length }}
@@ -266,6 +287,9 @@
     <section class="misa-glass panel">
       <p class="misa-eyebrow">SOCIAL MEDIA BOUNDARY</p>
       <h2>Social Media</h2>
+      @for (q of data.website_quotes?.social_media || []; track q.id) {
+        <blockquote>{{q.excerpt}} <a [href]="q.source_url" target="_blank" rel="noreferrer">Website source</a></blockquote>
+      }
       <div class="misa-banner info">{{ data.social_media.note }}</div>
       <p class="misa-muted">Supported platforms: {{ data.social_media.platforms.join(', ') }} · Accounts: 0 · Posts collected: 0</p>
     </section>
@@ -276,8 +300,18 @@
     <section class="misa-glass panel">
       <p class="misa-eyebrow">MARKETING INSIGHTS BOUNDARY</p>
       <h2>Marketing Insights</h2>
+      @for (field of ['marketing','target_audience','customer_proof']; track field) {
+        @if (data.website_quotes?.[field]?.length) {
+          <h3>{{field.replaceAll('_',' ') | titlecase}}</h3>
+          @for (q of data.website_quotes[field]; track q.id) {
+            <blockquote>{{q.excerpt}} <a [href]="q.source_url" target="_blank" rel="noreferrer">Website source</a></blockquote>
+          }
+        }
+      }
+      @if (!data.website_quotes?.marketing?.length && !data.website_quotes?.target_audience?.length && !data.website_quotes?.customer_proof?.length) {
       <div class="misa-banner info">{{ data.marketing_insights.note }}</div>
       <p class="misa-muted">Status: {{ data.marketing_insights.status }} · Persisted insights: 0</p>
+      }
     </section>
   }
 
@@ -286,8 +320,15 @@
     <section class="misa-glass panel">
       <p class="misa-eyebrow">RESEARCH HISTORY BOUNDARY</p>
       <h2>Research History</h2>
+      @if (data.website_history?.length) {
+        <h3>Recent website checks</h3>
+        @for (h of data.website_history; track $index) {
+          <p>{{h.at*1000 | date:'medium'}} ? {{h.status}} {{h.changed?'(changed)':''}} ? {{h.url}}</p>
+        }
+      } @else {
       <div class="misa-banner info">{{ data.research_history.note }}</div>
       <p class="misa-muted">Status: {{ data.research_history.status }} · Completed runs: 0</p>
+      }
     </section>
   }
 
@@ -300,7 +341,7 @@
       <div class="url-approval-box misa-solid">
         <h3>Explicit Crawl-URL Approval</h3>
         <p class="misa-muted">
-          Approving a competitor into the directory is NOT permission to crawl its website. Explicitly approve or revoke crawl URLs below.
+          The company website is prefilled when available. Review or edit it, then approve it here to permit crawling. Directory approval alone does not grant crawl permission.
         </p>
         <div class="url-form-row">
           <input class="misa-input url-input" [(ngModel)]="crawlUrlInput" placeholder="https://competitor.example" />
@@ -335,7 +376,7 @@
         }
       </div>
 
-      <h3 style="margin-top: 22px;">Supporting Discovery Evidence ({{ data.sources_evidence.evidence.length }})</h3>
+      <h3 style="margin-top: 22px;">Supporting Evidence ({{ data.sources_evidence.evidence.length }})</h3>
       @if (data.sources_evidence.evidence.length) {
         <div class="misa-table-wrap">
           <table>

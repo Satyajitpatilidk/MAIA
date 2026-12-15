@@ -56,7 +56,20 @@ export class App implements AfterViewChecked {
     });
     if(this.token){this.loadAccountShell();this.refresh();}
   }
+  companyExplorer = false;
+  postRecommendations(id:string) {
+    this.router?.navigate(['/company-contexts', id, 'website-intelligence'], {queryParams:{tab:'posts'}});
+  }
+  exploreCompany(id:string) {
+    this.router?.navigate(['/company-contexts', id, 'website-intelligence']);
+  }
   syncSectionFromUrl(url: string){
+    const returning = this.companyExplorer;
+    this.companyExplorer = url.startsWith('/company-contexts/') && url.includes('/website-intelligence');
+    if (returning && !this.companyExplorer && url.startsWith('/company-contexts') && this.token) {
+      const id = this.router?.parseUrl(url).queryParams['context'] || this.selected?.id;
+      if (id) this.open(id);
+    }
     if(url.startsWith('/reports')) this.activeSection = 'reports';
     else if(url.startsWith('/files')) this.activeSection = 'files';
     else if(url.startsWith('/admin')) this.activeSection = 'admin';
@@ -111,7 +124,7 @@ export class App implements AfterViewChecked {
   headers(){ return new HttpHeaders({Authorization:`Bearer ${this.token}`}); }
   call(method:string,path:string,body?:any,query=''){ return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}); }
   msg(text:string){ this.notice=text; this.changeDetector.detectChanges(); setTimeout(()=>{this.notice='';this.changeDetector.detectChanges();},3500); }
-  fail(e:any){ this.error=e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); setTimeout(()=>{this.error='';this.changeDetector.detectChanges();},6000); }
+  fail(e:any){ this.error=e?.status===0 ? 'Could not connect to MISA. Check the API and database connection, then retry.' : e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); setTimeout(()=>{this.error='';this.changeDetector.detectChanges();},6000); }
   login(){this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh();},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
   logout(){this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
   refresh(){this.call('GET','/company-contexts',undefined,this.search?`?search=${encodeURIComponent(this.search)}`:'').subscribe({next:r=>{this.contexts=r;this.changeDetector.detectChanges();this.call('GET','/me/preferences').subscribe({next:p=>{this.activeId=p.active_company_context_id||'';if(this.activeId)this.open(this.activeId);this.changeDetector.detectChanges();},error:e=>this.fail(e)});},error:e=>this.fail(e)});}

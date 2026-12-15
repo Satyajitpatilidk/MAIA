@@ -15,8 +15,21 @@ export class CompanyContextsRouteHostComponent {}
 
 export const routes: Routes = [
   { path: '', redirectTo: 'company-contexts', pathMatch: 'full' },
+  {
+    path: 'company-contexts/:id/website-intelligence',
+    data: { ownCompany: true },
+    loadComponent: () => import('./features/competitors/explorer.component').then(m => m.ExplorerComponent),
+  },
   { path: 'company-contexts', component: CompanyContextsRouteHostComponent },
   { path: 'competitors', component: CompetitorDirectoryComponent },
+  {
+    path: 'competitors/:id/linkedin',
+    loadComponent: () => import('./features/competitors/linkedin-analysis.component').then((module) => module.LinkedInAnalysisComponent),
+  },
+  {
+    path: 'competitors/:id/website-intelligence',
+    loadComponent: () => import('./features/competitors/explorer.component').then(m => m.ExplorerComponent),
+  },
   { path: 'competitors/:id', component: CompetitorProfileComponent },
   { path: 'competitor-discovery', component: DiscoveryLandingComponent },
   { path: 'competitor-discovery/:id', component: DiscoverySessionComponent },

@@ -39,7 +39,11 @@ def _postgresql_engine(migration_url: str, runtime_url: str | None) -> Engine:
             raise RuntimeError("PostgreSQL runtime and migration URLs must target the same database and endpoint")
         if runtime.username == migration.username:
             raise RuntimeError("Use a PostgreSQL runtime role separate from the migration role")
-    engine = create_engine(runtime, pool_pre_ping=True)
+    # A local SSH listener may accept TCP while its upstream database is unavailable.
+    # Respect deployment-specific connection settings. Never replay a failed write.
+    if "connect_timeout" not in runtime.query:
+        runtime = runtime.update_query_dict({"connect_timeout": "8"})
+    engine = create_engine(runtime, pool_pre_ping=True, pool_timeout=8, pool_recycle=300)
 
     @event.listens_for(engine, "connect")
     def verify_runtime_role(dbapi_connection, connection_record):

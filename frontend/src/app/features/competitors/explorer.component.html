@@ -1,0 +1,242 @@
+<main>
+  @if (own) {
+    <div class="bar"><a routerLink="/company-contexts" [queryParams]="{context:id}">&larr; Company Context</a></div>
+  } @else {
+  <div class="bar"><a routerLink="/competitors">← Competitor Directory</a>
+    <a [routerLink]="['/competitors', id]">Competitor profile →</a></div>
+  }
+  @if (error) { <p class="error" role="alert">{{error}} <button (click)="error=''; load()">Reload</button></p> }
+  @if (state; as s) {
+    <header>
+      <small>WEBSITE INTELLIGENCE &middot; {{own?'OUR COMPANY':'COMPETITOR'}}</small>
+      <h1>{{s.name}}</h1>
+      <span>{{s.website}} · {{s.industry || 'Website research'}}</span>
+      <div class="stats">
+        <div><b>{{pages.length}}</b> Known pages</div>
+        <div><b>{{collected.length}}</b> Collected</div>
+        <div><b>{{pages.length - collected.length}}</b> Uncollected</div>
+        @if (s.coverage) { <div><b>{{s.coverage.percent}}%</b> Reviewed field coverage</div> }
+        <div><b>{{failed}}</b> Failed attempts</div>
+      </div>
+    </header>
+    @if (s.active) {
+      <section role="status">Collecting pages · {{s.active.done}} of {{s.active.total}} complete
+        <progress [value]="s.active.done" [max]="s.active.total"></progress></section>
+    } @else if (notice) { <p role="status">{{notice}}</p> }
+    @if (!collected.length && tab==='Explorer') {
+      <section>
+        <h2>Start with one landing page</h2>
+        <p>Review the starting URL. Links found on this page will wait for your approval.</p>
+        <div class="line">
+          <input class="stretch" aria-label="Landing page" [(ngModel)]="startUrl" placeholder="https://example.com/" />
+          @if (s.website) {
+            <button (click)="homepage()">Use homepage</button>
+            <button (click)="startUrl=normalize(s.website)">Use saved URL</button>
+            <button class="primary" [disabled]="busy || s.active || !startUrl" (click)="crawl([startUrl])">Approve & crawl landing page</button>
+          } @else { <button (click)="saveWebsite()">Save website</button> }
+        </div>
+        @if (s.approved.length) {
+          <details><summary>Previously approved URLs ({{s.approved.length}})</summary>
+            @for (url of s.approved; track url) { <button (click)="startUrl=normalize(url)">{{url}}</button> }
+          </details>
+        }
+      </section>
+    }
+    <nav class="line">
+      @for (mode of modes; track mode) { <button [class.active]="tab===mode" (click)="switchTab(mode)">{{mode}}</button> }
+    </nav>
+    @if (tab==='Explorer' || tab==='Collected data') {
+      <section>
+        @if (tab==='Explorer') {
+          <p>PDFs use direct HTTP. Up to 5 MB and 50 pages of text per document.</p>
+          <label><input type="checkbox" [(ngModel)]="direct"/> Use direct HTTP for this batch instead of Firecrawl</label>
+          @if (collected.length) {
+            <div class="line">
+              <input class="stretch" placeholder="Add a full URL from this site" aria-label="Manual URL" [(ngModel)]="manual"/>
+              <button [disabled]="!manual || busy || s.active" (click)="crawl([manual])">Approve & crawl URL</button>
+            </div>
+          }
+        }
+        @if (pages.length) {
+          <label>Research goal<input class="goal" [(ngModel)]="goal" maxlength="1500"/></label>
+          <div class="line">
+            <input class="stretch" placeholder="Search page or URL" aria-label="Search" [(ngModel)]="search"/>
+            <select aria-label="Category" [(ngModel)]="category"><option value="">All categories</option>
+              @for (c of categories; track c) { <option>{{c}}</option> }</select>
+            <select aria-label="Status" [(ngModel)]="status"><option value="">All statuses</option>
+              @for (c of ['Discovered','Collected','Failed','Skipped','Queued','Running']; track c) { <option>{{c}}</option> }</select>
+            <select aria-label="Depth" [(ngModel)]="depth"><option value="">All depths</option>
+              @for (d of [0,1,2,3,4]; track d) { <option [value]="d">Depth {{d}}</option> }</select>
+            @if (tab==='Explorer') { <button (click)="tree=!tree">{{tree?'Table view':'Tree view'}}</button> }
+          </div>
+          <div class="line">
+            <select aria-label="Sort pages" [(ngModel)]="order">
+              <option value="">Discovery order</option>
+              <option value="priority">Recommended first</option>
+              <option value="recent">Recently collected</option>
+              <option value="name">Page name</option>
+            </select>
+            <label><input type="checkbox" [(ngModel)]="showChanges"/> Changed pages only</label>
+          </div>
+          <div class="line actions">
+            <button (click)="pick()">Select up to {{tab==='Explorer'?10:100}}</button>
+            <button (click)="selected.clear()">Clear</button>
+            @if (tab==='Explorer') {
+              <button [disabled]="busy || !goal" (click)="research(true)">Rank first 100 links with Gemini</button>
+              @if (recommended.size) { <button (click)="pick(true)">Select recommended</button> }
+              <button class="primary" [disabled]="busy || s.active || !selected.size || selected.size>10" (click)="crawl()">Approve & crawl ({{selected.size}}/10)</button>
+            } @else {
+              <button [disabled]="busy || !goal || !selected.size || selected.size>100"
+                (click)="post('/research',{mode:'changes',urls:selection,goal:goal},'Change analysis saved.')">Interpret changes</button>
+              <button class="primary" [disabled]="busy || !goal || !selected.size || selected.size > 100" (click)="research()">Analyze excerpts with Gemini ({{selected.size}})</button>
+            }
+          </div>
+          @if (selected.size) { <details open><summary>Selected URLs</summary>@for (url of selected; track url) { <div>{{url}}</div> }</details> }
+          @if (busy) { <p role="status">Working…</p> }
+          @if (preview; as p) {
+            <aside id="page-preview">
+              <button class="close" (click)="preview=undefined">Close</button>
+              <h3>{{p.label}}</h3><a [href]="p.url" target="_blank" rel="noreferrer">{{p.url}}</a>
+              <p>Found in {{p.zone}} · Depth {{p.depth}}</p>
+              @for (parent of p.parents; track parent) { <div>Linked from {{parent}}</div> }
+              @if (p.versions.length) {
+                <div class="line">
+                  <label>Monitor this page
+                    <select #frequency [value]="p.monitor?.days || 0">
+                      <option value="0">Off</option><option value="1">Daily</option>
+                      <option value="7">Weekly</option><option value="30">Every 30 days</option>
+                    </select>
+                  </label>
+                  <button [disabled]="busy" (click)="schedule(p,frequency.value)">Save schedule</button>
+                </div>
+                <p>Refreshes use the configured provider and may consume credits while this backend runs. PDF links use direct HTTP.</p>
+                @if (p.monitor) {
+                  <p>{{p.monitor.retries ? 'Retry '+p.monitor.retries+' of 3' : 'Next check'}} &middot; {{p.monitor.next*1000 | date:'medium'}}</p>
+                  @if (p.monitor.last_success) { <p>Last successful scheduled check {{p.monitor.last_success*1000 | date:'medium'}}</p> }
+                }
+              }
+              @for (v of p.versions; track v.id) {
+                <button [class.active]="version===v.id" (click)="open(p,v.id)">{{v.at*1000 | date:'medium'}} · {{v.provider}}</button>
+                @if (version===v.id && v.delta) {
+                  <details open><summary>Changes since previous collection (up to ten lines each)</summary>
+                    @for (line of v.delta.added; track $index) { <div class="good">+ {{line}}</div> }
+                    @for (line of v.delta.removed; track $index) { <div class="error">- {{line}}</div> }
+                    @if (!v.delta.added.length && !v.delta.removed.length) { Order or spacing changed. }
+                  </details>
+                }
+                @if (version===v.id) { <details><summary>Headings ({{v.headings.length}})</summary>
+                  @for (h of v.headings; track $index) { <div>{{h}}</div> }</details> }
+              }
+              @if (content) { <pre>{{content}}</pre> }
+            </aside>
+          }
+          <div class="rows">
+            @for (p of visible; track p.url) {
+              <article [class.rank]="recommended.has(p.url)">
+                <input type="checkbox" [attr.aria-label]="p.url" [checked]="selected.has(p.url)"
+                  [disabled]="tab==='Explorer' && (!!p.versions.length || (!collected.length && p.depth!==0))"
+                  (change)="toggle(selected,p.url)"/>
+                <div [style.padding-left.px]="tree && tab==='Explorer'?p.depth*15:0">
+                  @if (tree && tab==='Explorer' && p.versions.length) {
+                    <button (click)="toggle(collapsed,p.url)" [attr.aria-expanded]="!collapsed.has(p.url)">{{collapsed.has(p.url)?'+':'−'}}</button>
+                  }
+                  <button class="title" (click)="open(p)">{{p.label}}</button>
+                  <div>{{p.url}}</div> @if (p.monitor) { <strong>Monitoring </strong> } @if (p.versions[0]?.delta) { <strong>Content changed</strong> }
+                  @if (recommended.has(p.url)) { <strong>Recommended · {{recommended.get(p.url)}}</strong> }
+                  @if (p.error) { <div class="error">{{p.error}}</div> }
+                </div>
+                <span>{{p.category}} · D{{p.depth}}</span>
+                <b [class.good]="p.status==='Collected'">{{p.status}}</b>
+                @if (p.versions.length || p.status==='Failed') {
+                  <button [disabled]="busy || s.active" (click)="crawl([p.url],true)">{{p.status==='Failed'?'Approve & retry':'Approve & refresh'}}</button>
+                } @else {
+                  <button (click)="selected.delete(p.url); toggle(skipped,p.url)">{{skipped.has(p.url)?'Restore':'Skip'}}</button>
+                }
+              </article>
+            } @empty { <p>No pages in this view.</p> }
+          </div>
+        }
+      </section>
+    } @else if (own && tab==='Post Recommendations') {
+      <app-post-recommendations [contextId]="id" [company]="s.name"/>
+    } @else if (tab==='Research gaps') {
+      <section>
+        <h2>Reviewed website evidence</h2>
+        <p>Coverage counts fields with accepted quotes from current page content. Missing evidence does not mean an offering is unavailable.</p>
+        <progress [value]="s.coverage.percent" max="100"></progress>
+        <h3>{{s.coverage.missing.length}} of {{s.coverage.total}} fields need evidence</h3>
+        <div class="line">@for (field of s.coverage.missing; track field) {
+          <span class="gap">{{field.replaceAll('_',' ')}}</span>
+        }</div>
+        <label>Research goal<input class="goal" [(ngModel)]="goal" maxlength="1500"/></label>
+        <p>Gemini will review the first 100 uncollected links, excluding skipped pages. You decide which pages to crawl.</p>
+        <button class="primary" [disabled]="busy || !goal || !s.coverage.missing.length" (click)="analyzeGaps()">Find pages for missing evidence</button>
+      </section>
+    } @else if (tab==='Compare') {
+      <section>
+        <h2>Compare reviewed evidence</h2>
+        <p>Choose up to five competitors. Gemini will receive up to 20 recent accepted website quotes per company, with URLs and company names. Private profile notes stay out of the comparison.</p>
+        @for (rival of rivals; track rival.id) {
+          <label><input type="checkbox" [checked]="comparing.has(rival.id)" (change)="toggle(comparing,rival.id)"/> {{rival.name}}</label>
+        } @empty { <p>No approved competitors available.</p> }
+        <label>Comparison goal<input class="goal" [(ngModel)]="goal" maxlength="1500"/></label>
+        <button class="primary" [disabled]="busy || !goal || !comparing.size || comparing.size>5"
+          (click)="post('/compare',{competitor_ids:rivalIds,goal:goal},'Comparison saved.')">Compare with Gemini</button>
+      </section>
+    } @else if (tab==='AI insights') {
+      @for (report of s.reports; track report.id) {
+        <section><small>{{report.mode | uppercase}} &middot; {{report.at*1000 | date:'medium'}}</small><h3>{{report.goal}}</h3>
+          @if (report.prompts) { <p>{{report.model}} &middot; {{report.prompts.join(' + ')}} v{{report.prompt_version}}</p> }
+          @for (item of report.items; track $index; let i=$index) {
+            <aside>
+              @if (report.mode==='compare') {
+                @for (fact of [item.own,item.rival]; track $index) {
+                  <a [href]="fact.url" target="_blank" rel="noreferrer">{{fact.company}} &middot; {{fact.field}}</a>
+                  <blockquote>{{fact.quote}}</blockquote>
+                }
+                <p>{{item.insight}}</p><strong>Suggested action</strong><p>{{item.action}}</p>
+              } @else {
+                <a [href]="item.url" target="_blank" rel="noreferrer">{{item.url}}</a>
+                @if (item.quote) {
+                  <p>{{item.direction || item.field?.replaceAll('_',' ')}}
+                    @if (item.confidence) { &middot; Model confidence {{item.confidence}} }
+                    @if (item.collected) { &middot; Collected {{item.collected*1000 | date:'mediumDate'}} }
+                  </p>
+                  <blockquote>{{item.quote}}</blockquote><p>Interpretation &middot; {{item.insight}}</p>
+                  @if (report.mode==='analyze') {
+                    @if (item.stale) { <strong>Source changed. Analyze the latest version before using this quote.</strong> }
+                    @else if (item.applied) { <strong>Saved to profile</strong> }
+                    @else {
+                      <strong>{{item.review || 'pending' | titlecase}}</strong>
+                      <div class="line">
+                        @if (item.review!=='rejected') {
+                          @if (item.review!=='accepted') {
+                            <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/accepted',{},'Accepted for comparison. Profile unchanged.')">Accept as evidence</button>
+                          }
+                          @if (canSave(item)) {
+                            <button [disabled]="busy" (click)="post('/apply/'+report.id+'/'+i,{},'Quote saved to profile.')">Save {{item.name || "quote"}} to {{item.field.replaceAll('_',' ')}}</button>
+                          } @else if (s.profile?.[item.field]) { <span>Existing profile value preserved</span> }
+                          <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/rejected',{},'Evidence rejected.')">Reject</button>
+                        } @else {
+                          <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/pending',{},'Ready for review.')">Reopen</button>
+                        }
+                      </div>
+                    }
+                  }
+                } @else {
+                  <p>{{item.field?.replaceAll('_',' ')}} {{item.reason}}</p>
+                  <button (click)="inspectLink(item.url)">Review in Explorer</button>
+                }
+              }
+            </aside>
+          }
+        </section>
+      } @empty { <section>Select pages in Collected data to analyze them.</section> }
+    } @else {
+      <section>@for (h of s.history; track $index) {
+        <p><b>{{h.status}}</b> {{h.scheduled?"Scheduled":""}} {{h.changed?"Content changed":""}} · {{h.at*1000 | date:'medium'}} · {{h.provider}} · Batch {{h.batch.slice(0,6)}}<br>{{h.url}} {{h.error}}</p>
+      } @empty { No completed attempts yet. }</section>
+    }
+    <p>Local history on this backend · Depth limit 4 · 100 collected pages · 2,000 known links. Skips last until you leave this page.</p>
+  } @else if (!error) { <p>Loading website history…</p> }
+</main>
