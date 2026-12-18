@@ -1,0 +1,671 @@
+<header class="row between">
+  <div>
+    <small class="kicker">VISITOR INTELLIGENCE</small>
+    <h1>Geo Locator</h1>
+    <p>Explore where your website traffic comes from and how reliable each estimate is.</p>
+  </div>
+  <label
+    >Company context<select [(ngModel)]="company" (change)="view === 2 && loadHistory(0)">
+      <option value="">All companies · standalone lookup</option>
+      @for (c of companies; track c.id) {
+        <option [value]="c.id">{{ c.name }}</option>
+      }
+    </select></label
+  >
+</header>
+<nav aria-label="Geo Locator sections" class="row views">
+  @for (i of cfg.traffic ? [0, 1, 4, 2, 3] : [0, 1, 2, 3]; track i) {
+    <button
+      [attr.aria-current]="view === i ? 'page' : null"
+      [class.active]="view === i"
+      (click)="navigate(i)"
+    >
+      {{ i === 4 ? 'Traffic Intelligence' : views[i] }}
+    </button>
+  }
+</nav>
+@if (error) {
+  <p role="alert" class="error">{{ error }}</p>
+}
+<p role="status">{{ notice }}</p>
+@if (view !== 1 && loading[activeList]) {
+  <p class="page-message" role="status">Loading {{ activeList }}…</p>
+}
+@if (view !== 1 && pageError[activeList]) {
+  <div class="error page-message" role="alert">
+    {{ pageError[activeList] }} <button (click)="retry[activeList]?.()">Retry</button>
+  </div>
+}
+@if (view === 0) {
+  <section class="card">
+    <div class="row tabs" role="tablist" aria-label="Input method">
+      @for (label of tabs; track label; let i = $index) {
+        <button
+          role="tab"
+          [id]="'geo-tab-' + i"
+          [attr.aria-selected]="tab === i"
+          [attr.tabindex]="tab === i ? 0 : -1"
+          aria-controls="geo-input"
+          [class.active]="tab === i"
+          (click)="tab = i; error = ''"
+          (keydown)="tabKey($event)"
+        >
+          {{ label }}
+        </button>
+      }
+    </div>
+    <div id="geo-input" role="tabpanel" [attr.aria-labelledby]="'geo-tab-' + tab">
+      @if (tab === 0) {
+        <form (ngSubmit)="submit()" class="row align">
+          <label class="grow"
+            >IP address<input
+              type="text"
+              name="single"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="Enter IPv4 or IPv6"
+              [(ngModel)]="single"
+              #ip="ngModel"
+              aria-describedby="ip-hint"
+              [attr.aria-invalid]="ip.touched && single && !valid(single) ? 'true' : null"
+          /></label>
+          <button type="button" (click)="single = ''; error = ''">Clear</button>
+          <button class="primary" [disabled]="busy || processing">Locate IP</button>
+        </form>
+        <p id="ip-hint">
+          {{
+            valid(single)
+              ? 'Valid address format. Press Enter to locate.'
+              : ip.touched && single
+                ? 'Check the address. Leave out ports, URLs and CIDR prefixes.'
+                : 'Enter a single address, then press Enter.'
+          }}
+        </p>
+      } @else if (tab === 1) {
+        <label
+          >IP addresses<textarea
+            rows="6"
+            spellcheck="false"
+            [(ngModel)]="multiple"
+            (ngModelChange)="listPreview = null"
+            (keydown.control.enter)="$event.preventDefault(); submit()"
+            (keydown.meta.enter)="$event.preventDefault(); submit()"
+            placeholder="Type or paste addresses separated by spaces, commas, tabs or new lines"
+          ></textarea>
+        </label>
+        <p>{{ stats }} · Ctrl / ⌘ + Enter to analyze. Limit {{ cfg.max_pasted | number }}.</p>
+        <div class="row">
+          <button (click)="multiple = ''; listPreview = null">Clear</button
+          ><button (click)="submit(true)" [disabled]="busy || processing">Review input</button
+          ><button class="primary" [disabled]="busy || processing" (click)="submit()">
+            Analyze IPs
+          </button>
+        </div>
+      } @else {
+        <div
+          class="drop"
+          (dragover)="$event.preventDefault()"
+          (drop)="$event.preventDefault(); selectFile($event.dataTransfer?.files?.[0])"
+        >
+          <h2>{{ file?.name || 'Drop a visitor log or IP list here' }}</h2>
+          <p>
+            CSV, TXT or XLSX · {{ cfg.max_rows | number }} rows ·
+            {{ cfg.max_bytes / 1048576 | number }} MiB · uploaded for preview
+          </p>
+          <input
+            #picker
+            aria-label="Select a CSV, TXT or Excel file"
+            hidden
+            type="file"
+            accept=".csv,.txt,.xlsx"
+            (change)="selectFile(picker.files?.[0]); picker.value = ''"
+          />
+          <button (click)="picker.click()" [disabled]="busy || processing">Browse files</button>
+          <button (click)="sample()">CSV template</button>
+          <button (click)="download('xlsx', true)">Excel template</button>
+        </div>
+        @if (file) {
+          <div class="row align">
+            @if (preview?.sheets?.length) {
+              <label
+                >Worksheet<select [(ngModel)]="sheet" (change)="mapping = {}; submit(true)">
+                  <option value="">Select sheet</option>
+                  @for (s of preview.sheets; track s) {
+                    <option>{{ s }}</option>
+                  }
+                </select></label
+              >
+            }
+            <label
+              >First row<select [(ngModel)]="header" (change)="mapping = {}; submit(true)">
+                <option value="">Auto detect</option>
+                <option value="yes">Column headers</option>
+                <option value="no">Plain IP list</option>
+              </select></label
+            >
+            <button (click)="selectFile()">Remove file</button>
+          </div>
+          @if (preview?.headers?.length) {
+            <h3>Match your columns</h3>
+            <div class="grid">
+              @for (f of fields; track f) {
+                <label
+                  >{{ f
+                  }}<select [(ngModel)]="mapping[f]" (change)="preview.required = 'mapping'">
+                    <option value="">Select column</option>
+                    @for (h of preview.headers; track $index) {
+                      <option [value]="h">{{ h }}</option>
+                    }
+                  </select></label
+                >
+              }
+            </div>
+          }
+          <div class="row">
+            <button (click)="submit(true)" [disabled]="busy || processing">
+              Validate selection
+            </button>
+            <button
+              class="primary"
+              [disabled]="!preview?.total || preview?.required || busy || processing"
+              (click)="submit()"
+            >
+              Start analysis
+            </button>
+          </div>
+        }
+      }
+      @if (tab === 1 ? listPreview : tab === 2 ? preview : null; as p) {
+        @if (p.required) {
+          <p role="status">
+            Select a {{ p.required === 'sheet' ? 'worksheet' : 'column mapping' }} and validate
+            before analyzing.
+          </p>
+        } @else {
+          <div class="hint">
+            <strong
+              >{{ p.total }} rows · {{ p.public }} unique public IPs ·
+              {{ p.duplicates }} duplicates</strong
+            >
+            @for (o of p.outcomes | keyvalue; track o.key) {
+              <span> {{ o.key }} · {{ o.value }}</span>
+            }
+            <p>Masked preview</p>
+            @for (ex of p.examples; track $index) {
+              <div>Row {{ ex.row }} · {{ ex.value }} · {{ ex.status }}</div>
+            }
+          </div>
+        }
+      }
+    </div>
+    @if (busy) {
+      <p role="status">Validating input…</p>
+    }
+    <p class="privacy">
+      Only upload data you are authorized to process.
+      @if (cfg.keep_raw) {
+        Raw IP retention is enabled for {{ cfg.retention_days }} days.
+      } @else {
+        Results store IPv4 /24 or IPv6 /48 prefixes by default.
+      }
+      @if (cfg.ipinfo) {
+        Public IPs are sent to IPinfo for enrichment.
+      }
+      Delete saved data in History. An IP does not identify a person.
+    </p>
+  </section>
+  @if (run; as r) {
+    @if (processing) {
+      <section class="card" role="status">
+        {{ r.status }} · {{ r.progress }}% <progress [value]="r.progress" max="100"></progress>
+        <button (click)="cancel()">Cancel run</button> <button (click)="load()">Refresh</button>
+      </section>
+    } @else if (r.status === 'cancelled') {
+      <p>Analysis cancelled. Submit the input again to retry.</p>
+    } @else {
+      <div class="row between">
+        <h2>Results · {{ r.created_at | date: 'medium' }}</h2>
+        <div class="row">
+          <label class="export-scope"
+            >Export
+            <select [(ngModel)]="exportScope" [disabled]="loading.results || !!pageError.results">
+              <option value="all">All results ({{ resultTotal | number }})</option>
+              <option value="filtered">Filtered results ({{ r.matched | number }})</option>
+              <option value="page">Current page ({{ r.results?.length | number }})</option>
+            </select>
+          </label>
+          <button [disabled]="exportDisabled" (click)="download('csv')">CSV</button
+          ><button [disabled]="exportDisabled" (click)="download('xlsx')">Excel</button
+          ><button (click)="navigate(1)">View audience →</button>
+          @if (cfg.traffic && r.counts?.traffic) {
+            <button (click)="navigate(4)">Explore traffic →</button>
+          }
+        </div>
+      </div>
+      @if (r.error) {
+        <p class="error" role="alert">{{ r.error }}</p>
+      }
+      @if (r.counts?.unique != null) {
+        <div class="grid metrics">
+          @for (card of cards; track card[0]) {
+            <article [style.--tone]="card[2]">
+              <small>{{ card[0] }}</small><b>{{ card[1] | number }}</b>
+            </article>
+          }
+        </div>
+        @if (r.providers) {
+          <div class="hint">
+            @for (p of r.providers | keyvalue; track p.key) {
+              <span
+                >{{ p.key }} ·
+                {{ $any(p.value).warning || ($any(p.value).build | date: 'mediumDate') }}
+                {{ $any(p.value).stale ? ' · update needed' : '' }}</span
+              >
+            }
+          </div>
+        }
+        @if (r.issue_count) {
+          <details class="card">
+            <summary #issuesHeading class="anchor">
+              Review {{ r.issue_count | number }} flagged rows and duplicates
+            </summary>
+            @for (o of r.issues; track $index) {
+              <p>
+                Row {{ o.number }} · {{ o.ip_status }} · {{ o.reason }}
+                {{ o.duplicate_of ? '· duplicate of line ' + o.duplicate_of : '' }}
+                {{ o.bot ? '· bot' : '' }} {{ o.warnings.join(', ') }}
+              </p>
+            }
+            <app-pagination
+              label="flagged rows"
+              [total]="r.issue_count"
+              [offset]="pages.issues.offset"
+              [limit]="pages.issues.limit"
+              [loading]="loading.results"
+              (requested)="changePage('issues', $event, true)"
+            />
+          </details>
+        }
+        <section class="card">
+          <h3 #resultHeading class="anchor" tabindex="-1">Location results</h3>
+          <form class="row align" (ngSubmit)="load()">
+            <label class="grow"
+              >Find a location<input
+                name="search"
+                maxlength="150"
+                placeholder="City, region, country code or prefix"
+                [(ngModel)]="search"
+            /></label>
+            <app-counted-filter
+              controlId="geo-confidence"
+              label="Confidence"
+              [options]="levels"
+              [value]="confidence"
+              [counts]="filterCounts?.confidence"
+              (valueChange)="confidence = $event; load()"
+            />
+            <app-counted-filter
+              controlId="geo-status"
+              label="Status"
+              [options]="statuses"
+              [value]="status"
+              [counts]="filterCounts?.status"
+              (valueChange)="status = $event; load()"
+            />
+            <button [disabled]="loading.results">Search</button>
+            <button
+              type="button"
+              (click)="clearFilters()"
+              [disabled]="!(status || confidence || search || appliedSearch)"
+            >
+              Clear filters
+            </button>
+          </form>
+          <app-pagination
+            mode="top"
+            [total]="r.matched"
+            [fullTotal]="resultTotal"
+            [offset]="pages.results.offset"
+            [limit]="pages.results.limit"
+            [loading]="loading.results"
+            (requested)="changePage('results', $event)"
+          />
+          @if (!r.matched) {
+            <p role="status">0 matching results · {{ resultTotal | number }} total</p>
+          }
+          <div
+            class="scroll"
+            #resultScroll
+            [attr.aria-busy]="loading.results"
+            tabindex="0"
+            role="region"
+            aria-label="Geographic results"
+          >
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col" class="ordinal">No.</th>
+                  @for (col of columns; track col[0]) {
+                    <th
+                      [attr.aria-sort]="
+                        sort === col[0] ? (desc ? 'descending' : 'ascending') : null
+                      "
+                    >
+                      <button (click)="order(col[0])">
+                        {{ col[1] }} {{ sort === col[0] ? (desc ? '↓' : '↑') : '' }}
+                      </button>
+                    </th>
+                  }
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of r.results; track row.id) {
+                  <tr (click)="details(row)">
+                    <td class="ordinal">{{ pages.results.offset + $index + 1 | number }}</td>
+                    <td>
+                      <button class="link" (click)="$event.stopPropagation(); details(row)">
+                        {{ row.ip }}
+                      </button>
+                    </td>
+                    <td>{{ flag(row.country) }} {{ row.country || '—' }}</td>
+                    <td>{{ row.region || '—' }}</td>
+                    <td>{{ row.city || '—' }}</td>
+                    <td>{{ row.visit_count || '—' }}</td>
+                    <td>
+                      <span class="badge" [style.--tone]="badges[row.confidence]?.color">{{
+                        badges[row.confidence]?.label || row.confidence
+                      }}</span>
+                    </td>
+                    <td>
+                      <span class="badge" [style.--tone]="badges[row.status]?.color">{{
+                        badges[row.status]?.label || row.status
+                      }}</span>
+                    </td>
+                    <td><button (click)="$event.stopPropagation(); copy(row.ip)">Copy</button></td>
+                  </tr>
+                } @empty {
+                  <tr>
+                    <td colspan="9">
+                      No matching public addresses. Review the input issues or change your filters.
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          <app-pagination
+            mode="bottom"
+            [total]="r.matched"
+            [fullTotal]="resultTotal"
+            [offset]="pages.results.offset"
+            [limit]="pages.results.limit"
+            [loading]="loading.results"
+            (requested)="changePage('results', $event, true)"
+          />
+        </section>
+      }
+    }
+  } @else {
+    <p>Analyze an address above or open a previous run from History.</p>
+  }
+}
+@if (view === 1) {
+  <div class="row between">
+    <h2>Audience intelligence</h2>
+    @if (cfg.traffic && run?.counts?.traffic) {
+      <label
+        ><input type="checkbox" [(ngModel)]="human" (change)="loadAudience()" /> Likely human
+        sessions only</label
+      >
+    }
+    <label
+      ><input type="checkbox" [(ngModel)]="reliable" (change)="loadAudience()" /> Exclude low
+      confidence</label
+    >
+  </div>
+  @if (audience; as a) {
+    <p>
+      {{ a.total | number }} {{ a.unit }} · {{ a.timed | number }} visits with a known local hour.
+      Shares use the selected located audience. A visit can include multiple pages.
+    </p>
+    @if (human) {
+      <p>
+        Coverage across {{ run.counts.traffic.sessions | number }} estimated sessions. Only located
+        sessions meeting the selected confidence filter appear here.
+      </p>
+    }
+    <div class="charts">
+      @for (g of a.groups | keyvalue; track g.key) {
+        <section class="card">
+          <h3>{{ g.key }}</h3>
+          @for (item of $any(g.value); track item[0]) {
+            <div class="row between">
+              <span>{{ item[0] }}</span><strong
+                >{{ item[1] | number }} · {{ (item[1] * 100) / a.total | number: '1.0-1' }}%</strong
+              >
+            </div>
+            <meter min="0" [max]="a.total" [value]="item[1]" [attr.aria-label]="item[0]"></meter>
+          } @empty {
+            <p>Unavailable for this input. Use a timestamped visitor log.</p>
+          }
+        </section>
+      }
+    </div>
+  } @else {
+    <p>Open a completed run from History or start a lookup.</p>
+  }
+}
+@if (view === 4) {
+  <h2>Traffic Intelligence</h2>
+  @if (processing) {
+    <p role="status">Analyzing your log… {{ run.progress }}%</p>
+  } @else if (run?.counts?.traffic) {
+    <app-geo-traffic [runId]="run.id" [summary]="run.counts.traffic" />
+  } @else {
+    <section class="card">
+      <h3>Explore visitor activity</h3>
+      <p>
+        Open an analyzed access log from History or upload a website access log. Older runs require
+        the original file to recover excluded requests.
+      </p>
+      <button (click)="navigate(0); tab = 2">Upload access log</button>
+      <button (click)="navigate(2)">Open history</button>
+    </section>
+  }
+}
+@if (view === 2) {
+  <div class="row between">
+    <h2 #historyHeading class="anchor" tabindex="-1">Run history</h2>
+    <label
+      >Run date (UTC)<input type="date" [(ngModel)]="historyDate" (change)="loadHistory(0)"
+    /></label>
+  </div>
+  @for (r of history; track r.id) {
+    <article class="row between card">
+      <div>
+        <strong>{{ r.created_at | date: 'medium' }} · {{ r.source_type }}</strong>
+        <p>{{ r.counts?.total | number }} rows · {{ r.status }} · {{ r.progress }}%</p>
+      </div>
+      <div><button (click)="open(r)">Open</button> <button (click)="erase(r)">Delete</button></div>
+    </article>
+  } @empty {
+    @if (!loading.history && !pageError.history) {
+      <p>No saved runs for this selection.</p>
+    }
+  }
+  <app-pagination
+    label="runs"
+    [total]="totals.history"
+    [offset]="pages.history.offset"
+    [limit]="pages.history.limit"
+    [loading]="loading.history"
+    (requested)="listPage('history', $event, true)"
+  />
+}
+@if (view === 3) {
+  <div class="row between">
+    <h2 #rulesHeading class="anchor" tabindex="-1">Verified locations</h2>
+    <button class="primary" (click)="correct()">Add correction</button>
+  </div>
+  <p>
+    Private to your account. The most specific matching prefix takes precedence for future runs.
+  </p>
+  @for (r of rules; track r.id) {
+    <article class="card row between">
+      <div>
+        <strong>{{ r.ip_prefix }} · {{ r.city }} {{ r.region }} {{ r.country }}</strong>
+        <p>Confirmed {{ r.confirmed_at | date: 'medium' }} · {{ r.note }}</p>
+      </div>
+      <div>
+        <button (click)="correct(r, true)">Edit</button>
+        <button (click)="removeRule(r.id)">Delete</button>
+      </div>
+    </article>
+  } @empty {
+    @if (!loading.rules && !pageError.rules) {
+      <p>No confirmed networks yet.</p>
+    }
+  }
+  <app-pagination
+    label="verified locations"
+    [total]="totals.rules"
+    [offset]="pages.rules.offset"
+    [limit]="pages.rules.limit"
+    [loading]="loading.rules"
+    (requested)="listPage('rules', $event, true)"
+  />
+}
+<footer>
+  IP location is approximate. Mobile networks and many Indian ISPs often resolve to a regional hub.
+  <p>
+    This product includes GeoLite2 data created by <a href="https://www.maxmind.com">MaxMind</a>. IP
+    geolocation by <a href="https://db-ip.com">DB-IP</a> ·
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+  </p>
+</footer>
+<dialog #panel aria-labelledby="geo-title">
+  <div class="row between">
+    <h2 id="geo-title">{{ draft ? 'Confirm or correct location' : 'Location details' }}</h2>
+    <button (click)="panel.close()">Close</button>
+  </div>
+  @if (error) {
+    <p role="alert" class="error">{{ error }}</p>
+  }
+  @if (selected; as s) {
+    <h3>
+      {{ flag(s.country) }} {{ s.city || s.region || s.country || 'No location' }} · {{ s.ip }}
+    </h3>
+    <p>
+      {{ s.region }} {{ s.country }} · {{ s.details.precision }} level ·
+      {{
+        s.accuracy_radius ? 'Estimated radius ' + s.accuracy_radius + ' km' : 'Radius unavailable'
+      }}
+    </p>
+    <span class="badge" [style.--tone]="badges[s.confidence]?.color">{{
+      badges[s.confidence]?.label || s.confidence
+    }}</span>
+    {{ s.reason }}
+    @if (url(s)) {
+      <p>Estimated city centre only. This is not an individual address.</p>
+      <a [href]="url(s)" target="_blank" rel="noopener noreferrer">Open in Google Maps ↗</a>
+    }
+    <p>
+      Local time · {{ locationTime }} {{ s.details.timezone }} · Postal area
+      {{ s.details.postal || 'unavailable' }}
+    </p>
+    <p>
+      Network · {{ s.details.organisation || 'Unavailable' }} {{ s.details.asn }}
+      {{ s.details.continent }}
+    </p>
+    @if (cfg.traffic && s.details.traffic_types?.length) {
+      <h3>{{ s.details.traffic_types.length > 1 ? 'Mixed traffic' : 'Traffic type' }}</h3>
+      @for (type of s.details.traffic_types; track type) {
+        <p [style.color]="trafficLabels[type].color">{{ trafficLabels[type].label }}</p>
+      }
+    }
+    <h3>Source comparison</h3>
+    @for (source of s.sources_json | keyvalue; track source.key) {
+      @if (source.value; as v) {
+        <p>
+          {{ source.key }} · {{ $any(v).city }} {{ $any(v).region }} {{ $any(v).country }}
+          {{ $any(v).accuracy_radius ? $any(v).accuracy_radius + ' km' : '' }}
+        </p>
+      }
+    }
+    @for (w of s.details.warnings | keyvalue; track w.key) {
+      <p>{{ w.key }} · {{ w.value }}</p>
+    }
+    <p>Log country · {{ s.details.countries?.join(', ') || 'Unavailable' }}</p>
+    <h3>{{ s.visit_count || 'No timed' }} visits · {{ s.device_type || 'Device unavailable' }}</h3>
+    @if (s.first_seen) {
+      <p>
+        First seen {{ s.first_seen | date: 'medium' }} · Last seen
+        {{ s.last_seen | date: 'medium' }}
+      </p>
+    }
+    @for (page of topPages; track page[0]) {
+      <p>{{ page[0] }} · {{ page[1] }} views</p>
+    }
+    <button class="primary" (click)="correct(s)">Confirm / correct location</button>
+  }
+  @if (draft; as d) {
+    <form (ngSubmit)="save()">
+      <label
+        >Public CIDR prefix<input
+          required
+          name="prefix"
+          [(ngModel)]="d.ip_prefix"
+          (ngModelChange)="impact = null"
+          placeholder="IPv4 /24 or IPv6 /48"
+      /></label>
+      <button type="button" (click)="previewImpact()">Check matching results</button>
+      @if (impact != null) {
+        <p role="status">{{ impact }} saved results match. Existing runs will remain unchanged.</p>
+      }
+      @if (wide) {
+        <p class="error">This broader prefix will affect multiple networks.</p>
+      }
+      @if (overlaps) {
+        <p>Overlaps {{ overlaps }}. The most specific prefix wins.</p>
+      }
+      <div class="grid">
+        <label
+          >Country code<input
+            name="country"
+            required
+            pattern="[a-zA-Z]{2}"
+            maxlength="2"
+            [(ngModel)]="d.country"
+        /></label>
+        <label>Region<input name="region" [(ngModel)]="d.region" /></label
+        ><label
+          >City<input name="city" [(ngModel)]="d.city" (change)="d.lat = d.lon = null"
+        /></label>
+        <label
+          >City latitude<input
+            type="number"
+            name="lat"
+            min="-90"
+            max="90"
+            step="any"
+            [(ngModel)]="d.lat"
+        /></label>
+        <label
+          >City longitude<input
+            type="number"
+            name="lon"
+            min="-180"
+            max="180"
+            step="any"
+            [(ngModel)]="d.lon"
+        /></label>
+      </div>
+      <label
+        >Confirmation note<textarea name="note" maxlength="500" [(ngModel)]="d.note"></textarea>
+      </label>
+      <p>Use city-level coordinates only. Do not include personal information.</p>
+      <button class="primary">Save for future runs</button>
+    </form>
+  }
+</dialog>

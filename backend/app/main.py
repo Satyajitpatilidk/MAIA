@@ -75,9 +75,19 @@ class MetaOAuthCallbackLogRedactionMiddleware:
         await self.app(scope, receive, send)
 
 
+from contextlib import asynccontextmanager
+
+
+@asynccontextmanager
+async def lifespan(app):
+    from app.modules.geo_locator.jobs import maintenance
+    async with explorer.lifespan(app), maintenance():
+        yield
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
-    application = FastAPI(title=settings.APP_NAME, lifespan=explorer.lifespan)
+    application = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
     @application.exception_handler(OperationalError)
     @application.exception_handler(DatabaseTimeout)
     async def database_unavailable(request: Request, exc: Exception):
@@ -110,6 +120,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(v13_admin.router)
     application.include_router(v13_linkedin.router)
     from app.api.v1 import brands
+    from app.api.v1 import geo
+    application.include_router(geo.router)
     application.include_router(brands.router)
     application.include_router(opportunities.router)
 

@@ -14,6 +14,7 @@ import { DiscoverySessionComponent } from './features/discovery/discovery-sessio
 export class CompanyContextsRouteHostComponent {}
 
 export const routes: Routes = [
+  { path: 'geo-locator', loadComponent: () => import('./features/geo-locator/geo.component').then(m => m.GeoComponent) },
   {
     path: 'post-recommendations',
     loadComponent: () => import('./features/post-recommendations/posts-page.component')

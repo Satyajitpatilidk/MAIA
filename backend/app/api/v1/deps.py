@@ -22,6 +22,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, frozenset[tuple[str, str]]] = {
     "ADMIN": frozenset(
         {
             *BRAND_ACTIONS,
+            ("geo", "read"), ("geo", "manage"), ("geo", "export"),
             ("admin.users", "read"),
             ("admin.monitoring", "read"),
             ("admin.audit", "read"),
@@ -45,6 +46,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, frozenset[tuple[str, str]]] = {
     "USER": frozenset(
         {
             *BRAND_ACTIONS,
+            ("geo", "read"), ("geo", "manage"), ("geo", "export"),
             ("notifications", "read"),
             ("company_context", "read"),
             ("company_context", "create"),

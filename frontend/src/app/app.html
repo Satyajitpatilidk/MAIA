@@ -22,6 +22,7 @@
       </nav>
       <nav aria-labelledby="nav-growth">
         <h2 id="nav-growth">GROWTH & CONTENT</h2>
+        <button class="nav-item" [class.active]="activeSection==='geo'" [attr.aria-current]="activeSection==='geo' ? 'page' : null" (click)="navigateTo('geo')"><span aria-hidden="true">⌖</span> Geo Locator</button>
         @if (opportunitiesVisible) {
           <button class="nav-item" [class.active]="activeSection==='opportunities'" [attr.aria-current]="activeSection==='opportunities' ? 'page' : null" (click)="navigateTo('opportunities')"><span aria-hidden="true">◎</span> Opportunity Intelligence</button>
         }

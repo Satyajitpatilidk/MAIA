@@ -2115,4 +2115,6 @@ class BrandIdea(Revision13Base):
 
 
 from .geo_v17 import define as define_geo_tables
+from .traffic_v18 import define as define_traffic_table
 geo_runs, geo_results, geo_visits, geo_overrides, geo_predictions = define_geo_tables(Revision13Base.metadata)
+geo_traffic = define_traffic_table(Revision13Base.metadata)

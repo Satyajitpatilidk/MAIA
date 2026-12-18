@@ -1,0 +1,248 @@
+@if (summary.first) {
+  <p>
+    {{ summary.first | date: 'medium' : 'UTC' }} – {{ summary.last | date: 'medium' : 'UTC' }} UTC ·
+    Full log
+  </p>
+} @else {
+  <p>Full log · No usable timestamps</p>
+}
+<div class="cards">
+  @for (
+    c of [
+      ['Requests', 'requests'],
+      ['Public IPs', 'public_ips'],
+      ['Estimated sessions', 'sessions'],
+      ['Bot indicators', 'indicators'],
+      ['Rate limited', 'limited'],
+      ['Mixed IPs', 'mixed_ips'],
+    ];
+    track c[1]
+  ) {
+    <article>
+      <span>{{ c[0] }}</span><strong>{{ summary[c[1]] | number }}</strong>
+    </article>
+  }
+</div>
+<p>
+  {{ summary.limited_indicators | number }} rate-limited requests also had bot indicators.
+  {{ summary.ungrouped | number }} requests could not be grouped into sessions.
+</p>
+<details>
+  <summary>How classifications work</summary>
+  <p>
+    Sessions group requests by website, IP and browser signature. They include unsuccessful
+    requests. A session may represent more than one person. Likely human is an estimate. Unknown
+    means the available evidence is insufficient.
+  </p>
+  <p>
+    Bot indicators use the original keyword rules. Client labels reflect declared identities.
+    Provider matches rely on the log’s source IP. Current ranges cannot confirm historical
+    ownership. Missing or stale sources leave claims unverified.
+  </p>
+  <p>Rules v{{ summary.version }} · Source snapshots</p>
+  @for (feed of summary.feeds | keyvalue; track feed.key) {
+    <p>
+      <a [href]="$any(feed.value).url" target="_blank" rel="noopener noreferrer">{{ feed.key }}</a>
+      · {{ $any(feed.value).fetched | date: 'medium' : 'UTC' }} UTC
+    </p>
+  } @empty {
+    <p>No fresh provider lists were available for this run.</p>
+  }
+</details>
+<div class="row units" aria-label="Analysis unit" role="group">
+  <button [attr.aria-pressed]="unit === 'requests'" (click)="unit = 'requests'; load()">
+    Requests
+  </button>
+  <button [attr.aria-pressed]="unit === 'sessions'" (click)="unit = 'sessions'; load()">
+    Estimated sessions
+  </button>
+</div>
+<div class="row filters">
+  @for (
+    filter of [
+      { name: 'kind', title: 'Traffic type', options: types, value: kind },
+      { name: 'verification', title: 'Verification', options: checks, value: verification },
+      { name: 'host', title: 'Website', options: hosts, value: host },
+    ];
+    track filter.name
+  ) {
+    <app-counted-filter
+      [controlId]="'traffic-' + filter.name"
+      [label]="filter.title"
+      [value]="filter.value"
+      [options]="filter.options"
+      [counts]="loading ? undefined : report?.counts?.[filter.name]"
+      (valueChange)="filterChanged(filter.name, $event)"
+    />
+  }
+  <button (click)="reset()">Reset filters</button>
+</div>
+@if (error) {
+  <p role="alert">{{ error }} <button (click)="load(page)">Retry</button></p>
+}
+@if (loading) {
+  <p role="status">Loading {{ unit }}…</p>
+}
+@if (report; as data) {
+  <div [attr.aria-busy]="loading" [class.loading]="loading">
+    <div class="row toolbar">
+      <h3 aria-live="polite">{{ data.total | number }} matching {{ unit }}</h3>
+      <button [disabled]="loading || exporting || !data.total" (click)="download('csv')">
+        Export CSV
+      </button>
+      <button [disabled]="loading || exporting || !data.total" (click)="download('xlsx')">
+        Export Excel
+      </button>
+    </div>
+    @if (downloadError) {
+      <p role="alert">{{ downloadError }}</p>
+    }
+    @if (data.total) {
+      @if (data.trend.length) {
+        <article class="timeline" tabindex="0" aria-label="Daily traffic in UTC">
+          <h3>Daily traffic · UTC</h3>
+          <p>
+            Each bar shows the mix of {{ unit }} for one active day. Declared automation includes
+            crawler, assistant and service claims.
+          </p>
+          @for (day of data.trend; track day.date) {
+            <div class="day">
+              <b>{{ day.date }}</b>
+              <div class="segments" aria-hidden="true">
+                @for (item of series; track item.value) {
+                  <span
+                    [style.background]="item.color"
+                    [style.width.%]="((day.counts[item.value] || 0) * 100) / day.total"
+                  ></span>
+                }
+              </div>
+              <strong>{{ day.total | number }}</strong>
+              <div class="legend">
+                @for (item of series; track item.value) {
+                  <span [style.color]="item.color"
+                    >{{ item.label }} · {{ day.counts[item.value] || 0 | number }}</span
+                  >
+                }
+              </div>
+            </div>
+          }
+        </article>
+      }
+      <div class="charts">
+        @for (group of data.groups; track group.label) {
+          <article>
+            <h3>{{ group.label }}</h3>
+            @for (bar of group.rows; track bar[0]) {
+              <div
+                class="bar"
+                [style.--tone]="group.label === 'Traffic type' ? labels[bar[0]].color : null"
+              >
+                <span>{{ group.label === 'Traffic type' ? labels[bar[0]].label : bar[0] }}</span>
+                <b>{{ bar[1] | number }}</b>
+                <div><i [style.width.%]="(100 * bar[1]) / data.total"></i></div>
+              </div>
+            }
+          </article>
+        }
+      </div>
+      <p>
+        Category bars show the share of matching {{ unit }}. Daily trend shows up to 30 active days.
+        Top paths show up to ten
+        {{ unit === 'requests' ? 'requested paths' : 'accepted paths, counted once per session' }}.
+      </p>
+      <div class="row">
+        <label
+          >Order by
+          <select [(ngModel)]="sort" (change)="load()">
+            <option value="ordinal">Record number</option>
+            <option value="first_seen">Time</option>
+            <option value="kind">Traffic type</option>
+            <option value="client">Client</option>
+          </select></label
+        ><button (click)="desc = !desc; load()">{{ desc ? 'Descending ↓' : 'Ascending ↑' }}</button>
+      </div>
+      <app-pagination
+        mode="top"
+        [total]="data.total"
+        [label]="unit"
+        [offset]="page.offset"
+        [limit]="page.limit"
+        [loading]="loading"
+        (requested)="load($event)"
+      />
+      <div #records class="scroll" role="region" aria-label="Traffic records" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th>{{ unit === 'requests' ? 'Row' : 'Session' }}</th>
+              <th>First seen · UTC</th>
+              <th>Website</th>
+              <th>Traffic type</th>
+              <th>Client</th>
+              <th>Verification</th>
+              <th>{{ unit === 'requests' ? 'HTTP' : 'Requests' }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (item of data.items; track item.ordinal) {
+              <tr>
+                <td>
+                  <button
+                    [attr.aria-expanded]="selected === item"
+                    (click)="selected = selected === item ? undefined : item"
+                  >
+                    #{{ item.ordinal }} {{ selected === item ? '−' : '+' }}
+                  </button>
+                </td>
+                <td>{{ (item.first_seen | date: 'MMM d, HH:mm:ss' : 'UTC') || 'Unavailable' }}</td>
+                <td>{{ item.host }}</td>
+                <td>
+                  <span class="badge" [style.color]="labels[item.kind].color">{{
+                    labels[item.kind].label
+                  }}</span>
+                </td>
+                <td>{{ item.client }}</td>
+                <td>{{ checkLabels[item.verification] }}</td>
+                <td>{{ unit === 'requests' ? item.status : item.details.requests }}</td>
+              </tr>
+              @if (selected === item) {
+                <tr>
+                  <td colspan="7" class="evidence">
+                    <strong>{{ item.details.reason }}</strong>
+                    <p>
+                      {{ item.details.ip || 'No public IP' }} · {{ item.device_type }} ·
+                      {{ item.details.session ? 'Session #' + item.details.session : 'Ungrouped' }}
+                    </p>
+                    @if (unit === 'requests') {
+                      <p>
+                        {{ item.details.path || 'Path unavailable' }} · {{ item.outcome }} ·
+                        {{ item.details.indicator ? 'Keyword match' : 'No keyword match' }}
+                      </p>
+                    } @else {
+                      <p>
+                        Observed span {{ item.details.seconds | number }} seconds ·
+                        {{ item.details.limited | number }} rate limited
+                      </p>
+                      <p>Accepted paths · {{ item.details.pages?.join(' · ') || 'None' }}</p>
+                    }
+                  </td>
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-pagination
+        mode="bottom"
+        [total]="data.total"
+        [label]="unit"
+        [offset]="page.offset"
+        [limit]="page.limit"
+        [loading]="loading"
+        (requested)="load($event)"
+      />
+    } @else {
+      <p>No matches. Change a filter or reset the selection.</p>
+    }
+  </div>
+}
