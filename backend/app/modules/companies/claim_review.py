@@ -43,7 +43,7 @@ def indexed(rows, expected):
     return result
 
 
-def review(ideas, sources, company, refresh):
+def review(ideas, sources, company, refresh, *, evaluation=None):
     drafts = {}
     allowed = {}
     for index, idea in enumerate(ideas):
@@ -57,10 +57,23 @@ def review(ideas, sources, company, refresh):
                 lines[f"{field}-{n}"] = dict(text=text, rule_error=error)
         drafts[f"D{index}"] = dict(allowed_sources=refs, sentences=lines)
     refresh()
-    response = gemini(PROMPT, dict(company=company, sources=allowed, drafts=drafts), schema=SCHEMA)
+    task, schema = PROMPT, SCHEMA
+    data = dict(company=company, sources=allowed, drafts=drafts)
+    if evaluation:
+        from copy import deepcopy
+        context, instructions, assessment, grades = evaluation
+        schema = deepcopy(SCHEMA)
+        item_schema = schema["properties"]["items"]["items"]
+        item_schema["properties"]["assessment"] = assessment
+        item_schema["required"].append("assessment")
+        data["creative_review"] = context
+        task += instructions
+    response = gemini(task, data, schema=schema)
     results = indexed(response, drafts)
     reviews = []
     for key, draft in drafts.items():
+        if evaluation:
+            grades.append(results[key].get("assessment"))
         lines = draft["sentences"]
         checks = indexed(results[key].get("checks"), lines)
         reviewed = []

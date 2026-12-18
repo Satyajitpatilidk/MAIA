@@ -15,6 +15,7 @@ celery_app = Celery(
     broker=settings.REDIS_URL or None,
 )
 celery_app.conf.update(
+    imports=("app.modules.brand_intelligence.worker",),
     task_serializer="json",
     result_serializer="json",
     accept_content=["json"],

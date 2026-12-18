@@ -2079,3 +2079,36 @@ class Notification(Revision13Base):
     related_entity_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
     read_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+
+
+# Owner-scoped brand intelligence records.
+from .brand_v16 import define as define_brand_tables
+_brand_tables = define_brand_tables(Revision13Base.metadata)
+
+
+class BrandProfile(Revision13Base):
+    __table__ = _brand_tables[0]
+
+
+class BrandJob(Revision13Base):
+    __table__ = _brand_tables[1]
+
+
+class BrandSource(Revision13Base):
+    __table__ = _brand_tables[2]
+
+
+class BrandEvidence(Revision13Base):
+    __table__ = _brand_tables[3]
+
+
+class BrandVersion(Revision13Base):
+    __table__ = _brand_tables[4]
+
+
+class BrandSet(Revision13Base):
+    __table__ = _brand_tables[5]
+
+
+class BrandIdea(Revision13Base):
+    __table__ = _brand_tables[6]

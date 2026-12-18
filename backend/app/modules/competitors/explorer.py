@@ -260,7 +260,11 @@ def gemini(task, data, *, schema=None):
     if not key:
         raise HTTPException(409, "Gemini is unavailable. You can still collect pages.")
     model = analysis_model()
+    from app.modules.brand_intelligence.evaluation import begin_call, record_usage
+    metric = begin_call(model, "review" if isinstance(data,dict) and "drafts" in data else "score")
     config = {"responseMimeType": "application/json"}
+    if metric is not None:
+        config["maxOutputTokens"] = min(16000, 2048 + 950*len(data.get("items", data.get("drafts", {}))) + 180*sum(len(d["sentences"]) for d in data.get("drafts", {}).values()))
     if schema:
         config["responseSchema"] = schema
     try:
@@ -270,7 +274,9 @@ def gemini(task, data, *, schema=None):
                                   "contents": [{"parts": [{"text": json.dumps(data)}]}],
                                   "generationConfig": config})
         result.raise_for_status()
-        payload = json.loads(result.json()["candidates"][0]["content"]["parts"][0]["text"])
+        response = result.json()
+        record_usage(metric,response)
+        payload = json.loads(response["candidates"][0]["content"]["parts"][0]["text"])
         # Gemini may emit the array directly despite the requested JSON envelope.
         items = payload.get("items") if isinstance(payload, dict) else payload
         if isinstance(items, list):

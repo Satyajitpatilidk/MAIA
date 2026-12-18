@@ -21,6 +21,8 @@ ADMIN_SCOPES = frozenset(
         "research_job:read",
         "chat:read",
         "file:read",
+        "brand_profile:read",
+        "brand_idea:read",
         "notification:read",
         "company_context:restore",
     }

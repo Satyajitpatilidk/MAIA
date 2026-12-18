@@ -15,9 +15,13 @@ from app.db.revision13.models import FeaturePermission, UserAccount, UserPermiss
 from app.db.session import get_db
 
 bearer_scheme = HTTPBearer(auto_error=False)
+BRAND_ACTIONS = {("brand_profiles", action) for action in ("read", "manage", "analyze", "approve")} | {
+    ("brand_ideas", action) for action in ("generate", "review", "export")
+}
 DEFAULT_ROLE_PERMISSIONS: dict[str, frozenset[tuple[str, str]]] = {
     "ADMIN": frozenset(
         {
+            *BRAND_ACTIONS,
             ("admin.users", "read"),
             ("admin.monitoring", "read"),
             ("admin.audit", "read"),
@@ -40,6 +44,7 @@ DEFAULT_ROLE_PERMISSIONS: dict[str, frozenset[tuple[str, str]]] = {
     ),
     "USER": frozenset(
         {
+            *BRAND_ACTIONS,
             ("notifications", "read"),
             ("company_context", "read"),
             ("company_context", "create"),
