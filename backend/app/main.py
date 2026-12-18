@@ -19,6 +19,7 @@ from app.api.v1 import reports as v13_reports
 from app.api.v1 import auth as v13_auth
 from app.api.v1 import admin as v13_admin
 from app.api.v1 import linkedin as v13_linkedin
+from app.api.v1 import opportunities
 from app.core.config import Settings, get_settings
 from app.core.context import RequestContextMiddleware
 from app.core.logging import setup_logging
@@ -108,6 +109,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(v13_reports.router)
     application.include_router(v13_admin.router)
     application.include_router(v13_linkedin.router)
+    application.include_router(opportunities.router)
 
     return application
 

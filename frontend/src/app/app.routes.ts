@@ -14,6 +14,11 @@ import { DiscoverySessionComponent } from './features/discovery/discovery-sessio
 export class CompanyContextsRouteHostComponent {}
 
 export const routes: Routes = [
+  {
+    path: 'opportunity-intelligence',
+    loadComponent: () => import('./features/opportunity-intelligence/opportunities.component')
+      .then(module => module.OpportunitiesComponent)
+  },
   { path: '', redirectTo: 'company-contexts', pathMatch: 'full' },
   {
     path: 'company-contexts/:id/website-intelligence',

@@ -159,6 +159,89 @@ class CompanyContext(Revision13Base):
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now, onupdate=utc_now)
 
 
+class OpportunityWorkspace(Revision13Base):
+    """Versioned watchlist and discovery preferences for one owned context."""
+    __tablename__ = "misa_opportunity_workspaces"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner_user_id", "company_context_id"],
+            ["misa_company_contexts.owner_user_id", "misa_company_contexts.id"],
+            name="fk_oi_workspace_owner", ondelete="CASCADE",
+        ),
+    )
+    company_context_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    configuration: Mapped[dict] = mapped_column(JSON, nullable=False)
+    __mapper_args__ = {"version_id_col": revision}
+
+
+class OpportunityLead(Revision13Base):
+    __tablename__ = "misa_opportunity_leads"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["owner_user_id", "company_context_id"],
+            ["misa_company_contexts.owner_user_id", "misa_company_contexts.id"],
+            name="fk_oi_lead_owner", ondelete="CASCADE",
+        ),
+        UniqueConstraint("company_context_id", "source_key", name="uq_oi_lead_source"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_context_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    source_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    assessment: Mapped[dict] = mapped_column(JSON, nullable=False)
+    status: Mapped[str] = mapped_column(String(24), nullable=False, default="New")
+    notes: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    published_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+
+
+    workflow: Mapped[dict | None] = mapped_column(JSON)
+    lock_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": lock_version}
+
+
+class OpportunityCampaign(Revision13Base):
+    __tablename__ = "misa_opportunity_campaigns"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_user_id", "company_context_id"],
+            ["misa_company_contexts.owner_user_id", "misa_company_contexts.id"],
+            name="fk_oi_campaign_owner", ondelete="CASCADE"),
+        Index("ix_oi_campaign_due", "enabled", "next_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_context_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    name: Mapped[str] = mapped_column(Unicode(120), nullable=False)
+    configuration: Mapped[dict] = mapped_column(JSON, nullable=False)
+    interval_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    lookback_hours: Mapped[int] = mapped_column(Integer, nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    next_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    __mapper_args__ = {"version_id_col": revision}
+
+
+class OpportunityRun(Revision13Base):
+    __tablename__ = "misa_opportunity_runs"
+    __table_args__ = (
+        ForeignKeyConstraint(["owner_user_id", "company_context_id"],
+            ["misa_company_contexts.owner_user_id", "misa_company_contexts.id"],
+            name="fk_oi_run_owner", ondelete="CASCADE"),
+        Index("ix_oi_run_context", "company_context_id", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    company_context_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    owner_user_id: Mapped[uuid.UUID] = mapped_column(Uuid, nullable=False)
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    status: Mapped[str] = mapped_column(String(24), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False, onupdate=utc_now, default=utc_now)
+    details: Mapped[dict] = mapped_column(JSON, nullable=False)
+    revision: Mapped[int] = mapped_column(Integer, nullable=False)
+    __mapper_args__ = {"version_id_col": revision}
+
+
 class CompanyProduct(Revision13Base):
     __tablename__ = "misa_company_products"
     __table_args__ = (

@@ -12,6 +12,44 @@ describe('App', () => {
       .compileComponents();
   });
 
+  it('labels visible groups and preserves restricted navigation and the account actions', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'test-session';
+    fixture.detectChanges();
+    const sidebar: HTMLElement = fixture.nativeElement.querySelector('#workspace-nav');
+    const headings = () => [...sidebar.querySelectorAll('nav h2')].map(h => h.textContent);
+    expect(headings()).toEqual(['WORKSPACE', 'MARKET INTELLIGENCE', 'GROWTH & CONTENT', 'LIBRARY']);
+    expect(sidebar.textContent).not.toContain('Opportunity Intelligence');
+    expect(sidebar.querySelector('[aria-current="page"]')?.textContent).toContain('Company Contexts');
+    expect(sidebar.querySelector('.account-nav button:last-child')?.textContent).toContain('Sign out');
+    const http = TestBed.inject(HttpTestingController);
+    app.loadAccountShell();
+    http.expectOne(app.api + '/me/profile').flush({ user_role: 'ADMIN' });
+    http.expectOne(app.api + '/opportunities/access').flush({ read: true });
+    http.expectOne(app.api + '/notifications/unread-count').flush({ unread_count: 0 });
+    expect(headings().at(-1)).toBe('MANAGEMENT');
+    expect(sidebar.textContent).toContain('Opportunity Intelligence');
+    for (const nav of sidebar.querySelectorAll('nav')) {
+      expect(nav.getAttribute('aria-label') || nav.getAttribute('aria-labelledby')).toBeTruthy();
+      expect(nav.querySelector('button')).toBeTruthy();
+    }
+  });
+
+  it('moves focus into the drawer and returns it to the toggle on Escape', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.componentInstance.token = 'test-session';
+    fixture.detectChanges();
+    const toggle = fixture.nativeElement.querySelector('.mobile-menu-btn');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
+    const close = fixture.nativeElement.querySelector('.close-drawer');
+    expect(document.activeElement).toBe(close);
+    close.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  });
+
   it('should create the app', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
@@ -70,6 +108,56 @@ describe('App', () => {
     http.expectOne('http://localhost:8000/api/v1/company-contexts/ctx-1').flush({ id: 'ctx-1', version: 10 });
     http.match((r) => r.url.includes('/overview') || r.url.includes('/offerings') || r.url.includes('/audience-segments') || r.url.includes('/locations') || r.url.includes('/markets') || r.url.includes('/documents') || r.url.includes('/sources') || r.url.includes('/reader-suggestions') || r.url.includes('/revisions')).forEach((r) => r.flush([]));
     http.verify();
+  });
+
+  it('keeps filtered results visible when another company is active', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    app.token = 'test-session';
+    app.search = 'missing';
+    app.refresh();
+    http.expectOne(app.api + '/company-contexts?search=missing').flush([]);
+    http.expectOne(app.api + '/me/preferences').flush({active_company_context_id:'other'});
+    expect(fixture.nativeElement.textContent).toContain('No companies match');
+    expect(app.activeId).toBe('other');
+    http.expectNone(app.api + '/company-contexts/other');
+  });
+
+  it('renders a late checklist and keeps the last company opened', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    app.token = 'test-session';
+    fixture.detectChanges();
+    app.open('a');
+    app.open('b');
+    const base = app.api + '/company-contexts/';
+    http.expectOne(base + 'b').flush({ id: 'b', name: 'Beta' });
+    http.expectOne(base + 'a').flush({ id: 'a', name: 'Alpha' });
+    expect(app.selected.name).toBe('Beta');
+    for (const request of http.match(req => req.url.startsWith(base + 'b/') && !req.url.endsWith('/overview'))) {
+      request.flush([]);
+    }
+    http.expectOne(base + 'b/overview').flush({
+      checklist: [{ key: 'basics', label: 'Company basics', complete: false }],
+      profile_completeness: 0, completed_steps: 0, total_steps: 1
+    });
+    expect(fixture.nativeElement.textContent).toContain('Company basics');
+    http.verify();
+  });
+
+  it('ignores stale results after a newer search completes', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    app.search = 'a';
+    app.refresh();
+    app.search = 'ab';
+    app.refresh();
+    http.expectOne(app.api + '/company-contexts?search=ab').flush([{name:'Ab'}]);
+    http.expectOne(app.api + '/company-contexts?search=a').flush([{name:'A'}]);
+    http.expectOne(app.api + '/me/preferences').flush({});
+    expect(app.contexts).toEqual([{name:'Ab'}]);
   });
 
   describe('Growth Profile', () => {
@@ -153,6 +241,26 @@ describe('App', () => {
       expect('growth' in request.request.body.profile).toBe(false);
       request.flush({ id: 'ctx-1', name: 'Acme ERP', version: 4, profile: {} });
       http.match(() => true);
+    });
+
+    it('opens the matching growth section from the setup checklist', () => {
+      const { fixture, app } = setup();
+      app.overview = {profile_completeness:0, completed_steps:0, total_steps:1, checklist:[{key:'growth_proof',label:'Customer proof',complete:false}]};
+      fixture.detectChanges();
+      fixture.nativeElement.querySelector('.check-row button').click();
+      expect(app.tab).toBe('Growth Profile');
+      expect(app.growthEditing).toBe(true);
+      expect(fixture.nativeElement.querySelector('#setup-growth_proof').parentElement.open).toBe(true);
+    });
+
+    it('cancels company information edits locally', () => {
+      const { app, http } = setup();
+      app.editing = true;
+      app.edit.name = 'Unsaved';
+      app.cancelInformation();
+      expect(app.edit.name).toBe('Acme ERP');
+      expect(app.editing).toBe(false);
+      http.verify();
     });
 
     it('renders the readiness gaps and the Growth tab', async () => {

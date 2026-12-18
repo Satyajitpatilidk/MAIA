@@ -43,7 +43,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_CONFIG = BACKEND_DIR / "alembic_revision13.ini"
 VERSION_TABLE = "misa_alembic_version"
 APP_TABLES = set(Revision13Base.metadata.tables)
-MIGRATION_HEAD = "r13_0013"
+MIGRATION_HEAD = "r13_0015"
 ADOPTION_GATE = {
     "confirmation": "r13_0001",
     "backup_reference": "BACKUP-TEST-123",

@@ -1,4 +1,5 @@
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, inject, ViewChild } from '@angular/core';
+import { DialogDirective } from './shared/dialog.directive';
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -9,8 +10,8 @@ import { ThemeMode } from './core/api.service';
 
 type Row = any;
 @Component({
-  selector: 'app-root', standalone: true, imports: [CommonModule, FormsModule, RouterOutlet],
-  templateUrl: './app.html', styleUrl: './app.scss'
+  selector: 'app-root', standalone: true, imports: [DialogDirective, CommonModule, FormsModule, RouterOutlet],
+  templateUrl: './app.html', styleUrls: ['./app.scss', './company-contexts.scss']
 })
 export class App implements AfterViewChecked {
   private http = inject(HttpClient);
@@ -24,12 +25,45 @@ export class App implements AfterViewChecked {
   token = sessionStorage.getItem('misa_token') || '';
   loginId = ''; password = ''; error = ''; notice = ''; busy = false;
   theme: ThemeMode = (localStorage.getItem('misa_theme') as ThemeMode) || 'light';
-  activeSection: 'contexts' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile' = 'contexts';
+  activeSection: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile' = 'contexts';
   currentRole = '';
   notificationOpen = false;
+  accountOpen = false;
+
+  closeAccountOnLeave(event: FocusEvent) {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) {
+      this.accountOpen = false;
+    }
+  }
   notifications: Row[] = [];
   unreadNotifications = 0;
   mobileNavOpen = false;
+  @ViewChild('navToggle') private navToggle?: ElementRef<HTMLButtonElement>;
+  @ViewChild('closeDrawer') private closeDrawer?: ElementRef<HTMLButtonElement>;
+  @ViewChild('sidebar') private sidebar?: ElementRef<HTMLElement>;
+
+  openNavigation() {
+    this.accountOpen = this.notificationOpen = false;
+    this.mobileNavOpen = true;
+    this.changeDetector.detectChanges();
+    if (this.sidebar) this.sidebar.nativeElement.scrollTop = 0;
+    this.closeDrawer?.nativeElement.focus();
+  }
+
+  closeNavigation() {
+    if (!this.mobileNavOpen) return;
+    this.mobileNavOpen = false;
+    this.changeDetector.detectChanges();
+    this.navToggle?.nativeElement.focus({ preventScroll: true });
+  }
+
+  @HostListener('window:resize')
+  onViewportResize() {
+    if (this.mobileNavOpen && !this.navToggle?.nativeElement.offsetWidth) {
+      this.mobileNavOpen = false;
+      this.sidebar?.nativeElement.querySelector<HTMLElement>('[aria-current], .nav-item')?.focus();
+    }
+  }
   contexts: Row[] = []; search = ''; selected: Row | null = null; overview: Row | null = null;
   activeId = ''; tab = 'Overview'; editing = false; edit: Row = {};
   viewMode:'cards'|'table'='cards';
@@ -51,14 +85,14 @@ export class App implements AfterViewChecked {
     this.syncSectionFromUrl(this.router?.url || '/company-contexts');
     this.router?.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((ev)=>{
       this.syncSectionFromUrl(ev.urlAfterRedirects);
-      this.mobileNavOpen = false;
+      this.closeNavigation();
       this.changeDetector.detectChanges();
     });
-    if(this.token){this.loadAccountShell();this.refresh();}
+    if(this.token){this.loadAccountShell();this.refresh(true);}
   }
   companyExplorer = false;
   postRecommendations(id:string) {
-    this.router?.navigate(['/company-contexts', id, 'website-intelligence'], {queryParams:{tab:'posts'}});
+    this.router?.navigate(['/post-recommendations'], {queryParams:{company:id}});
   }
   exploreCompany(id:string) {
     this.router?.navigate(['/company-contexts', id, 'website-intelligence']);
@@ -75,9 +109,12 @@ export class App implements AfterViewChecked {
     else if(url.startsWith('/admin')) this.activeSection = 'admin';
     else if(url.startsWith('/notifications')) this.activeSection = 'notifications';
     else if(url.startsWith('/profile')) this.activeSection = 'profile';
+    else if(url.startsWith('/geo-locator')) this.activeSection = 'geo';
     else if(url.startsWith('/agents')) this.activeSection = 'agents';
     else if(url.startsWith('/research')) this.activeSection = 'research';
     else if(url.startsWith('/chat')) this.activeSection = 'chat';
+    else if(url.startsWith('/post-recommendations')) this.activeSection = 'posts';
+    else if(url.startsWith('/opportunity-intelligence')) this.activeSection = 'opportunities';
     else if(url.startsWith('/competitor-discovery')) this.activeSection = 'discovery';
     else if(url.startsWith('/competitors')) this.activeSection = 'competitors';
     else this.activeSection = 'contexts';
@@ -92,12 +129,21 @@ export class App implements AfterViewChecked {
       document.documentElement.setAttribute('data-theme', mode);
     }
   }
-  navigateTo(section: 'contexts' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile'){
+  navigateTo(section: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile'){
     this.activeSection = section;
-    this.mobileNavOpen = false;
+    this.closeNavigation();
+    if (section === 'posts') {
+      if (this.router?.url.startsWith('/post-recommendations')) return;
+      const id = this.selected?.id || this.activeId;
+      if (id) this.postRecommendations(id);
+      else this.router?.navigate(['/post-recommendations']);
+      return;
+    }
     const target = section === 'research' ? '/research'
+      : section === 'geo' ? '/geo-locator'
       : section === 'agents' ? '/agents'
       : section === 'chat' ? '/chat'
+      : section === 'opportunities' ? '/opportunity-intelligence'
       : section === 'discovery' ? '/competitor-discovery'
       : section === 'competitors' ? '/competitors'
       : section === 'reports' ? '/reports'
@@ -108,7 +154,12 @@ export class App implements AfterViewChecked {
       : '/company-contexts';
     this.router?.navigate([target]);
   }
+  opportunitiesVisible = false;
   loadAccountShell(){
+    this.call('GET','/opportunities/access').subscribe({
+      next: result => { this.opportunitiesVisible = !!result.read; this.changeDetector.detectChanges(); },
+      error: () => { this.opportunitiesVisible = false; }
+    });
     this.call('GET','/me/profile').subscribe({next:p=>{this.currentRole=p.user_role;if(p.preferences?.theme){this.theme=p.preferences.theme;localStorage.setItem('misa_theme',this.theme);this.applyTheme(this.theme);}const landing=p.preferences?.default_landing_page;const url=this.router?.url||'/';if(landing&&landing!=='/company-contexts'&&(url==='/'||url==='/company-contexts'))this.router?.navigateByUrl(landing);this.changeDetector.detectChanges();},error:e=>this.fail(e)});
     this.call('GET','/notifications/unread-count').subscribe({next:r=>{this.unreadNotifications=r.unread_count||0;},error:e=>this.fail(e)});
   }
@@ -119,15 +170,90 @@ export class App implements AfterViewChecked {
   openNotification(item:Row){
     if(!item.read_at)this.call('POST',`/notifications/${item.id}/read`,{}).subscribe({next:()=>{item.read_at=new Date().toISOString();this.unreadNotifications=Math.max(0,this.unreadNotifications-1);},error:e=>this.fail(e)});
     this.notificationOpen=false;
+    if(['opportunity_lead','opportunity_run'].includes(item.related_entity_type)&&item.related_entity_id){
+      this.call('GET','/opportunities/links/'+item.related_entity_type+'/'+item.related_entity_id).subscribe({
+        next:params=>this.router?.navigate(['/opportunity-intelligence'],{queryParams:params}),
+        error:e=>this.fail(e)
+      });
+      return;
+    }
     this.navigateTo('notifications');
   }
   headers(){ return new HttpHeaders({Authorization:`Bearer ${this.token}`}); }
   call(method:string,path:string,body?:any,query=''){ return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}); }
   msg(text:string){ this.notice=text; this.changeDetector.detectChanges(); setTimeout(()=>{this.notice='';this.changeDetector.detectChanges();},3500); }
-  fail(e:any){ this.error=e?.status===0 ? 'Could not connect to MISA. Check the API and database connection, then retry.' : e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); setTimeout(()=>{this.error='';this.changeDetector.detectChanges();},6000); }
-  login(){this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh();},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
-  logout(){this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
-  refresh(){this.call('GET','/company-contexts',undefined,this.search?`?search=${encodeURIComponent(this.search)}`:'').subscribe({next:r=>{this.contexts=r;this.changeDetector.detectChanges();this.call('GET','/me/preferences').subscribe({next:p=>{this.activeId=p.active_company_context_id||'';if(this.activeId)this.open(this.activeId);this.changeDetector.detectChanges();},error:e=>this.fail(e)});},error:e=>this.fail(e)});}
+  fail(e:any){ this.error=e?.status===0 ? 'Could not connect to MISA. Check the API and database connection, then retry.' : e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); }
+  login(){this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
+  logout(){this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+  readonly companySections = [
+    'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
+    'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'
+  ];
+  readonly setupSections: Record<string, string> = {
+    basics: 'Information', offerings: 'Products & Services', audience: 'Target Audience',
+    sources: 'Documents & Sources', documents: 'Documents & Sources', reader: 'Reader Insights',
+    markets: 'Markets & Locations', growth_target: 'Growth Profile', growth_message: 'Growth Profile',
+    growth_proof: 'Growth Profile', growth_baseline: 'Growth Profile'
+  };
+  growthSection = 'growth_target';
+  loadingCompanies = false;
+  libraryError = false;
+  overviewError = false;
+  private libraryRequest = 0;
+  private detailRequest = 0;
+
+  refresh(restoreActive = false) {
+    const request = ++this.libraryRequest;
+    const detailAtStart = this.detailRequest;
+    this.loadingCompanies = true;
+    this.libraryError = false;
+    const query = this.search ? '?search=' + encodeURIComponent(this.search) : '';
+    this.call('GET', '/company-contexts', undefined, query).subscribe({
+      next: rows => {
+        if (request !== this.libraryRequest) return;
+        this.contexts = rows;
+        this.loadingCompanies = false;
+        this.changeDetector.detectChanges();
+        this.call('GET', '/me/preferences').subscribe({
+          next: preferences => {
+            if (request !== this.libraryRequest) return;
+            this.activeId = preferences.active_company_context_id || '';
+            // Only restore on entry. Searching or saving should keep the current view.
+            if (restoreActive && this.activeId && !this.selected && detailAtStart === this.detailRequest) this.open(this.activeId);
+            this.changeDetector.detectChanges();
+          },
+          error: e => { if (request === this.libraryRequest) this.fail(e); }
+        });
+      },
+      error: e => {
+        if (request !== this.libraryRequest) return;
+        this.loadingCompanies = false;
+        this.libraryError = true;
+        this.fail(e);
+      }
+    });
+  }
+
+  cancelInformation() {
+    this.edit = { ...this.selected, profile: { ...this.selected.profile } };
+    this.editing = false;
+  }
+
+  setupTask(key: string) {
+    const section = this.setupSections[key];
+    if (!section) return;
+    if (section === 'Information') this.editing = true;
+    if (section === 'Growth Profile') {
+      this.growthEditing = true;
+      this.growthSection = key;
+    }
+    this.tabTo(section);
+    this.changeDetector.detectChanges();
+    const target = document.getElementById('setup-' + key) ?? document.getElementById('company-section');
+    target?.focus();
+    target?.scrollIntoView?.({ block: 'start' });
+  }
+
   createContext(){this.openForm('context');}
   openForm(kind:string,record:Row={}){this.formKind=kind;this.formRecordId=record.id||'';this.formData={...record};}
   closeForm(){this.formKind='';this.formData={};this.formRecordId='';}
@@ -135,15 +261,68 @@ export class App implements AfterViewChecked {
     else if(kind==='source'){path=`/company-contexts/${id}/sources`;payload={source_url:payload.source_url,expected_context_version:c.version};}
     else {const routes:Record<string,string>={offering:'offerings',audience:'audience-segments',location:'locations',market:'markets'};path=`/company-contexts/${id}/${routes[kind]}`;method=this.formRecordId?'PATCH':'POST';if(this.formRecordId)path+=`/${this.formRecordId}`;payload={expected_context_version:c.version};const keys:Record<string,string[]>={offering:['offering_type','name','description','attributes'],audience:['name','customer_type','industry','country','state','city','needs','buying_factors','target_roles'],location:['country','state','city','notes','latitude','longitude'],market:['name','country','state','city','notes','latitude','longitude']};for(const key of keys[kind])payload[key]=this.formData[key];if(kind==='offering')payload.attributes=payload.attributes||{};if(kind==='audience'){payload.buying_factors=(payload.buying_factors||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);payload.target_roles=(payload.target_roles||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);}for(const key of ['latitude','longitude'])if(payload[key]==='')payload[key]=null;else if(payload[key]!=null)payload[key]=Number(payload[key]);}
     this.call(method,path,payload).subscribe({next:r=>{this.closeForm();this.msg(kind==='context'?'Company Context created':'Changes saved');if(!c){this.refresh();this.open(r.id);}else this.open(id);},error:e=>this.fail(e)});}
-  open(id:string){this.call('GET',`/company-contexts/${id}`).subscribe({next:r=>{if(this.selected?.id!==id)this.tab='Overview';this.selected=r;this.edit={...r,profile:{...(r.profile||{})}};this.growthDraft=this.growthToDraft(r.profile?.growth);this.growthEditing=false;this.changeDetector.detectChanges();this.loadDetail();},error:e=>this.fail(e)});}
+  open(id: string) {
+    const request = ++this.detailRequest;
+    this.call('GET', '/company-contexts/' + id).subscribe({
+      next: company => {
+        if (request !== this.detailRequest) return;
+        if (this.selected?.id !== id) {
+          this.tab = 'Overview';
+          this.editing = false;
+          this.growthSection = 'growth_target';
+          this.overview = null;
+          this.offerings = [];
+          this.audiences = [];
+          this.locations = [];
+          this.markets = [];
+          this.documents = [];
+          this.sources = [];
+          this.suggestions = [];
+          this.revisions = [];
+        }
+        this.selected = company;
+        this.edit = { ...company, profile: { ...company.profile } };
+        this.growthDraft = this.growthToDraft(company.profile?.growth);
+        this.growthEditing = false;
+        this.loadDetail();
+        this.changeDetector.detectChanges();
+      },
+      error: e => { if (request === this.detailRequest) this.fail(e); }
+    });
+  }
   setActive(id:string){this.call('PATCH','/me/preferences',{active_company_context_id:id}).subscribe({next:()=>{this.activeId=id;this.msg('Active Company Context saved');},error:e=>this.fail(e)});}
-  loadDetail(){if(!this.selected)return;const id=this.selected.id;this.call('GET',`/company-contexts/${id}/overview`).subscribe({next:r=>this.overview=r,error:e=>this.fail(e)});
-    this.call('GET',`/company-contexts/${id}/offerings`).subscribe({next:r=>{this.offerings=r;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
-    this.call('GET',`/company-contexts/${id}/audience-segments`).subscribe({next:r=>{this.audiences=r;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
-    this.call('GET',`/company-contexts/${id}/locations`).subscribe({next:r=>{this.locations=r;this.changeDetector.detectChanges();this.deferMapDraw();},error:e=>this.fail(e)});
-    this.call('GET',`/company-contexts/${id}/markets`).subscribe({next:r=>{this.markets=r;this.changeDetector.detectChanges();this.deferMapDraw();},error:e=>this.fail(e)});
-    const load=(key:string,path:string)=>this.call('GET',`/company-contexts/${id}/${path}`).subscribe({next:r=>{(this as any)[key]=r;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
-    load('documents','documents');load('sources','sources');load('suggestions','reader-suggestions');load('revisions','revisions');}
+  loadDetail() {
+    if (!this.selected) return;
+    const id = this.selected.id;
+    const request = ++this.detailRequest;
+    const current = () => request === this.detailRequest && this.selected?.id === id;
+    this.overviewError = false;
+    const load = (key: 'overview' | 'offerings' | 'audiences' | 'locations' | 'markets' |
+      'documents' | 'sources' | 'suggestions' | 'revisions', path: string) => {
+      this.call('GET', '/company-contexts/' + id + '/' + path).subscribe({
+        next: data => {
+          if (!current()) return;
+          this[key] = data;
+          this.changeDetector.detectChanges();
+          if (key === 'locations' || key === 'markets') this.deferMapDraw();
+        },
+        error: e => {
+          if (!current()) return;
+          if (key === 'overview') this.overviewError = true;
+          this.fail(e);
+        }
+      });
+    };
+    load('overview', 'overview');
+    load('offerings', 'offerings');
+    load('audiences', 'audience-segments');
+    load('locations', 'locations');
+    load('markets', 'markets');
+    load('documents', 'documents');
+    load('sources', 'sources');
+    load('suggestions', 'reader-suggestions');
+    load('revisions', 'revisions');
+  }
   ngAfterViewChecked(){if(this.tab==='Markets & Locations'&&this.mapHost&&!this.map)this.drawMap();}
   deferMapDraw(){if(this.map){this.map.remove();this.map=undefined;}setTimeout(()=>this.drawMap(),0);}
   drawMap(){if(!this.mapHost||this.map||this.mapModuleLoading)return;const host=this.mapHost.nativeElement;this.mapModuleLoading=true;import('leaflet').then(L=>{this.mapModuleLoading=false;if(!this.mapHost||this.mapHost.nativeElement!==host||this.tab!=='Markets & Locations')return;const points=[...this.locations.map((p:any)=>({...p,label:'Operating location'})),...this.markets.map((p:any)=>({...p,label:'Target market'}))].filter(p=>p.latitude!=null&&p.longitude!=null);if(!points.length)return;this.map=L.map(host,{scrollWheelZoom:false}).setView([points[0].latitude,points[0].longitude],points.length===1?11:5);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(this.map);const bounds:L.LatLngExpression[]=[];for(const p of points){const point:L.LatLngExpression=[p.latitude,p.longitude];bounds.push(point);const popup = document.createElement('span');

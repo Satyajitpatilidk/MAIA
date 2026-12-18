@@ -1,0 +1,1343 @@
+<div class="row heading">
+  <div>
+    <div class="eyebrow">CUSTOMER DISCOVERY</div>
+    <h1>Opportunity Intelligence</h1>
+    <p class="intro">Find customer conversations, qualify leads and review outreach.</p>
+  </div>
+  <label class="company-picker">Company<select
+    aria-label="Company context"
+    [ngModel]="company"
+    #companySelect
+    (ngModelChange)="change($event, companySelect)"
+    [disabled]="!!busy"
+  >
+    @for (c of companies; track c.id) {
+      <option [value]="c.id">{{ c.name }}</option>
+    }
+  </select></label>
+</div>
+@if (error) {
+  <p role="alert">
+    {{ error }}
+    <button (click)="change(company)" [disabled]="!company || !!busy">Reload workspace</button>
+  </p>
+}
+<div role="status">{{ busy || notice }}</div>
+@for (w of warnings; track $index) {
+  <div class="warning">{{ w }}</div>
+}
+@if (!busy && !companies.length && !error) {
+  <p>Create a Company Context to begin discovery. <a href="/company-contexts">Open Company Contexts</a></p>
+}
+@if (data) {
+  <fieldset [disabled]="!!busy">
+    <nav aria-label="Opportunity sections" class="opportunity-nav">
+      @for (group of visibleGroups; track group.label) {
+        <div role="group" [attr.aria-label]="group.label">
+          <span class="eyebrow">{{ group.label }}</span>
+          <div>
+            @for (t of group.items; track t) {
+              <button [class.on]="tab === t" (click)="show(t)" [attr.aria-pressed]="tab === t">{{ t }}</button>
+            }
+          </div>
+        </div>
+      }
+    </nav>
+    <label class="section-select">Opportunity section
+      <select [ngModel]="tab" (ngModelChange)="show($event)">
+        @for (group of visibleGroups; track group.label) {
+          <optgroup [label]="group.label">
+            @for (item of group.items; track item) { <option [value]="item">{{ item }}</option> }
+          </optgroup>
+        }
+      </select>
+    </label>
+    @if (currentRun; as r) {
+      <div class="row progress">
+        {{ r.name }} · {{ r.status }} · {{ (r.checkpoints | keyvalue).length }} of
+        {{ r.sources.length }} sources <button (click)="controlRun(r, 'cancel')">Cancel</button>
+      </div>
+    }
+    @if (stale) {
+      <p class="warning">
+        Company context changed. Review offerings and queries before saving.
+        <button (click)="config.context_version = data.context_version">
+          I reviewed the changes
+        </button>
+      </p>
+    }
+    @if (tab === 'Explore Leads') {
+      <section class="explore">
+        <div class="row heading">
+          <h2>Explore leads by platform</h2>
+          <span class="tag">Browser search</span>
+        </div>
+        <div class="platforms" role="group" aria-label="Choose platform">
+          <button class="platform on" aria-pressed="true" (click)="redditQuery.focus()">
+            <svg viewBox="0 0 40 40" width="36" height="36" aria-hidden="true">
+              <circle cx="20" cy="20" r="20" fill="#ff4500" />
+              <path d="M20 15l2-8 7 2" fill="none" stroke="white" stroke-width="2" />
+              <g fill="white">
+                <circle cx="29" cy="9" r="2.5" />
+                <circle cx="9" cy="19" r="3" />
+                <circle cx="31" cy="19" r="3" />
+                <ellipse cx="20" cy="23" rx="12" ry="9" />
+              </g>
+              <g fill="#ff4500">
+                <circle cx="15" cy="22" r="2" />
+                <circle cx="25" cy="22" r="2" />
+              </g>
+              <path
+                d="M15 26q5 4 10 0"
+                fill="none"
+                stroke="#ff4500"
+                stroke-width="1.5"
+                stroke-linecap="round"
+              />
+            </svg>
+            <span><b>Reddit</b><small>Posts &amp; comments</small></span>
+          </button>
+          <button class="platform" disabled>
+            <svg viewBox="0 0 24 24" width="27" height="27" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M18.9 2H22l-7.3 8.4L23 22h-6.6l-5.2-6.8L5.3 22H2.1l7.6-8.7L1.6 2h6.8l4.7 6.3L18.9 2ZM17.5 20h1.8L7.4 3.9H5.5Z"
+              />
+            </svg>
+            <span><b>X</b><small>Paused</small></span>
+          </button>
+        </div>
+        <div class="search-grid">
+          <label
+            >Search phrase<input
+              #redditQuery
+              [(ngModel)]="phrase"
+              (ngModelChange)="draftChanged()"
+              placeholder="What would your customer ask?"
+              maxlength="512"
+          /></label>
+          <label
+            >Subreddit (optional)<input
+              [(ngModel)]="community"
+              (ngModelChange)="draftChanged()"
+              placeholder="All Reddit or r/community"
+              [attr.aria-invalid]="invalidCommunity"
+          /></label>
+        </div>
+        @if (invalidCommunity) {
+          <small role="alert"
+            >Enter a name like r/manufacturing or clear the field to search all Reddit.</small
+          >
+        }
+        <div class="row options">
+          <label class="grow"
+            >Company queries
+            <select
+              aria-label="Company queries"
+              [ngModel]="phrases.includes(phrase) ? phrase : ''"
+              (ngModelChange)="phrase = $event; draftChanged()"
+            >
+              <option value="">Custom search</option>
+              @for (q of phrases; track q) {
+                <option [value]="q">{{ q }}</option>
+              }
+            </select>
+          </label>
+          <label
+            >Search in
+            <select [(ngModel)]="contentType" (ngModelChange)="draftChanged()">
+              <option value="posts">Posts</option>
+              <option value="comments">Comments</option>
+            </select>
+          </label>
+          <label
+            >Time range
+            <select [(ngModel)]="redditTime" (ngModelChange)="draftChanged()">
+              <option value="hour">Past hour</option>
+              @if (data.permissions?.includes('discover')) {
+                <option value="6h">Past 6 hours (Exa only)</option>
+                <option value="12h">Past 12 hours (Exa only)</option>
+              }
+              <option value="day">Past 24 hours</option>
+              <option value="week">Past 7 days</option>
+              <option value="month">Past month</option>
+              <option value="thisMonth">This month</option>
+              <option value="custom">Custom dates</option>
+              <option value="year">Past year</option>
+              <option value="all">All time</option>
+            </select>
+          </label>
+          <label
+            >Sort by
+            <select [(ngModel)]="redditSort" (ngModelChange)="draftChanged()">
+              <option value="new">Newest</option>
+              <option value="relevance">Relevance</option>
+              <option value="top">Top (Reddit only)</option>
+            </select>
+          </label>
+        </div>
+        @let range = dates;
+        <div class="range-panel">
+          @if (redditTime === 'custom') {
+            <div class="row options">
+              <label
+                >Start date<input
+                  type="date"
+                  [max]="range.today"
+                  [(ngModel)]="rangeFrom"
+                  (ngModelChange)="draftChanged()"
+              /></label>
+              <label
+                >End date<input
+                  type="date"
+                  [max]="range.today"
+                  [min]="rangeFrom"
+                  [(ngModel)]="rangeTo"
+                  (ngModelChange)="draftChanged()"
+              /></label>
+            </div>
+          }
+          @if (range.error) {
+            <small role="alert">{{ range.error }}</small>
+          } @else {
+            <div class="row" aria-live="polite">
+              <strong>{{ range.label }}</strong>
+              @if (range.start) {
+                <small>Calendar dates · {{ zone }}</small>
+              }
+            </div>
+            @if (range.hours && data.google_cx) {
+              <small
+                >Google in MAIA filters calendar dates only. Choose a supported search below or
+                change the range.</small
+              >
+              <button class="link" (click)="redditTime = 'all'; draftChanged()">
+                Switch to All time
+              </button>
+            }
+            @if (!range.native && !range.hours) {
+              <small
+                >Custom calendar dates are available through Google. Reddit and Exa require a
+                preset.</small
+              >
+            }
+            @if (!phrase.trim() && community && redditTime !== 'all') {
+              <small>Enter a phrase to use Reddit’s native time filter.</small>
+            }
+          }
+        </div>
+        @if (communities.length) {
+          <div class="row communities">
+            <button [class.on]="!community" [attr.aria-pressed]="!community" (click)="community = ''; draftChanged()">
+              All Reddit
+            </button>
+            @for (s of communities; track s) {
+              <button
+                [class.on]="community === s.value" [attr.aria-pressed]="community === s.value"
+                (click)="community = s.value; draftChanged()"
+              >
+                {{ s.value }}
+              </button>
+            }
+          </div>
+        }
+        @let existing = sameGoogleSearch;
+        @let seconds = cooldown.seconds();
+        <div class="row">
+          @if (googleEngine) {
+            <button
+              class="primary google-launch"
+              [disabled]="!googleUrl || !range.inline || (!existing && seconds > 0)"
+              (click)="showGoogle()"
+            >
+              {{ existing ? 'View current results' : 'Google in MAIA' }}
+            </button>
+          }
+          @if (googleUrl) {
+            <a class="google-search" [href]="googleUrl" target="_blank" rel="noopener noreferrer">
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">
+                <path
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  d="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0zm-2 5 6 6"
+                />
+              </svg>
+              Search Google ↗
+            </a>
+          } @else {
+            <button disabled>Search Google ↗</button>
+          }
+          @if (data.permissions?.includes('discover')) {
+            <button
+              class="search-discussions"
+              [disabled]="!exaAllowed"
+              (click)="searchDiscussions()"
+            >
+              Exa previews
+            </button>
+          }
+          @if (redditUrl) {
+            <a class="launch" [href]="redditUrl" target="_blank" rel="noopener noreferrer">
+              {{ phrase.trim() ? 'Search on Reddit' : 'Browse subreddit' }} ↗
+            </a>
+          }
+          <button (click)="show('Query Studio')">Edit queries</button>
+          <button (click)="show('Source Watchlist')">Manage watchlist</button>
+        </div>
+        @if (googleEngine) {
+          <div class="google-status">
+            <span role="status">{{
+              seconds
+                ? 'New embedded searches are paused.'
+                : googleUrl && range.inline
+                  ? 'Google search is ready.'
+                  : ''
+            }}</span>
+            @if (seconds) {
+              <span class="countdown" role="timer" aria-live="off">{{ seconds }}s remaining</span>
+            }
+          </div>
+        }
+        <small class="hint">
+          @if (!hasScope) {
+            Enter a search phrase or subreddit.
+          }
+          @if (googleUrl) {
+            Google estimates page dates, ranks results independently and may include posts and
+            replies together. Check the original Reddit timestamp before contacting anyone.
+          }
+          @if (range.native && range.start) {
+            External searches use their own rolling presets.
+          }
+          @if (data.permissions?.includes('discover')) {
+            Exa previews may use credits and have limited Reddit coverage.
+          }
+          @if (redditSort === 'top') {
+            Top ranking is available on Reddit only.
+          }
+        </small>
+      </section>
+      @if (googleEngine && googleSearch; as submitted) {
+        @if (!existing) {
+          <div class="row google-stale">
+            <span class="grow"
+              >Search again to apply changes. Restore your previous search to see its results.</span
+            >
+            <button class="link" (click)="clearPreviews()">Clear results</button>
+          </div>
+        }
+        <section
+          class="results google-results"
+          [hidden]="!existing"
+          aria-label="Embedded Google results"
+        >
+          <div class="row heading">
+            <h2 #googleHeading tabindex="-1">Google results · Reddit</h2>
+            <div class="row">
+              <button class="google-refresh" [disabled]="seconds > 0" (click)="showGoogle(true)">
+                Refresh results
+              </button>
+              <button class="link" (click)="clearPreviews()">Clear results</button>
+            </div>
+          </div>
+          <span role="status">{{ googleNotice }}</span>
+          <p class="submitted-query">{{ submitted.query }}</p>
+          <div class="row">
+            <strong>{{ submitted.period }}</strong>
+            <small>Google-estimated page dates · Google ranking</small>
+          </div>
+          <details class="verification-help">
+            <summary>Having trouble with Google verification?</summary>
+            <p>
+              If Google asks you to verify, complete the check in the panel below. Leave it open and
+              avoid refreshing during verification. If the check keeps returning, pause searches or
+              open a search directly.
+            </p>
+            <div class="row">
+              <a [href]="submitted.googleUrl" target="_blank" rel="noopener noreferrer"
+                >Open Google ↗</a
+              >
+              @if (submitted.redditUrl) {
+                <a [href]="submitted.redditUrl" target="_blank" rel="noopener noreferrer"
+                  >Open Reddit ↗</a
+                >
+              } @else {
+                <small>Reddit needs a search phrase and a supported time preset.</small>
+              }
+            </div>
+          </details>
+          <p>
+            Open a discussion to check its posting date. If there are no results, choose a wider
+            range and search again.
+          </p>
+          <iframe
+            title="Google results for Reddit discussions"
+            [src]="submitted.frame"
+            sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox"
+            referrerpolicy="no-referrer"
+          ></iframe>
+        </section>
+      }
+      @if (previewError) {
+        <p role="alert">{{ previewError }}</p>
+      }
+      @if (previews; as cards) {
+        <section class="results" aria-label="Reddit search results">
+          <div class="row heading">
+            <h2 aria-live="polite">
+              {{ cards.length }} {{ cards.length === 1 ? 'discussion' : 'discussions' }} · Reddit
+            </h2>
+            <button class="link" (click)="clearPreviews()">Clear results</button>
+          </div>
+          @for (card of cards; track card.url) {
+            <article class="discussion">
+              <div class="grow">
+                <div class="row">
+                  <span class="tag">{{ card.community }}</span>
+                  <small
+                    >{{ card.kind }} ·
+                    {{
+                      card.published ? (card.published | date: 'mediumDate') : 'Date unavailable'
+                    }}</small
+                  >
+                </div>
+                <h3>
+                  <a [href]="card.url" target="_blank" rel="noopener noreferrer"
+                    >{{ card.title }} ↗</a
+                  >
+                </h3>
+                <p>
+                  {{
+                    card.snippet ||
+                      'No excerpt available. Open the discussion to read it on Reddit.'
+                  }}
+                </p>
+              </div>
+              <div class="row">
+                <a [href]="card.url" target="_blank" rel="noopener noreferrer">Open on Reddit ↗</a>
+                @if (data.permissions?.includes('review')) {
+                  @let saved = data.bookmarks?.includes(card.url);
+                  <button [disabled]="saved" (click)="bookmark('save', card.url)">
+                    {{ saved ? '✓ Saved' : 'Save link' }}
+                  </button>
+                }
+              </div>
+            </article>
+          } @empty {
+            <p>
+              No indexed discussions matched these filters. Try a wider time range, search all
+              Reddit or open the search directly on Reddit.
+            </p>
+          }
+        </section>
+      }
+    }
+    @if (['Explore Leads', 'Lead Inbox', 'Saved Leads'].includes(tab)) {
+      <section class="bookmarks">
+        <div class="row heading">
+          <h2>Saved Reddit links · {{ data.bookmarks?.length || 0 }}</h2>
+          @if (tab !== 'Saved Leads') {
+            <button class="link" (click)="show('Saved Leads')">View saved leads →</button>
+          }
+        </div>
+        @if (data.permissions?.includes('review')) {
+          <p>Paste a post or comment link. Only the link is saved for {{ companyName }}.</p>
+          <div class="row">
+            <input
+              class="grow"
+              type="url"
+              maxlength="2048"
+              aria-label="Reddit discussion link"
+              placeholder="https://www.reddit.com/r/…/comments/…"
+              [(ngModel)]="linkInput"
+            />
+            <button
+              class="primary"
+              [disabled]="!linkInput.trim()"
+              (click)="bookmark('save', linkInput)"
+            >
+              Save link
+            </button>
+          </div>
+        }
+        @for (
+          url of (data.bookmarks || []).slice(0, tab === 'Explore Leads' ? 3 : undefined);
+          track url
+        ) {
+          <div class="row entry">
+            <a class="grow" [href]="url" target="_blank" rel="noopener noreferrer">{{ url }} ↗</a>
+            <button (click)="copy(url)">Copy</button>
+            @if (data.permissions?.includes('review')) {
+              <button (click)="bookmark('remove', url)">Remove</button>
+            }
+          </div>
+        }
+      </section>
+    }
+    @if (!['Explore Leads', 'Outreach', 'Market Intelligence', 'Analytics'].includes(tab)) {
+      <div class="row toolbar">
+        <button (click)="setup = !setup" [attr.aria-expanded]="setup">
+          Configure discovery <span aria-hidden="true">{{ setup ? '▴' : '▾' }}</span>
+        </button>
+        @if (!data.browser_only) {
+          <select aria-label="Search time range" [(ngModel)]="period">
+            @for (p of periods | keyvalue: null; track p.key) {
+              <option [value]="p.key">{{ p.value }}</option>
+            }
+          </select>
+          @if (period === 'Custom') {
+            <label>From<input type="datetime-local" [(ngModel)]="from" /></label>
+            <label>To<input type="datetime-local" [(ngModel)]="to" /></label>
+          }
+        }
+        <button (click)="save()">Save settings</button>
+        @if (data.browser_only) {
+          <button class="primary" (click)="show('Explore Leads')">Explore leads →</button>
+        } @else {
+          <button
+            class="primary"
+            (click)="run()"
+            [disabled]="!data.offerings.length || !!currentRun"
+          >
+            Save &amp; find leads
+          </button>
+        }
+      </div>
+      @if (!data.offerings.length && !data.browser_only) {
+        <p class="warning">To find leads, open {{ companyName }} in <a href="/company-contexts">Company Contexts</a> and add a product or service under Products &amp; Services.</p>
+      }
+      @if (setup) {
+        <section>
+          <div class="row">
+            <h2>Discovery settings</h2>
+            @if (!data.browser_only) {
+              @for (p of data.providers | keyvalue; track p.key) {
+                <span class="tag">{{ p.key }} · {{ p.value ? 'Configured' : 'Unavailable' }}</span>
+              }
+            }
+          </div>
+          <h3>Products and services · {{ config.offerings.length || 'All' }}</h3>
+          <div class="row">
+            @for (o of data.offerings; track o.id) {
+              <label
+                ><input
+                  type="checkbox"
+                  [checked]="config.offerings.includes(o.id)"
+                  (change)="toggle(config.offerings, o.id)"
+                />
+                {{ o.name }}</label
+              >
+            }
+          </div>
+          @if (!data.browser_only) {
+            <div class="row options">
+              <label
+                >Sources<select [(ngModel)]="config.mode">
+                  <option>Manual</option>
+                  <option>AI</option>
+                  <option>Hybrid</option>
+                </select></label
+              >
+              <label
+                >Analysis<select [(ngModel)]="config.method">
+                  <option>Entire source</option>
+                  <option>Query based</option>
+                  <option>Both</option>
+                </select></label
+              >
+              <label
+                >Minimum score<input type="number" min="0" max="100" [(ngModel)]="config.minimum"
+              /></label>
+              <label
+                >Conversation limit<input
+                  type="number"
+                  min="1"
+                  max="100"
+                  [(ngModel)]="config.limit"
+              /></label>
+            </div>
+            <div class="row">
+              @for (k of ['Post', 'Comment', 'Reply']; track k) {
+                <label
+                  ><input
+                    type="checkbox"
+                    [checked]="config.kinds.includes(k)"
+                    (change)="toggle(config.kinds, k)"
+                  />
+                  {{ k }}s</label
+                >
+              }
+            </div>
+            <details>
+              <summary>Filters, competitors &amp; budget</summary>
+              <div class="row options">
+                <label
+                  >Platform<select [(ngModel)]="config.platform">
+                    <option>All</option>
+                    <option>Reddit</option>
+                    <option>X</option>
+                  </select></label
+                >
+                <label
+                  >Language code<input [(ngModel)]="config.language" placeholder="e.g. en"
+                /></label>
+                <label
+                  >Location in text<input [(ngModel)]="config.market" placeholder="Any"
+                /></label>
+                <label
+                  >Intent<select [(ngModel)]="config.intent">
+                    <option value="">Any</option>
+                    @for (
+                      i of [
+                        'Seeking a solution',
+                        'Possible unmet need',
+                        'Active buyer',
+                        'Unresolved need',
+                        'Recommendation',
+                        'Replacement',
+                        'Migration',
+                        'Integration',
+                        'Implementation',
+                        'Budget',
+                        'Future need',
+                        'Competitor dissatisfaction',
+                      ];
+                      track i
+                    ) {
+                      <option>{{ i }}</option>
+                    }
+                  </select></label
+                >
+                <label
+                  >Exclude phrases<input
+                    [(ngModel)]="config.exclusions"
+                    placeholder="Comma separated"
+                /></label>
+                <label
+                  >Skip accounts<input
+                    [(ngModel)]="config.known_accounts"
+                    placeholder="u/name, @name"
+                /></label>
+                <label
+                  >Run cap (US cents)<input type="number" [(ngModel)]="config.budget_cents" min="0"
+                /></label>
+              </div>
+              <div class="row">
+                <label
+                  ><input type="checkbox" [(ngModel)]="config.ignore_reviewed" /> Skip
+                  reviewed</label
+                >
+                <label
+                  ><input type="checkbox" [(ngModel)]="config.exclude_resolved" /> Skip
+                  resolved</label
+                >
+                <label
+                  ><input type="checkbox" [(ngModel)]="config.exclude_promotions" /> Skip
+                  promotions</label
+                >
+                <label
+                  ><input type="checkbox" [(ngModel)]="config.exclude_education" /> Skip
+                  educational</label
+                >
+                <label><input type="checkbox" [(ngModel)]="config.notify" /> In-app alerts</label>
+                <label
+                  ><input
+                    type="checkbox"
+                    [(ngModel)]="config.ai_analysis"
+                    [disabled]="!data.ai_enabled"
+                  />
+                  Send permitted conversation excerpts to Gemini for qualification</label
+                >
+              </div>
+              <p>
+                Language filters exclude unknown languages. Market matching requires an explicit
+                text mention.
+              </p>
+              <h3>Competitors to include in suggestions and matching</h3>
+              <div class="row">
+                @for (c of data.competitors; track c.id) {
+                  <label
+                    ><input
+                      type="checkbox"
+                      [checked]="config.competitors.includes(c.id)"
+                      (change)="toggle(config.competitors, c.id)"
+                    />
+                    {{ c.name }}</label
+                  >
+                } @empty {
+                  <small>No approved competitors for this company.</small>
+                }
+              </div>
+              @if (config.competitors?.length) {
+                <button (click)="switching()">Add switching queries</button>
+              }
+              <p>
+                Company evidence · {{ data.documents }} documents ·
+                {{ data.websites?.length }} websites
+              </p>
+            </details>
+            <p>
+              Estimated reserve {{ estimate }}¢ · Search covers up to two pages per feed. Queries
+              match phrases in retrieved text. X reads can incur charges.
+            </p>
+          }
+          <p>
+            AI suggestions send selected offerings, business description, industry, growth profile,
+            website URLs, operating locations, selected competitors, audiences and markets to the
+            configured Gemini provider.
+          </p>
+          <div class="row">
+            <button (click)="show('Source Watchlist')">
+              {{ config.sources.length }} sources →
+            </button>
+            <button (click)="show('Query Studio')">{{ config.queries.length }} queries →</button>
+            <button (click)="suggest()">✦ Suggest sources &amp; queries</button>
+          </div>
+        </section>
+      }
+    }
+    @if (tab === 'Source Watchlist' || tab === 'Query Studio') {
+      @let isSource = tab === 'Source Watchlist';
+      @let entries = isSource ? config.sources : config.queries;
+      <section>
+        <h2>{{ tab }}</h2>
+        <p>
+          {{
+            isSource
+              ? data.browser_only
+                ? 'Add a subreddit or its URL. X hashtags are paused.'
+                : 'Add a subreddit, X hashtag or corresponding URL. Review AI recommendations before searching.'
+              : 'Use short phrases customers might write. Edit suggestions or add your own keywords.'
+          }}
+        </p>
+        <div class="row">
+          @if (isSource) {
+            <input
+              class="grow"
+              aria-label="Source"
+              [placeholder]="data.browser_only ? 'r/community' : 'r/community or #hashtag'"
+              [(ngModel)]="source"
+              (keyup.enter)="add(entries, source); source = ''"
+            />
+            <input
+              aria-label="Group"
+              placeholder="Group (optional)"
+              [(ngModel)]="group"
+              maxlength="60"
+            />
+            <button (click)="add(entries, source); source = ''">+ Add source</button>
+          } @else {
+            <input
+              class="grow"
+              placeholder="Customer phrase"
+              aria-label="Query"
+              [(ngModel)]="query"
+              (keyup.enter)="add(entries, query); query = ''"
+            />
+            <button (click)="add(entries, query); query = ''">+ Add query</button>
+          }
+          <button (click)="suggest()">✦ AI suggestions</button>
+        </div>
+        @if (isSource && groups.length) {
+          <div class="row options">
+            Enable only group
+            @for (g of groups; track g) {
+              <button (click)="enableGroup(g)">{{ g }}</button>
+            }
+            <button (click)="enableGroup('')">All</button>
+          </div>
+        }
+        @for (e of entries; track e) {
+          <div class="entry row">
+            <input
+              type="checkbox"
+              [(ngModel)]="e.enabled"
+              [attr.aria-label]="'Enable ' + e.value"
+            />
+            <div class="grow">
+              @if (isSource) {
+                <button class="link" (click)="show('Lead Inbox'); filter = e.value">
+                  {{ e.value }}
+                </button>
+              } @else {
+                <input [(ngModel)]="e.value" aria-label="Search phrase" maxlength="150" />
+              }
+              <small>{{ e.origin }} {{ e.group }} {{ e.reason }}</small>
+            </div>
+            <select aria-label="Associated offering" [(ngModel)]="e.offering">
+              <option [ngValue]="null">All offerings</option>
+              @for (o of data.offerings; track o.id) {
+                <option [value]="o.id">{{ o.name }}</option>
+              }
+            </select>
+            @if (data.browser_only) {
+              <button
+                [disabled]="!e.enabled || (isSource && e.value.startsWith('#'))"
+                (click)="explore(isSource ? e.value : '', isSource ? '' : e.value)"
+              >
+                {{ isSource && e.value.startsWith('#') ? 'X paused' : 'Explore on Reddit' }}
+              </button>
+            } @else if (isSource) {
+              <button [disabled]="!e.enabled" (click)="run(e.value)">Find leads</button>
+            }
+            <button (click)="entries.splice($index, 1)">Remove</button>
+          </div>
+        }
+      </section>
+    } @else if (tab === 'Automation') {
+      @if (data.browser_only) {
+        <p class="warning">
+          Scheduled discovery and API publishing are paused. Existing schedules are preserved.
+        </p>
+      } @else {
+        <section>
+          <h2>{{ campaign.id ? 'Edit campaign' : 'Create a campaign' }}</h2>
+          <p>
+            Save the current sources, filters, offerings and queries together. Scheduled runs
+            require the Opportunity worker.
+          </p>
+          <div class="row options">
+            <label class="grow"
+              >Campaign name<input
+                [(ngModel)]="campaign.name"
+                maxlength="120"
+                placeholder="e.g. Manufacturing buyers"
+            /></label>
+            <label
+              >Every (minutes)<input
+                type="number"
+                min="15"
+                max="43200"
+                [(ngModel)]="campaign.interval_minutes"
+            /></label>
+            <label
+              >Look back (hours)<input
+                type="number"
+                min="1"
+                max="720"
+                [(ngModel)]="campaign.lookback_hours"
+            /></label>
+          </div>
+          @if (campaign.lookback_hours * 60 < campaign.interval_minutes) {
+            <p class="warning">This schedule leaves gaps between search windows.</p>
+          }
+          <div class="row">
+            <label><input type="checkbox" [(ngModel)]="campaign.enabled" /> Enable schedule</label>
+            <button class="primary" [disabled]="!campaign.name.trim()" (click)="saveCampaign()">
+              Save campaign
+            </button>
+            @if (campaign.id) {
+              <button (click)="campaign = freshCampaign()">Clear editor</button>
+            }
+          </div>
+          @for (c of data.campaigns; track c.id) {
+            <div class="entry">
+              <div class="row heading">
+                <b>{{ c.name }}</b><span class="tag">{{ c.enabled ? 'Scheduled' : 'Paused' }}</span>
+              </div>
+              <p>
+                Every {{ c.interval_minutes }} minutes · Last {{ c.lookback_hours }} hours ·
+                {{ c.config.sources.length }} sources
+                @if (c.enabled) {
+                  · Next {{ c.next_at | date: 'short' }}
+                }
+              </p>
+              <div class="row">
+                <button (click)="controlCampaign(c, 'run')" [disabled]="!!currentRun">
+                  Run now
+                </button>
+                <button (click)="controlCampaign(c, c.enabled ? 'pause' : 'resume')">
+                  {{ c.enabled ? 'Pause' : 'Resume' }}
+                </button>
+                <button (click)="editCampaign(c)">Edit settings</button>
+                <button (click)="controlCampaign(c, 'duplicate')">Duplicate</button>
+                <details>
+                  <summary>Remove</summary>
+                  <button (click)="controlCampaign(c, 'delete')">Confirm removal</button>
+                </details>
+              </div>
+            </div>
+          }
+        </section>
+      }
+      <section>
+        <h2>Run history</h2>
+        @for (r of data.runs; track r.id) {
+          <div class="entry">
+            <div class="row heading">
+              <b>{{ r.name }} · {{ r.created_at | date: 'short' }}</b
+              ><span class="tag">{{ r.status }}</span>
+            </div>
+            <p>
+              {{ r.retrieved }} retrieved · {{ r.ids.length }} matched ·
+              {{ r.duplicates }} previously seen · {{ r.reserved }}¢ reserved
+            </p>
+            @for (s of r.checkpoints | keyvalue; track s.key) {
+              <small
+                >{{ s.key }} · {{ s.value.rows }} retrieved · {{ s.value.matches }} matches</small
+              >
+            }
+            @for (w of r.warnings; track $index) {
+              <small>{{ w }}</small>
+            }
+            <div class="row">
+              <button (click)="viewRun(r)">View results</button>
+              @if (['Queued', 'Running'].includes(r.status)) {
+                <button (click)="controlRun(r, 'cancel')">Cancel run</button>
+              } @else if (!data.browser_only && r.status !== 'Completed') {
+                <button (click)="controlRun(r, 'retry')" [disabled]="!!currentRun">
+                  Retry incomplete sources
+                </button>
+              }
+            </div>
+          </div>
+        } @empty {
+          <p>No discovery runs yet.</p>
+        }
+      </section>
+    } @else if (tab === 'Outreach') {
+      <section>
+        <h2>Official accounts</h2>
+        @for (s of data.senders | keyvalue; track s.key) {
+          <div class="row entry">
+            <b>{{ s.key }}</b>
+            <button
+              [disabled]="!data.permissions.includes('connect')"
+              (click)="connect(s.key, !s.value)"
+            >
+              {{ s.value ? 'Disconnect' : 'Verify & connect' }}
+            </button>
+          </div>
+        } @empty {
+          <p>No official accounts provisioned. Draft, copy and record replies manually.</p>
+        }
+        <small>{{
+          data.publish_enabled
+            ? 'Publishing requires approval of the exact reply and sender.'
+            : 'Publishing disabled. No messages will be sent.'
+        }}</small>
+      </section>
+      <section>
+        <h2>Review queue &amp; history</h2>
+        @for (l of queue; track l.id) {
+          <div class="entry row">
+            <div class="grow">
+              <b>{{ l.author }} · {{ l.offering }}</b
+              ><small
+                >{{
+                  l.workflow.dispatching ? 'Check delivery' : l.workflow.draft?.state || 'Contacted'
+                }}
+                · {{ l.workflow.draft?.sender || l.workflow.sent }}</small
+              >
+            </div>
+            <button (click)="openLead(l)">Review conversation →</button>
+          </div>
+        } @empty {
+          <p>Generate a draft from a lead to begin review.</p>
+        }
+      </section>
+      @if (data.more) {
+        <button (click)="more()">Load older records</button>
+      }
+    } @else if (tab === 'Analytics' || tab === 'Market Intelligence') {
+      <div class="row toolbar">
+        <select aria-label="Reporting window" [(ngModel)]="days" (change)="fetchReport()">
+          <option [ngValue]="1">Daily digest</option>
+          <option [ngValue]="7">Weekly discovery</option>
+          <option [ngValue]="30">Last 30 days</option>
+          <option [ngValue]="90">Last 90 days</option>
+        </select>
+        <button (click)="fetchReport()">Refresh</button>
+        @if (data.permissions.includes('export')) {
+          <button (click)="fetchReport(true)">Export aggregate JSON</button>
+        }
+      </div>
+      @if (report; as stats) {
+        @if (tab === 'Analytics') {
+          <section>
+            <div class="metrics">
+              @for (
+                metric of ['retrieved', 'qualified', 'hot', 'contacted', 'responded', 'converted'];
+                track metric
+              ) {
+                <div>
+                  <small>{{ metric }}</small><b>{{ stats.counts[metric] || 0 }}</b>
+                </div>
+              }
+            </div>
+            <p>
+              {{ stats.counts.response_pct }}% response · {{ stats.counts.conversion_pct }}%
+              conversion · {{ stats.counts.duplicates || 0 }} previously seen ·
+              {{ stats.counts.incomplete || 0 }} incomplete runs
+            </p>
+            <small
+              >{{ stats.counts.reserved_cents || 0 }}¢ reserved ·
+              {{ stats.counts.reserved_per_lead_cents }}¢ per lead estimated · Provider invoices may
+              differ</small
+            >
+            @if (stats.hours_to_contact !== null) {
+              <p>
+                Average first contact {{ stats.hours_to_contact | number: '1.0-1' }} hours from
+                publication
+              </p>
+            }
+            @for (loss of stats.losses | keyvalue; track loss.key) {
+              <p>{{ loss.key }} · {{ loss.value }} closed or dismissed</p>
+            }
+          </section>
+        } @else {
+          <section>
+            <h2>Customer language &amp; post ideas</h2>
+            @for (topicRow of stats.topics; track $index) {
+              <div class="entry">
+                <b>{{ topicRow.term }} · {{ topicRow.count }} matches</b>
+                <p>{{ topicRow.idea }}</p>
+                <button (click)="copy(topicRow.idea)">Copy content brief</button
+                ><button (click)="topic = topic === topicRow.idea ? '' : topicRow.idea">
+                  Use in Post Recommendations
+                </button>
+              </div>
+            } @empty {
+              <p>Run discovery to find repeated terms in qualified conversations.</p>
+            }
+            @if (topic) {
+              <app-post-recommendations
+                [company]="companyName"
+                [contextId]="company"
+                [goal]="topic"
+              ></app-post-recommendations>
+            }
+            <div class="row">
+              <a [href]="'/company-contexts/' + company + '/website-intelligence'"
+                >Website Explorer</a
+              ><a href="/company-contexts">Company Contexts</a
+              ><a href="/competitors">Competitor Directory</a> <a href="/chat">AI Chat</a
+              ><a href="/research">Research Center</a><a href="/reports">Reports</a>
+            </div>
+          </section>
+        }
+        <section>
+          <h2>Performance by segment</h2>
+          @for (row of stats.dimensions; track $index) {
+            <div class="entry row heading">
+              <div>
+                <small>{{ row.group }}</small><b>{{ row.name }}</b>
+              </div>
+              <div>
+                @if (row.runs) {
+                  {{ row.runs }} runs · {{ row.retrieved }} retrieved ·
+                }
+                {{ row.leads || row.matches || 0 }} matches
+                @if (row.contacted) {
+                  · {{ row.contacted }} contacted · {{ row.converted }} converted
+                }
+              </div>
+            </div>
+          } @empty {
+            <p>No data in this period.</p>
+          }
+        </section>
+      }
+    } @else if (tab !== 'Explore Leads' && (!data.browser_only || data.leads.length)) {
+      <div class="row toolbar lead-filters" role="group" aria-label="Lead filters">
+        <button [class.on]="!filter" [attr.aria-pressed]="!filter" (click)="filter = ''">All sources</button>
+        @for (s of config.sources; track s) {
+          <button [class.on]="filter === s.value" [attr.aria-pressed]="filter === s.value" (click)="filter = s.value">{{ s.value }}</button>
+        }
+        <select aria-label="Qualification" [(ngModel)]="tier">
+          <option>All</option>
+          <option>Hot</option>
+          <option>Warm</option>
+          <option>Potential</option>
+          <option>Monitored</option>
+        </select>
+        @if (selectedIds.length) {
+          <button (click)="bulk()">Save selected ({{ selectedIds.length }})</button>
+        }
+        <select aria-label="Sort leads" (change)="remember()" [(ngModel)]="sort">
+          <option>Score</option>
+          <option>Newest</option>
+        </select>
+        @if (runIds) {
+          <button (click)="runIds = null">Show previous results</button>
+        }
+      </div>
+      @if (data.more) {
+        <button (click)="more()">Load older leads</button>
+      }
+      @if (active; as lead) {
+        <div class="split" [class.reading]="mobileDetail">
+          <div>
+            @for (l of leads; track l.id) {
+              @if (l.status === 'New') {
+                <label class="pick"
+                  ><input
+                    type="checkbox"
+                    [checked]="selectedIds.includes(l.id)"
+                    (change)="toggle(selectedIds, l.id)"
+                  />
+                  Select</label
+                >
+              }
+              <button
+                class="lead"
+                [class.on]="lead.id === l.id" [attr.aria-pressed]="lead.id === l.id"
+                (click)="selected = l.id; mobileDetail = true"
+              >
+                <span class="row heading"
+                  ><b>{{ l.sources.join(' · ') }}</b
+                  ><strong>{{ l.score }}/100</strong></span
+                >
+                <span>{{ l.text.slice(0, 96) }}{{ l.text.length > 96 ? '…' : '' }}</span>
+                <small>{{ l.kind }} · {{ l.published | date: 'short' }} · {{ l.status }}</small>
+              </button>
+            }
+          </div>
+          <section>
+            <button class="back" (click)="mobileDetail = false">← All conversations</button>
+            <button (click)="link(lead)">Copy lead link</button>
+            <div class="row heading">
+              <a [href]="lead.profile" target="_blank" rel="noopener noreferrer"
+                >{{ lead.author }} ↗</a
+              >
+              <a [href]="lead.url" target="_blank" rel="noopener noreferrer"
+                >Original {{ lead.kind }} ↗</a
+              >
+            </div>
+            @if (lead.parent) {
+              <small>Thread · {{ lead.parent }}</small>
+            }
+            <blockquote>{{ lead.text }}</blockquote>
+            <h2>{{ lead.offering }} · {{ lead.score }}/100</h2>
+            <p>{{ lead.intent }} · {{ lead.confidence }} confidence</p>
+            <p>
+              Matched offering terms <b>{{ lead.terms.join(', ') }}</b>
+            </p>
+            <small
+              >{{ lead.version }} · {{ lead.methods.join(' + ') }} ·
+              {{ lead.queries.join(', ') }}</small
+            >
+            @if (lead.outdated) {
+              <p class="warning">Original content changed. This assessment is outdated.</p>
+            }
+            @if (lead.problem) {
+              <p>{{ lead.problem }}</p>
+            }
+            <p>{{ lead.next_action }} · Urgency {{ lead.urgency || 'unknown' }}</p>
+            <small>Company evidence · {{ lead.evidence || lead.offering }}</small>
+            <small>Customer segment · {{ lead.audience || 'Unknown' }} {{ lead.competitor }}</small>
+            <details>
+              <summary>Score breakdown</summary>
+              @for (f of lead.factors | keyvalue; track f.key) {
+                <p>{{ f.key }} +{{ f.value }}</p>
+              }
+            </details>
+            @for (current of [lead]; track current.id) {
+              @let flow = current.workflow;
+              @if (flow.monitor) {
+                <small
+                  >Monitoring during discovery runs ·
+                  {{
+                    flow.last_activity ? (flow.last_activity | date: 'short') : 'No new activity'
+                  }}</small
+                >
+              }
+              <h3>Lead review</h3>
+              <div class="row">
+                <select #stage aria-label="Lead status" [ngModel]="current.status">
+                  @for (s of statuses; track s) {
+                    <option>{{ s }}</option>
+                  }
+                </select>
+                <select #feedback aria-label="Relevance" [ngModel]="flow.feedback || ''">
+                  <option value="">Rate relevance</option>
+                  <option>Excellent</option>
+                  <option>Relevant</option>
+                  <option>Irrelevant</option>
+                </select>
+              </div>
+              <textarea
+                #notes
+                aria-label="Internal notes"
+                placeholder="Internal notes"
+                [value]="current.notes"
+                maxlength="3000"
+              ></textarea>
+              <div class="row options">
+                <label>Tags<input #tags [value]="flow.tags || ''" maxlength="300" /></label>
+                <label>Follow up<input #follow type="date" [value]="flow.follow_up || ''" /></label>
+                <label class="grow"
+                  >Dismissal or loss reason<input
+                    #reason
+                    [value]="flow.reason || ''"
+                    maxlength="240"
+                /></label>
+              </div>
+              <div class="row">
+                <label><input type="checkbox" #monitor [checked]="flow.monitor" /> Monitor</label>
+                <label
+                  ><input type="checkbox" #blocked [checked]="flow.blocked" /> Do not contact</label
+                >
+                <button
+                  class="primary"
+                  (click)="
+                    review(current, stage.value, notes.value, {
+                      tags: tags.value,
+                      reason: reason.value,
+                      monitor: monitor.checked,
+                      blocked: blocked.checked,
+                      follow_up: follow.value || null,
+                      feedback: feedback.value,
+                    })
+                  "
+                >
+                  Save review
+                </button>
+                @if (current.status === 'New') {
+                  <button
+                    (click)="
+                      review(current, 'Saved', notes.value, {
+                        tags: tags.value,
+                        reason: reason.value,
+                        monitor: monitor.checked,
+                        blocked: blocked.checked,
+                        follow_up: follow.value || null,
+                        feedback: feedback.value,
+                      })
+                    "
+                  >
+                    Save lead
+                  </button>
+                }
+              </div>
+              @if (flow.dispatching) {
+                <p class="warning">
+                  Check delivery in the original thread before recording contact.
+                </p>
+              }
+              @if (!flow.sent && !flow.blocked && !blocked.checked && !lead.outdated) {
+                <h3>Reply assistant</h3>
+                <div class="row">
+                  <select
+                    #sender
+                    aria-label="Official account"
+                    [ngModel]="flow.draft?.sender || 'Manual'"
+                  >
+                    <option>Manual</option>
+                    @for (s of activeSenders; track s) {
+                      @if (s.startsWith('@') === lead.author.startsWith('@')) {
+                        <option>{{ s }}</option>
+                      }
+                    }
+                  </select>
+                  <select #tone aria-label="Tone" [ngModel]="flow.draft?.tone || 'Professional'">
+                    <option>Professional</option>
+                    <option>Friendly</option>
+                    <option>Concise</option>
+                  </select>
+                  <button
+                    [disabled]="flow.dispatching"
+                    (click)="draft(current, 'generate', sender.value, tone.value)"
+                  >
+                    Template reply
+                  </button>
+                  @if (data.ai_enabled) {
+                    <button
+                      [disabled]="flow.dispatching"
+                      (click)="draft(current, 'ai', sender.value, tone.value)"
+                    >
+                      ✦ AI reply
+                    </button>
+                  }
+                </div>
+                @if (flow.draft; as d) {
+                  <textarea
+                    #reply
+                    aria-label="Reply"
+                    [value]="d.message"
+                    maxlength="3000"
+                    (input)="edited = true"
+                  ></textarea>
+                  <div class="row">
+                    <button (click)="draft(current, 'edit', sender.value, tone.value, reply.value)">
+                      Save edits
+                    </button>
+                    <button (click)="copy(reply.value)">Copy reply</button
+                    ><button (click)="draft(current, 'discard')">Discard</button>
+                  </div>
+                  <label
+                    ><input #rules type="checkbox" /> I checked the original thread, community rules
+                    and sender.</label
+                  >
+                  @if (
+                    d.state === 'Approved' && d.message === reply.value && d.sender === sender.value
+                  ) {
+                    <p>Approved for {{ d.sender }} · {{ lead.author }}</p>
+                    @if (
+                      data.publish_enabled &&
+                      data.permissions.includes('publish') &&
+                      d.sender !== 'Manual'
+                    ) {
+                      <button
+                        class="primary"
+                        (click)="
+                          draft(
+                            current,
+                            'publish',
+                            sender.value,
+                            tone.value,
+                            reply.value,
+                            rules.checked
+                          )
+                        "
+                      >
+                        Publish approved reply
+                      </button>
+                    }
+                  } @else {
+                    <button
+                      (click)="
+                        draft(
+                          current,
+                          'approve',
+                          sender.value,
+                          tone.value,
+                          reply.value,
+                          rules.checked
+                        )
+                      "
+                    >
+                      Approve exact reply
+                    </button>
+                  }
+                }
+                <button (click)="draft(current, 'manual')">Record manual contact</button>
+              }
+              <details>
+                <summary>Remove source data</summary>
+                <p>
+                  Clear this conversation, notes and drafts. Contact restrictions remain in effect.
+                </p>
+                <button (click)="remove(current)">Confirm removal</button>
+              </details>
+              <details>
+                <summary>Activity history</summary>
+                @for (h of flow.history; track $index) {
+                  <p>{{ h.at | date: 'short' }} · {{ h.event }} {{ h.status }} {{ h.reason }}</p>
+                }
+              </details>
+            }
+          </section>
+        </div>
+      } @else {
+        <section class="empty">
+          <h2>{{ runIds ? 'No matches in this run' : 'No leads in this view' }}</h2>
+          <p>Try another filter or explore new discussions on Reddit.</p>
+          <button (click)="show('Explore Leads')">Explore leads →</button>
+        </section>
+      }
+    }
+  </fieldset>
+}
