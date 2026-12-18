@@ -2112,3 +2112,7 @@ class BrandSet(Revision13Base):
 
 class BrandIdea(Revision13Base):
     __table__ = _brand_tables[6]
+
+
+from .geo_v17 import define as define_geo_tables
+geo_runs, geo_results, geo_visits, geo_overrides, geo_predictions = define_geo_tables(Revision13Base.metadata)
