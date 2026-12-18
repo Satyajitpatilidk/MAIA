@@ -2129,3 +2129,15 @@ class PostMedia(Revision13Base):
     __table__=_publications[2]
 class PostRecord(Revision13Base):
     __table__=_publications[3]
+
+
+from .security_v20 import define as define_security
+_credentials, _sessions = define_security(Revision13Base.metadata)
+
+
+class AccountCredential(Revision13Base):
+    __table__ = _credentials
+
+
+class AccountSession(Revision13Base):
+    __table__ = _sessions
