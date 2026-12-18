@@ -1,0 +1,108 @@
+@if (total > 0) {
+  <nav [attr.aria-label]="label + ' navigation ' + mode" [attr.aria-busy]="loading">
+    <span class="range" [attr.aria-live]="mode === 'bottom' ? null : 'polite'" aria-atomic="true">
+      Showing <strong>{{ offset + 1 | number }}–{{ end | number }}</strong> of
+      <strong>{{ total | number }}</strong>
+      {{ fullTotal != null && fullTotal !== total ? 'matching ' : '' }}{{ label }}
+      @if (fullTotal != null && fullTotal !== total) {
+        <span> · {{ fullTotal | number }} total</span>
+      }
+    </span>
+    @if (mode !== 'bottom' && total > 10) {
+      <label
+        >Rows per page<select
+          [ngModel]="limit"
+          (ngModelChange)="resize($event)"
+          [disabled]="loading"
+        >
+          @for (n of sizes; track n) {
+            <option [ngValue]="n">{{ n }}</option>
+          }
+        </select></label
+      >
+    }
+    @if (mode !== 'bottom') {
+      <span class="page">Page {{ page | number }} of {{ pages | number }}</span>
+    }
+    @if (pages > 1) {
+      <div class="buttons" (keydown)="key($event)" role="group" aria-label="Page navigation">
+        @if (mode !== 'top') {
+          <button
+            type="button"
+            aria-label="First page"
+            title="First page"
+            [disabled]="loading || page === 1"
+            (click)="go(1)"
+          >
+            «
+          </button>
+        }
+        <button
+          type="button"
+          aria-label="Previous page"
+          title="Previous page"
+          [disabled]="loading || page === 1"
+          (click)="go(page - 1)"
+        >
+          ‹
+        </button>
+        @if (mode !== 'top') {
+          @for (n of numbers; track $index) {
+            @if (n) {
+              <button
+                type="button"
+                [class.far]="n < page - 1 || n > page + 1"
+                [attr.aria-current]="n === page ? 'page' : null"
+                [attr.aria-label]="'Page ' + n"
+                [disabled]="loading"
+                (click)="go(n)"
+              >
+                {{ n }}
+              </button>
+            } @else {
+              <span class="far" aria-hidden="true">…</span>
+            }
+          }
+        }
+        <button
+          type="button"
+          aria-label="Next page"
+          title="Next page"
+          [disabled]="loading || page === pages"
+          (click)="go(page + 1)"
+        >
+          ›
+        </button>
+        @if (mode !== 'top') {
+          <button
+            type="button"
+            aria-label="Last page"
+            title="Last page"
+            [disabled]="loading || page === pages"
+            (click)="go(pages)"
+          >
+            »
+          </button>
+        }
+      </div>
+      @if (mode !== 'top') {
+        <form (ngSubmit)="submit()">
+          <label
+            >Go to page<input
+              name="jump"
+              type="text"
+              inputmode="numeric"
+              autocomplete="off"
+              [(ngModel)]="jump"
+              (ngModelChange)="error = ''"
+              [attr.aria-invalid]="!!error"
+              [disabled]="loading" /></label
+          ><button [disabled]="loading">Go</button>
+          @if (error) {
+            <span role="alert">{{ error }}</span>
+          }
+        </form>
+      }
+    }
+  </nav>
+}

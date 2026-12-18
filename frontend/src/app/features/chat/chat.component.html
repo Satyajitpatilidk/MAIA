@@ -1,7 +1,7 @@
 <section class="chat-page">
   <header class="chat-heading">
     <div>
-      <p class="misa-eyebrow">PROVIDER-INDEPENDENT ASSISTANT</p>
+      <p class="misa-eyebrow">AI ASSISTANT</p>
       <h1>AI Chat</h1>
       <p class="misa-muted">Ask questions using your selected company context and its permitted sources.</p>
     </div>
@@ -24,7 +24,7 @@
     </div>
   }
   @if (providerStatus && !providerStatus.configured) {
-    <div class="misa-banner error" role="alert">Chat is unavailable until a provider adapter is configured.</div>
+    <div class="misa-banner error" role="alert">Chat is unavailable until a provider adapter is configured. Ask your administrator to connect an AI provider.</div>
   }
   @if (error) {
     <div class="misa-banner error" role="alert">{{ error }}</div>
@@ -33,14 +33,18 @@
     <div class="chat-notice" role="status">{{ notice }}</div>
   }
 
+  <button type="button" class="history-toggle misa-quiet" aria-controls="chat-history"
+          [attr.aria-expanded]="historyOpen" (click)="historyOpen=!historyOpen">
+    {{ historyOpen ? 'Hide conversations' : 'Conversations' }} ({{ conversations.length }})
+  </button>
   <div class="chat-layout misa-glass">
-    <aside class="conversation-sidebar" aria-label="Conversation history">
+    <aside id="chat-history" class="conversation-sidebar" [class.expanded]="historyOpen" aria-label="Conversation history">
       <div class="history-heading">
         <div>
           <p class="misa-eyebrow">YOUR WORKSPACE</p>
           <h2>Conversations</h2>
         </div>
-        <button class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation()">
+        <button class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">
           {{ creating ? 'Creating…' : '+ New' }}
         </button>
       </div>
@@ -49,14 +53,14 @@
       } @else if (!conversations.length) {
         <div class="empty-history">
           <p>No conversations yet.</p>
-          <button type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation()">Start a chat</button>
+          <button type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">Start a chat</button>
         </div>
       } @else {
         <nav class="conversation-list">
           @for (conversation of conversations; track conversation.id) {
-            <button type="button" class="conversation-item" [class.selected]="conversation.id === selectedConversationId"
+            <button type="button" class="conversation-item" [class.selected]="conversation.id === selectedConversationId" [attr.aria-pressed]="conversation.id === selectedConversationId"
               [disabled]="streaming && conversation.id !== selectedConversationId"
-              (click)="selectConversation(conversation.id)">
+              (click)="selectConversation(conversation.id);historyOpen=false">
               <strong>{{ conversation.title }}</strong>
               <span>{{ conversation.updated_at | date: 'short' }}</span>
               @if (conversation.last_message) {
@@ -73,8 +77,8 @@
         <div class="welcome-state">
           <div class="welcome-icon">✦</div>
           <h2>Start a new conversation</h2>
-          <p class="misa-muted">Create a conversation, optionally connected to one of your company contexts.</p>
-          <button class="misa-primary" type="button" [disabled]="streaming" (click)="createConversation()">New conversation</button>
+          <p class="misa-muted">Choose a company for a focused chat, or start without one.</p>
+          <button class="misa-primary" type="button" [disabled]="streaming" (click)="createConversation();historyOpen=false">New conversation</button>
         </div>
       } @else {
         <header class="conversation-toolbar">
@@ -90,7 +94,7 @@
             }
           </div>
           @if (currentConversation?.company_context_id) {
-            <span class="context-badge">Company context selected</span>
+            <span class="context-badge">{{ conversationCompany }}</span>
           }
         </header>
 
@@ -99,7 +103,7 @@
             <div class="message-loading">Loading conversation…</div>
           } @else if (!messages.length) {
             <div class="empty-chat">
-              <h3>What would you like to know?</h3>
+              <h3>What would you like to know?</h3><p class="misa-muted">Try asking “Which customer problems appear in our sources?”</p>
               <p class="misa-muted">Responses may use only authorized, read-only context tools. Sources appear with the response.</p>
             </div>
           }
@@ -144,7 +148,7 @@
         <form class="composer" (ngSubmit)="sendMessage()">
           <label class="visually-hidden" for="chat-message-input">Message</label>
           <textarea id="chat-message-input" name="message" [(ngModel)]="draft" rows="3" maxlength="12000"
-            [disabled]="streaming || loadingMessages" placeholder="Ask a question…"
+            [disabled]="streaming || loadingMessages || providerStatus?.configured === false" placeholder="Ask a question…"
             (keydown)="onComposerKeydown($event)"></textarea>
           <div class="composer-footer">
             <span>Shift + Enter for a new line</span>

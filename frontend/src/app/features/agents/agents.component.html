@@ -1,8 +1,9 @@
 <section class="agents-hero">
   <div>
-    <p class="agent-eyebrow">REGISTERED RESEARCH TOOLS</p>
+    <p class="agent-eyebrow">AVAILABLE RESEARCH AGENTS</p>
     <h1>Research Agents</h1>
-    <p class="agent-muted">Run a supported agent independently using the company details and scope you provide.</p>
+    <a routerLink="/geo-locator">Open Geo Locator for visitor IP analysis →</a>
+    <p class="agent-muted">Run one tool for a specific task. For a complete research project, open <a routerLink="/research">Research Center</a>.</p>
   </div>
 </section>
 
@@ -33,7 +34,7 @@
         }
         <button
           type="button"
-          class="agent-select"
+          class="agent-select" [attr.aria-pressed]="selectedAgentName === agent.name"
           [disabled]="!agent.available || !agent.independent_run_supported"
           (click)="selectAgent(agent.name)"
         >
@@ -41,7 +42,7 @@
         </button>
       </article>
     } @empty {
-      <p class="agent-panel">No research agents are registered.</p>
+      <p class="agent-panel">No research agents are available. Ask your administrator about available tools or open <a routerLink="/research">Research Center</a>.</p>
     }
   </section>
 

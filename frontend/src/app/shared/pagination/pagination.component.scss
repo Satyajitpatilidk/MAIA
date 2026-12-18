@@ -1,0 +1,136 @@
+:host {
+  display: block;
+  container-type: inline-size;
+}
+nav,
+form,
+label,
+.buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+nav {
+  gap: 12px 18px;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  color: var(--misa-text-secondary);
+  font-size: 0.84rem;
+  font-variant-numeric: tabular-nums;
+}
+.range {
+  margin-right: auto;
+}
+strong,
+.page {
+  color: var(--misa-text);
+}
+.buttons {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+button,
+input,
+select {
+  box-sizing: border-box;
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-control);
+  color: var(--misa-text);
+  font: inherit;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 6px 9px;
+}
+button,
+select {
+  cursor: pointer;
+}
+button {
+  font-weight: 600;
+}
+button[title] {
+  font-size: 1.25rem;
+  line-height: 1;
+}
+button:hover:not(:disabled) {
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+}
+button[aria-current],
+button[aria-current]:hover:not(:disabled) {
+  background: var(--misa-primary-fill);
+  border-color: transparent;
+  color: white;
+}
+:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+input {
+  width: 5em;
+}
+form {
+  flex-wrap: wrap;
+}
+[role='alert'] {
+  flex-basis: 100%;
+  color: var(--misa-text);
+  font-weight: 600;
+}
+@container (min-width: 731px) and (max-width: 1020px) {
+  nav {
+    column-gap: 12px;
+  }
+  .range {
+    flex: 1 1 120px;
+    line-height: 1.6;
+  }
+  .buttons {
+    gap: 3px;
+  }
+  button {
+    min-width: 35px;
+    padding-inline: 6px;
+  }
+  input {
+    width: 4.5em;
+  }
+}
+@container (max-width:730px) {
+  .range {
+    flex-basis: 100%;
+  }
+  .buttons {
+    gap: 3px;
+  }
+  .buttons .far {
+    display: none;
+  }
+  nav {
+    gap: 10px;
+    justify-content: flex-start;
+  }
+  button {
+    min-width: 34px;
+    min-height: 44px;
+    padding: 5px 7px;
+  }
+  select,
+  input {
+    min-height: 44px;
+  }
+}
+@container (max-width:310px) {
+  .buttons {
+    gap: 2px;
+  }
+  button {
+    min-width: 29px;
+    padding: 4px;
+  }
+  .page {
+    flex-basis: 100%;
+  }
+}

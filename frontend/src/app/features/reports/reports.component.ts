@@ -1,3 +1,4 @@
+import { DialogDirective } from '../../shared/dialog.directive';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +11,7 @@ type ExportFormat = 'PDF' | 'DOCX' | 'XLSX' | 'CSV';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [DialogDirective, CommonModule, FormsModule],
   templateUrl: './reports.component.html',
   styleUrl: './reports.component.scss',
 })

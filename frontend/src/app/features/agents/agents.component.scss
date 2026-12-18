@@ -272,3 +272,10 @@
     flex-direction: column;
   }
 }
+
+:host a { color: var(--misa-accent-text); font-weight: 600; }
+.agent-card.selected { border-color: var(--misa-accent-text); }
+.agent-list { grid-template-columns: repeat(auto-fit,minmax(min(100%,260px),1fr)); }
+.agent-list > p:only-child { grid-column: 1 / -1; line-height: 1.6; }
+.agent-card, .agent-form { min-width: 0; overflow-wrap: anywhere; }
+.agent-card-heading { flex-wrap: wrap; }

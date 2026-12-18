@@ -1,3 +1,26 @@
+:root {
+  --misa-type-small: 0.75rem;
+  --misa-type-body: 0.875rem;
+  --misa-type-section: 1.125rem;
+  --misa-type-title: 1.625rem;
+  --misa-space-1: 4px;
+  --misa-space-2: 8px;
+  --misa-space-3: 12px;
+  --misa-space-4: 16px;
+  --misa-space-5: 24px;
+  --misa-space-6: 32px;
+  --misa-radius-control: 9px;
+  --misa-radius-card: 16px;
+  --misa-radius-pill: 99px;
+  --misa-primary-fill: linear-gradient(110deg, #644bc9, #2862c8);
+}
+
+:focus-visible {
+  outline: 3px solid var(--misa-focus) !important;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--misa-surface) !important;
+}
+
 :root,
 :root[data-theme='light'] {
   --misa-bg: #f6f7fc;
@@ -5,7 +28,8 @@
   --misa-surface-glass: #ffffffd9;
   --misa-surface-muted: #f1f3f9;
   --misa-text: #22233d;
-  --misa-text-secondary: #687087;
+  --misa-text-secondary: #535c74;
+  --misa-focus: #5037b8;
   --misa-border: #e4e7f0;
   --misa-input-bg: #fcfcff;
   --misa-accent-bg: #f0edfc;
@@ -20,7 +44,8 @@
   --misa-surface-glass: #1a2030e6;
   --misa-surface-muted: #232b3d;
   --misa-text: #f4f6fc;
-  --misa-text-secondary: #aab2c5;
+  --misa-text-secondary: #bec6da;
+  --misa-focus: #c9bcff;
   --misa-border: #313b50;
   --misa-input-bg: #151a28;
   --misa-accent-bg: #2a2452;
@@ -36,7 +61,8 @@
     --misa-surface-glass: #1a2030e6;
     --misa-surface-muted: #232b3d;
     --misa-text: #f4f6fc;
-    --misa-text-secondary: #aab2c5;
+    --misa-text-secondary: #bec6da;
+    --misa-focus: #c9bcff;
     --misa-border: #313b50;
     --misa-input-bg: #151a28;
     --misa-accent-bg: #2a2452;
@@ -72,7 +98,7 @@ button {
 .misa-glass {
   background: var(--misa-surface-glass);
   border: 1px solid var(--misa-border);
-  border-radius: 17px;
+  border-radius: var(--misa-radius-card);
   box-shadow: 0 6px 24px rgba(52, 55, 112, 0.06);
   backdrop-filter: blur(18px);
 }
@@ -87,37 +113,39 @@ button {
   font-size: 10px;
   letter-spacing: 0.14em;
   font-weight: 800;
-  color: #827cae;
+  color: var(--misa-accent-text);
   text-transform: uppercase;
   margin: 0;
 }
 
 .misa-muted {
   color: var(--misa-text-secondary);
-  font-size: 12px;
+  font-size: var(--misa-type-small);
+}
+
+.misa-primary, .misa-quiet, .misa-danger {
+  min-height: 40px;
+  &.misa-small { min-height: 32px; }
+  &:disabled { opacity: 0.55; cursor: not-allowed; }
 }
 
 .misa-primary {
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--misa-radius-control);
   padding: 10px 15px;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
   font-weight: 700;
-  background: linear-gradient(110deg, #7057d9, #3978e8);
+  background: var(--misa-primary-fill);
   color: #fff;
   box-shadow: 0 6px 16px rgba(98, 89, 206, 0.2);
 }
 
-.misa-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
 
 .misa-quiet {
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--misa-radius-control);
   padding: 10px 15px;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
   font-weight: 700;
   background: var(--misa-surface-muted);
   color: var(--misa-text);
@@ -129,9 +157,9 @@ button {
 
 .misa-danger {
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--misa-radius-control);
   padding: 10px 15px;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
   font-weight: 700;
   background: #fdebec;
   color: #b52d43;
@@ -147,17 +175,17 @@ button {
   align-items: center;
   gap: 4px;
   padding: 4px 9px;
-  border-radius: 99px;
+  border-radius: var(--misa-radius-pill);
   background: var(--misa-accent-bg);
   color: var(--misa-accent-text);
-  font-size: 10px;
+  font-size: var(--misa-type-small);
   font-weight: 800;
   letter-spacing: 0.04em;
 }
 
 .misa-pill.direct {
   background: #e6f7f0;
-  color: #1f7a56;
+  color: #166744;
 }
 
 .misa-pill.indirect {
@@ -172,7 +200,7 @@ button {
 
 .misa-pill.simulated {
   background: #fff5df;
-  color: #9e630b;
+  color: #814d06;
 }
 
 .misa-pill.rejected {
@@ -182,7 +210,7 @@ button {
 
 .misa-pill.pending {
   background: #fff4e0;
-  color: #9b6010;
+  color: #814d06;
 }
 
 .misa-table-wrap {
@@ -195,7 +223,7 @@ button {
 .misa-table-wrap table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
 }
 
 .misa-table-wrap th,
@@ -219,17 +247,17 @@ button {
 .misa-textarea {
   border: 1px solid var(--misa-border);
   background: var(--misa-input-bg);
-  border-radius: 9px;
+  border-radius: var(--misa-radius-control);
   padding: 10px 11px;
   color: var(--misa-text);
-  font-size: 12px;
-  outline-color: #7057d9;
+  font-size: var(--misa-type-small);
+  min-height: 40px;
 }
 
 .misa-banner {
-  padding: 12px 16px;
+  padding: var(--misa-space-3) var(--misa-space-4);
   border-radius: 12px;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
   line-height: 1.5;
   margin-bottom: 16px;
 }
@@ -270,7 +298,7 @@ button {
   padding: 24px;
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
-  border-radius: 17px;
+  border-radius: var(--misa-radius-card);
   color: var(--misa-text);
 }
 
@@ -310,7 +338,7 @@ button {
 
 .notification-popover h3 {
   margin: 4px 5px 9px;
-  font-size: 12px;
+  font-size: var(--misa-type-small);
 }
 
 .notification-entry,
@@ -353,4 +381,112 @@ button {
   color: var(--misa-accent-text);
   font-size: 10px;
   font-weight: 700;
+}
+
+/* Workspace header and account disclosure */
+app-root .app-shell {
+  .crumb-row, .crumb { min-width: 0; }
+  .crumb { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+  .topbar { gap: var(--misa-space-2); }
+  .top-actions, .mobile-menu-btn { flex-shrink: 0; }
+  .account-menu { position: relative; }
+  .account-options {
+    width: min(220px, calc(100vw - 32px));
+    &:not([hidden]) { display: grid; gap: var(--misa-space-2); }
+    label { display: flex; align-items: center; justify-content: space-between; }
+  }
+  @media (max-width: 680px) {
+    .notification-menu .notification-popover { right: -50px; }
+    .account-button, .mobile-menu-btn { min-height: 40px; min-width: 40px; justify-content: center; align-items: center; }
+    .crumb { display: none; }
+  }
+}
+
+// The same navigation is a fixed rail on desktop and a full-height drawer on mobile.
+app-root .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #ffffff66 transparent;
+  background: linear-gradient(165deg, #25204f, #342b70 50%, #214e86);
+  color: white;
+  padding: 20px 14px;
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 0 8px;
+    flex: none;
+    b { display: block; font-size: 13px; }
+    small { display: block; color: #dedcf9; margin-top: 4px; font-size: 11px; }
+  }
+  .close-drawer { display: none; }
+  .nav-groups { display: flex; flex-direction: column; flex: 1 0 auto; gap: 16px; padding-top: 22px; }
+  nav { display: grid; gap: 2px; }
+  nav:not(:has(.nav-item)) { display: none; }
+  h2 {
+    margin: 0 0 4px;
+    padding: 0 10px;
+    font-size: 10px;
+    letter-spacing: .11em;
+    color: #d2cef9;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 38px;
+    border: 0;
+    background: transparent;
+    color: #f1efff;
+    padding: 8px 10px;
+    border-radius: var(--misa-radius-control);
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.35;
+    span { flex: 0 0 16px; text-align: center; }
+    &:hover { background: #ffffff12; }
+    &.active { background: #ffffff21; color: white; font-weight: 600; }
+  }
+  button:focus-visible { --misa-focus: white; --misa-surface: #25204f; }
+  .account-nav { margin-top: auto; padding-top: 12px; border-top: 1px solid #ffffff38; }
+
+  @media (max-width: 1000px) {
+    width: 205px;
+    padding-inline: 9px;
+    .nav-item { font-size: 12px; padding-inline: 8px; gap: 6px; }
+  }
+  @media (max-width: 680px) {
+    width: 100%;
+    padding: 12px 14px;
+    &:not(.open) {
+      position: relative;
+      .nav-groups { display: none; }
+    }
+    &.open {
+      z-index: 40;
+      height: 100dvh;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      .close-drawer {
+        display: block;
+        margin-left: auto;
+        width: 44px;
+        height: 44px;
+        background: #ffffff18;
+        border: 0;
+        border-radius: var(--misa-radius-control);
+        color: inherit;
+        font-size: 24px;
+      }
+    }
+    .brand { padding: 0; }
+    .nav-item { min-height: 44px; font-size: var(--misa-type-body); gap: 12px; }
+  }
 }

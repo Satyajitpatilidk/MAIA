@@ -1,5 +1,6 @@
+import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
-import { Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 
@@ -38,10 +39,11 @@ import { ApiService } from '../../core/api.service';
       }
     </main>`,
   styles: [`
-    :host{display:block;color:var(--misa-text,#252540)}.profile-page{display:grid;gap:16px}h1{margin:4px 0;font-size:28px}.eyebrow{font-size:10px;letter-spacing:.1em;color:#7767c1;font-weight:800}.muted{color:#85869d;font-size:12px}.panel{padding:21px;border:1px solid #e9eaf3;border-radius:15px;background:#ffffffd9}.identity{display:flex;align-items:center;gap:14px;margin-bottom:20px}.identity img,.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}.avatar{display:grid;place-items:center;background:#ede8ff;color:#6148bd;font-size:24px;font-weight:700}.upload{position:relative;overflow:hidden;padding:9px 12px;border-radius:8px;background:#eeeaff;color:#5748ad;font-size:11px;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid label{display:grid;gap:6px;color:#686981;font-size:11px;font-weight:700}.form-grid input,.form-grid select{border:1px solid #e6e6f0;border-radius:8px;padding:10px;background:#fcfcff;color:#34354f}.form-grid input:disabled{background:#f4f4f8;color:#8a8b9b}fieldset{display:flex;gap:16px;flex-wrap:wrap;border:1px solid #eeeef5;border-radius:10px;margin:20px 0;padding:13px}legend{padding:0 6px;font-size:11px;font-weight:700;color:#686981}.check{display:flex;align-items:center;gap:7px;font-size:11px;color:#666780}button{border:0;border-radius:8px;padding:10px 14px;background:linear-gradient(110deg,#7057d9,#3978e8);color:#fff;font-size:11px;font-weight:700;cursor:pointer}.message{padding:10px;border-radius:8px;font-size:11px}.error{background:#fff0f1;color:#ad4054}.success{background:#eaf8f1;color:#287a5a}@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
+    :host{display:block;color:var(--misa-text,#252540)}.profile-page{display:grid;gap:16px}h1{margin:4px 0;font-size:28px}.eyebrow{font-size:10px;letter-spacing:.1em;color:var(--misa-accent-text);font-weight:800}.muted{color:var(--misa-text-secondary);font-size:12px}.panel{padding:21px;border:1px solid var(--misa-border);border-radius:15px;background:var(--misa-surface-glass)}.identity{display:flex;align-items:center;gap:14px;margin-bottom:20px}.identity img,.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}.avatar{display:grid;place-items:center;background:#ede8ff;color:#6148bd;font-size:24px;font-weight:700}.upload{position:relative;overflow:hidden;padding:9px 12px;border-radius:8px;background:#eeeaff;color:#5748ad;font-size:11px;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid label{display:grid;gap:6px;color:var(--misa-text-secondary);font-size:11px;font-weight:700}.form-grid input,.form-grid select{border:1px solid var(--misa-border);border-radius:8px;padding:10px;background:var(--misa-input-bg);color:var(--misa-text)}.form-grid input:disabled{background:var(--misa-surface-muted);color:var(--misa-text-secondary)}fieldset{display:flex;gap:16px;flex-wrap:wrap;border:1px solid #eeeef5;border-radius:10px;margin:20px 0;padding:13px}legend{padding:0 6px;font-size:11px;font-weight:700;color:var(--misa-text-secondary)}.check{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--misa-text-secondary)}button{border:0;border-radius:8px;padding:10px 14px;background:var(--misa-primary-fill);color:#fff;font-size:11px;font-weight:700;cursor:pointer}.message{padding:10px;border-radius:8px;font-size:11px}.error{background:#fff0f1;color:#ad4054}.success{background:#eaf8f1;color:#287a5a}@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
   `],
 })
 export class ProfileComponent implements OnInit, OnDestroy {
+  private readonly cdr = inject(ChangeDetectorRef);
   private readonly api = inject(ApiService);
   profile: any;
   pictureUrl = '';
@@ -58,7 +60,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit(): void {
-    this.api.getMyProfile().subscribe({
+    this.api.getMyProfile().pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: (profile) => {
         profile.preferences.notification_preferences ??= {};
         for (const { key } of this.categories) profile.preferences.notification_preferences[key] ??= true;
@@ -76,7 +78,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       contact_email: this.profile.contact_email || null,
       contact_phone: this.profile.contact_phone || null,
       preferences: this.profile.preferences,
-    }).subscribe({
+    }).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: (profile) => { this.profile = profile; this.busy = false; this.notice = 'Profile preferences saved'; this.error = ''; },
       error: (error) => { this.busy = false; this.error = error?.error?.detail || 'Could not save profile'; },
     });
@@ -85,14 +87,14 @@ export class ProfileComponent implements OnInit, OnDestroy {
   uploadPicture(event: Event): void {
     const file = (event.target as HTMLInputElement).files?.[0];
     if (!file) return;
-    this.api.uploadMyProfilePicture(file).subscribe({
+    this.api.uploadMyProfilePicture(file).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: () => { this.profile.profile_picture_url = '/api/v1/me/profile/picture'; this.loadPicture(); this.notice = 'Profile picture uploaded'; },
       error: (error) => this.error = error?.error?.detail || 'Could not upload profile picture',
     });
   }
 
   private loadPicture(): void {
-    this.api.getMyProfilePicture().subscribe({
+    this.api.getMyProfilePicture().pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: (image) => {
         if (this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
         this.pictureUrl = URL.createObjectURL(image);

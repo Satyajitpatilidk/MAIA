@@ -47,6 +47,7 @@
 }
 
 .misa-banner.mock {
+  color: var(--misa-text);
   border-color: rgba(167, 127, 31, .3);
   background: rgba(255, 195, 72, .12);
 }
@@ -414,4 +415,20 @@
   .conversation-toolbar {
     padding-inline: 12px;
   }
+}
+
+.history-toggle { display: none; }
+.context-badge { overflow-wrap: anywhere; }
+.conversation-toolbar, .conversation-title, .composer-footer { flex-wrap: wrap; }
+.conversation-panel, .conversation-title, .message-list, .composer textarea { min-width: 0; }
+@media (max-width: 800px) {
+  .history-toggle { display: block; justify-self: start; }
+  .conversation-sidebar:not(.expanded) { display: none; }
+  .conversation-sidebar.expanded { overflow-y: auto; max-height: 40dvh; }
+  .chat-layout { display: flex; flex-direction: column; min-height: 0; }
+  .conversation-panel { min-height: 360px; }
+  .message-list { max-height: 52dvh; }
+  .chat-page { gap: 10px; align-content: start; min-width: 0; }
+  .chat-heading, .context-picker { min-width: 0; }
+  .context-picker select { max-width: 100%; min-width: 0; }
 }

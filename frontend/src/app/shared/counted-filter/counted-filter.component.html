@@ -1,0 +1,56 @@
+<label [for]="controlId" [id]="controlId + '-label'">{{ label }}</label>
+<button
+  #trigger
+  type="button"
+  role="combobox"
+  aria-haspopup="listbox"
+  [id]="controlId"
+  [attr.aria-labelledby]="controlId + '-label ' + controlId + '-value'"
+  [attr.aria-expanded]="open"
+  [attr.aria-controls]="controlId + '-list'"
+  [attr.aria-activedescendant]="open ? controlId + '-option-' + active : null"
+  (click)="toggle()"
+  (keydown)="onKey($event)"
+  (blur)="close()"
+>
+  <span class="value" [id]="controlId + '-value'" [style.--tone]="selected.color">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="name">{{ selected.label }}</span>
+    <span class="count"
+      ><span aria-hidden="true">• </span
+      >{{ count(selected) == null ? '—' : (count(selected) | number)
+      }}<span class="sr"> results</span></span
+    >
+  </span>
+  <span class="chevron" aria-hidden="true"></span>
+</button>
+<div
+  #list
+  role="listbox"
+  [id]="controlId + '-list'"
+  [attr.aria-labelledby]="controlId + '-label'"
+  [hidden]="!open"
+  [class.above]="above"
+  [style.max-height.px]="maxHeight"
+>
+  @for (o of options; track o.value; let i = $index) {
+    <div
+      role="option"
+      [id]="controlId + '-option-' + i"
+      [attr.aria-selected]="value === o.value"
+      [class.active]="active === i"
+      [class.empty]="count(o) === 0"
+      [style.--tone]="o.color"
+      (mousedown)="$event.preventDefault()"
+      (click)="select(i)"
+    >
+      <span class="dot" aria-hidden="true"></span>
+      <span class="name">{{ o.label }}</span>
+      <span class="count"
+        ><span aria-hidden="true">• </span>{{ count(o) == null ? '—' : (count(o) | number)
+        }}<span class="sr"> results</span></span
+      >
+      <span class="check" aria-hidden="true">{{ o.value === value ? '✓' : '' }}</span>
+    </div>
+  }
+</div>

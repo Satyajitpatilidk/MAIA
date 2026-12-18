@@ -30,7 +30,10 @@
         Retries: {{ session.retry_count }}
       </p>
     </div>
-    <div class="hero-btns">
+    <div class="hero-btns session-controls">
+      @if (!session.started_at && !running) {
+        <p class="misa-muted">Start with all configured tiers. Retry is for repeating a discovery run.</p>
+      }
       <button class="misa-quiet" type="button" [disabled]="running" (click)="runTiers(undefined, true)">
         {{ running ? 'Running…' : 'Retry Discovery' }}
       </button>
@@ -298,9 +301,9 @@
 
 @if (singleTarget) {
   <div class="misa-modal-backdrop" (click)="singleTarget = null">
-    <section class="misa-dialog" (click)="$event.stopPropagation()">
+    <section aria-labelledby="discovery-session-singleTarget-title" misaDialog (dismissDialog)="singleTarget=null" class="misa-dialog" (click)="$event.stopPropagation()">
       <p class="misa-eyebrow">CONFIRM CANDIDATE DECISION</p>
-      <h2>{{ singleDecision === 'APPROVED' ? 'Approve into Competitor Directory' : 'Reject Discovery Candidate' }}</h2>
+      <h2 id="discovery-session-singleTarget-title">{{ singleDecision === 'APPROVED' ? 'Approve into Competitor Directory' : 'Reject Discovery Candidate' }}</h2>
       <p class="misa-muted">
         Target: <strong>{{ singleTarget.name }}</strong> ({{ singleTarget.classification }} · {{ singleTarget.geographic_tier }})
       </p>
@@ -334,9 +337,9 @@
 
 @if (bulkModalOpen && bulkPreview) {
   <div class="misa-modal-backdrop" (click)="bulkModalOpen = false">
-    <section class="misa-dialog wide" (click)="$event.stopPropagation()">
+    <section aria-labelledby="discovery-session-bulkModalOpen-title" misaDialog (dismissDialog)="bulkModalOpen=false" class="misa-dialog wide" (click)="$event.stopPropagation()">
       <p class="misa-eyebrow">CONFIRMATION PREVIEW</p>
-      <h2>Bulk {{ bulkMode === 'APPROVED' ? 'Approval' : 'Rejection' }} Preview</h2>
+      <h2 id="discovery-session-bulkModalOpen-title">Bulk {{ bulkMode === 'APPROVED' ? 'Approval' : 'Rejection' }} Preview</h2>
       <p class="misa-muted">{{ bulkPreview.note }}</p>
 
       <div class="preview-stats">

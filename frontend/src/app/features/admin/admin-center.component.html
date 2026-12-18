@@ -1,13 +1,20 @@
 <section class="admin-page">
   <header class="page-heading">
-    <div><p class="eyebrow">MISA CONTROL PLANE</p><h1>Administration</h1><p>Manage accounts, integrations and execution health.</p></div>
+    <div><p class="eyebrow">WORKSPACE MANAGEMENT</p><h1>Administration</h1><p>Manage accounts, integrations and execution health.</p></div>
     <span class="role-badge">{{ role || 'Checking authorization…' }}</span>
   </header>
   @if (error) { <div class="feedback error" role="alert">{{ error }}</div> }
   @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
+  <label class="section-picker">Administration section
+    <select [ngModel]="activeTab" (ngModelChange)="selectTab($event)" class="misa-select">
+      @for (tab of tabs; track tab) {
+        @if (canOpenTab(tab)) { <option [ngValue]="tab">{{ tab | titlecase }}</option> }
+      }
+    </select>
+  </label>
   <nav class="tabs" aria-label="Administration sections">
     @for (tab of tabs; track tab) { @if (canOpenTab(tab)) {
-      <button type="button" [class.selected]="activeTab === tab" (click)="selectTab(tab)">{{ tab | titlecase }}</button>
+      <button type="button" [class.selected]="activeTab === tab" [attr.aria-pressed]="activeTab === tab" (click)="selectTab(tab)">{{ tab | titlecase }}</button>
     } }
   </nav>
   @if (busy) { <p class="muted" role="status">Loading…</p> }
@@ -22,14 +29,14 @@
         </select>
         <button type="button" (click)="loadUsers()">Search</button>
       </div>
-      <div class="table-wrap">
+      <div class="table-wrap" tabindex="0" role="region" aria-label="User accounts">
         <table><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th>@if (role === 'SUPER_ADMIN') {<th>Account action</th>}</tr></thead>
           <tbody>@for (user of users; track user.id) {
             <tr><td>{{ user.username }}</td><td>{{ user.login_id }}</td><td>{{ user.user_role }}</td><td>{{ user.is_active ? 'Active' : 'Inactive' }}</td>
               @if (role === 'SUPER_ADMIN') {<td class="actions">
                 @if (user.user_role !== 'SUPER_ADMIN') {
                   <button type="button" (click)="changeAccountStatus(user, !user.is_active)">{{ user.is_active ? 'Terminate' : 'Activate' }}</button>
-                  <details><summary>Reset password</summary><input #newPassword type="password" autocomplete="new-password" placeholder="New password"><button type="button" (click)="resetPassword(user, newPassword.value); newPassword.value = ''">Save</button></details>
+                  <details><summary>Reset password</summary><input #newPassword aria-label="New password for {{ user.username }}" type="password" autocomplete="new-password" placeholder="New password"><button type="button" (click)="resetPassword(user, newPassword.value); newPassword.value = ''">Save</button></details>
                 }
               </td>}
             </tr>
@@ -38,8 +45,8 @@
       </div>
     </section>
     @if (role === 'SUPER_ADMIN') {
-      <section class="panel">
-        <h2>Create account</h2>
+      <details class="panel">
+        <summary>Create account</summary>
         <form class="form-grid" (ngSubmit)="createAccount()">
           <label>Display name<input name="username" [(ngModel)]="createUser.username" required maxlength="120"></label>
           <label>Login ID<input name="login_id" [(ngModel)]="createUser.login_id" required maxlength="160"></label>
@@ -48,7 +55,7 @@
           <button type="button" (click)="generateInitialPassword()">Generate secure password</button>
           <button type="submit" [disabled]="busy">Create account</button>
         </form>
-      </section>
+      </details>
     }
   }
 
@@ -93,7 +100,7 @@
         <input aria-label="Filter by result" placeholder="Result" [(ngModel)]="auditFilter.result">
         <button type="button" (click)="loadAudit()">Filter</button>
       </div>
-      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Actor</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Audit log"><table><thead><tr><th>Date</th><th>Actor</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead>
         <tbody>@for (row of auditRows; track row.id) {<tr><td>{{ row.created_at | date:'medium' }}</td><td>{{ row.actor_user_id || 'System' }}</td><td>{{ row.action }}</td><td>{{ row.entity_type || '—' }}</td><td><pre>{{ row.details | json }}</pre></td></tr>} @empty {<tr><td colspan="5">No audit records found.</td></tr>}</tbody>
       </table></div>
     </section>

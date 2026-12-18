@@ -54,6 +54,7 @@ export class AdminCenterComponent implements OnInit {
     this.api.getMyProfile().subscribe({
       next: (profile) => {
         this.role = profile.user_role;
+        this.cdr.markForCheck();
         if (instagramStatus) this.activeTab = 'integrations';
         this.loadTab();
         if (instagramStatus) this.handleInstagramRedirect(instagramStatus, instagramReason);
@@ -112,6 +113,7 @@ export class AdminCenterComponent implements OnInit {
       next: (value) => {
         this.busy = false;
         onSuccess?.(value);
+        this.cdr.markForCheck();
       },
       error: (error) => {
         this.busy = false;
@@ -121,6 +123,7 @@ export class AdminCenterComponent implements OnInit {
   }
 
   private fail(error: any): void {
+    this.cdr.markForCheck();
     const detail = error?.error?.detail;
     if (typeof detail === 'string' && detail.trim()) {
       this.error = detail;

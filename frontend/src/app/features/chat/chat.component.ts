@@ -52,6 +52,11 @@ export class ChatComponent implements OnInit, OnDestroy {
   contexts: any[] = [];
   conversations: any[] = [];
   messages: ChatMessage[] = [];
+  historyOpen = false;
+  get conversationCompany(): string {
+    const id = this.currentConversation?.company_context_id;
+    return this.contexts.find(context => context.id === id)?.name || 'Company context selected';
+  }
   selectedConversationId = '';
   selectedContextId = '';
   draft = '';

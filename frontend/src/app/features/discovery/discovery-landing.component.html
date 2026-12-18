@@ -3,12 +3,12 @@
     <p class="misa-eyebrow">EVIDENCE-BACKED COMPETITOR DISCOVERY</p>
     <h1>Competitor Discovery</h1>
     <p class="misa-muted">
-      Discover direct, indirect, and potential competitors across geographic tiers. Candidates enter your directory only after explicit approval.
+      Choose a company and geographic tiers, run discovery, then review candidates. Only competitors you approve enter the directory.
     </p>
   </div>
   <div class="hero-btns">
     <a class="misa-quiet link-btn" routerLink="/competitors">Approved Directory</a>
-    <button class="misa-primary" type="button" (click)="showConfig = !showConfig">
+    <button class="misa-primary" type="button" [attr.aria-expanded]="showConfig" (click)="showConfig = !showConfig">
       {{ showConfig ? 'Hide Configuration' : '＋ New Discovery' }}
     </button>
   </div>
@@ -16,7 +16,10 @@
 
 @if (providerStatus) {
   <div class="misa-banner" [ngClass]="providerStatus.is_simulated_default ? 'mock' : 'info'">
-    <strong>Discovery Provider Status ({{ providerStatus.active_discovery_mode }}):</strong>
+    <strong>Discovery Provider Status ({{ providerStatus.active_discovery_mode }})</strong>
+    @if (providerStatus.is_simulated_default) {
+      <p>Simulated discovery uses sample candidates and citations. Check the provider before starting live research.</p>
+    }
     {{ providerStatus.notice }}
     <div class="provider-pills">
       <span class="misa-pill simulated">Mock Adapter: Available</span>
@@ -73,7 +76,7 @@
           <button
             type="button"
             class="misa-quiet misa-small"
-            [class.active-mode]="entryMode === 'context'"
+            [class.active-mode]="entryMode === 'context'" [attr.aria-pressed]="entryMode === 'context'"
             (click)="onEntryModeChange('context')"
           >
             A. Saved Company Context
@@ -81,7 +84,7 @@
           <button
             type="button"
             class="misa-quiet misa-small"
-            [class.active-mode]="entryMode === 'independent'"
+            [class.active-mode]="entryMode === 'independent'" [attr.aria-pressed]="entryMode === 'independent'"
             (click)="onEntryModeChange('independent')"
           >
             B. Independent Company Entry
@@ -100,8 +103,8 @@
           </label>
           <p class="misa-muted">Uses the saved context profile and lets you select its approved URLs and documents below.</p>
           <div class="mode-switch" role="group" aria-label="Competitor discovery scope">
-            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'company'" (click)="setDiscoveryMode('company')">Company-wise</button>
-            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'product'" (click)="setDiscoveryMode('product')">Product-wise</button>
+            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'company'" [attr.aria-pressed]="discoveryMode === 'company'" (click)="setDiscoveryMode('company')">Company-wise</button>
+            <button type="button" class="misa-quiet misa-small" [class.active-mode]="discoveryMode === 'product'" [attr.aria-pressed]="discoveryMode === 'product'" (click)="setDiscoveryMode('product')">Product-wise</button>
           </div>
           <p class="misa-muted">Company-wise searches across the full company context. Product-wise narrows discovery to selected products.</p>
           @if (discoveryMode === 'product') {
@@ -243,7 +246,7 @@
             @for (u of customApprovedUrls; track u) {
               <div class="tag-row">
                 <span>{{ u }}</span>
-                <button type="button" class="misa-quiet misa-small" (click)="removeCustomUrl(u)">×</button>
+                <button type="button" class="misa-quiet misa-small" aria-label="Remove URL {{u}}" (click)="removeCustomUrl(u)">×</button>
               </div>
             }
           </div>
@@ -259,7 +262,7 @@
             @for (h of instagramHandles; track h) {
               <div class="tag-row">
                 <span>@{{ h }}</span>
-                <button type="button" class="misa-quiet misa-small" (click)="removeInstagramHandle(h)">×</button>
+                <button type="button" class="misa-quiet misa-small" aria-label="Remove Instagram handle {{h}}" (click)="removeInstagramHandle(h)">×</button>
               </div>
             }
           </div>

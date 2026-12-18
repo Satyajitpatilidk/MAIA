@@ -189,3 +189,7 @@
     grid-template-columns: 1fr;
   }
 }
+
+.session-controls { flex-wrap: wrap; max-width: 100%; }
+.session-controls p { flex-basis: 100%; margin: 0; max-width: 360px; line-height: 1.5; }
+.session-hero, .back-bar { flex-wrap: wrap; overflow-wrap: anywhere; }
