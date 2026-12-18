@@ -88,6 +88,22 @@ async def lifespan(app):
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     application = FastAPI(title=settings.APP_NAME, lifespan=lifespan)
+    from fastapi.exceptions import RequestValidationError
+    from fastapi.exception_handlers import request_validation_exception_handler
+
+    @application.exception_handler(RequestValidationError)
+    async def private_validation(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts")):
+            return JSONResponse({"detail":"Check the supplied fields and try again."},status_code=422)
+        return await request_validation_exception_handler(request,exc)
+
+    @application.middleware("http")
+    async def private_headers(request: Request,call_next):
+        response=await call_next(request)
+        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts")):
+            response.headers["Cache-Control"]="no-store"
+        return response
+
     @application.exception_handler(OperationalError)
     @application.exception_handler(DatabaseTimeout)
     async def database_unavailable(request: Request, exc: Exception):
@@ -108,6 +124,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_middleware(MetaOAuthCallbackLogRedactionMiddleware)
     application.include_router(health.router)
     application.include_router(v13_auth.router)
+    from app.api.v1 import account_security
+    application.include_router(account_security.router)
     application.include_router(v13_accounts.router)
     application.include_router(v13_company_contexts.router)
     application.include_router(explorer.router, prefix="/api/v1/competitors/{competitor_id:uuid}/website-intelligence")

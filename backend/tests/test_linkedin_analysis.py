@@ -3,7 +3,8 @@ import base64
 import uuid
 from pathlib import Path
 
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from tests.identity_session import create_access_token
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import CompetitorLinkedInAnalysis, UserAccount
 from app.modules.competitors.linkedin_analysis import configured_gemini_model, decode_image

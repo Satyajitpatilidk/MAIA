@@ -272,6 +272,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("APP_SIGNING_SECRET", "JWT_SECRET_KEY"),
     )
     JWT_ALGORITHM: str = "HS256"
+    ACCOUNT_LOGIN_URL: str = ""
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     # Angular dev server origin allowed to call the API
     CORS_ORIGINS: list[str] = ["http://localhost:4200"]

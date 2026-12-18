@@ -1,6 +1,9 @@
 """Super Admin account provisioning and explicit administrative access grants."""
 
 from datetime import timezone
+import secrets
+from sqlalchemy.exc import IntegrityError
+from app.modules.identity.sessions import lock, issue, check_session, event
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
@@ -20,9 +23,15 @@ from app.api.v1.schemas import (
     FeaturePermissionRequest,
 )
 from app.db.revision13.base import utc_now
-from app.db.revision13.models import AccountStatusHistory, AdminAccessGrant, AuditEvent, FeaturePermission, UserAccount
+from app.db.revision13.models import (
+    AccountStatusHistory,
+    AdminAccessGrant,
+    AuditEvent,
+    FeaturePermission,
+    UserAccount,
+)
 from app.db.session import get_db
-from app.modules.identity.access import authorize_owner_access, provision_account, reset_account_password, set_account_status
+from app.modules.identity.access import authorize_owner_access, provision_account, set_account_status
 
 router = APIRouter(prefix="/api/v1", tags=["Revision 13 accounts"])
 SuperAdmin = Depends(require_roles("SUPER_ADMIN"))
@@ -32,6 +41,8 @@ SuperAdmin = Depends(require_roles("SUPER_ADMIN"))
 def list_accounts(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(200, ge=1, le=200),
     search: str | None = Query(default=None, max_length=160),
     role: str | None = Query(default=None, pattern=r"^(SUPER_ADMIN|ADMIN|USER)$"),
     is_active: bool | None = None,
@@ -50,7 +61,9 @@ def list_accounts(
         query = query.where(UserAccount.user_role == role)
     if is_active is not None:
         query = query.where(UserAccount.is_active == int(is_active))
-    accounts = db.scalars(query.order_by(UserAccount.datecreated, UserAccount.login_id).limit(200)).all()
+    accounts = db.scalars(
+        query.order_by(UserAccount.datecreated, UserAccount.login_id).offset(offset).limit(limit)
+    ).all()
     return [AccountDTO.model_validate(item) for item in accounts]
 
 
@@ -75,21 +88,38 @@ def get_account(
     return AccountDTO.model_validate(account)
 
 
-@router.post("/accounts", response_model=AccountDTO, status_code=status.HTTP_201_CREATED)
+def recent(db, actor):
+    check_session(db, actor, actor.current_session_id, recent=True)
+
+
+def issued(db, account, state, actor, hours):
+    result = issue(db, account, state, actor, hours)
+    return {**AccountDTO.model_validate(account).model_dump(), **result}
+
+
+@router.post("/accounts", status_code=201)
 def create_account(
-    body: AccountCreateRequest,
-    actor: UserAccount = SuperAdmin,
-    db: Session = Depends(get_db),
-) -> AccountDTO:
-    account = provision_account(
-        db,
-        username=body.username,
-        login_id=body.login_id,
-        user_role=body.user_role,
-        initial_password=body.initial_password,
-        actor=actor,
-    )
-    return AccountDTO.model_validate(account)
+    body: AccountCreateRequest, actor: UserAccount = SuperAdmin, db: Session = Depends(get_db)
+):
+    recent(db, actor)
+    try:
+        account = provision_account(
+            db,
+            username=body.username,
+            login_id=body.login_id,
+            user_role=body.user_role,
+            initial_password=secrets.token_urlsafe(32),
+            actor=actor,
+            commit=False,
+        )
+        account, state = lock(db, account.id)
+        state.purpose = "initial"
+        return issued(db, account, state, actor, body.hours)
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            409, "Login ID already exists. Check Users before reissuing credentials."
+        ) from None
 
 
 @router.patch("/accounts/{account_id}/status", response_model=AccountDTO)
@@ -98,25 +128,33 @@ def update_account_status(
     body: AccountStatusRequest,
     actor: UserAccount = SuperAdmin,
     db: Session = Depends(get_db),
-) -> AccountDTO:
-    account = db.get(UserAccount, account_id)
-    if account is None:
-        raise HTTPException(status_code=404, detail="Account not found")
-    updated = set_account_status(db, account=account, is_active=body.is_active, actor=actor, reason=body.reason)
+):
+    recent(db, actor)
+    account, _ = lock(db, account_id)
+    updated = set_account_status(
+        db, account=account, is_active=body.is_active, actor=actor, reason=body.reason, offboard=body.revoke
+    )
     return AccountDTO.model_validate(updated)
 
 
-@router.post("/accounts/{account_id}/password-reset", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/accounts/{account_id}/credentials/regenerate")
+@router.post("/accounts/{account_id}/password-reset")
 def reset_password(
     account_id: uuid.UUID,
     body: PasswordResetRequest,
     actor: UserAccount = SuperAdmin,
     db: Session = Depends(get_db),
-) -> None:
-    account = db.get(UserAccount, account_id)
-    if account is None:
-        raise HTTPException(status_code=404, detail="Account not found")
-    reset_account_password(db, account=account, password=body.password, actor=actor)
+):
+    recent(db, actor)
+    account, state = lock(db, account_id)
+    if account.user_role == "SUPER_ADMIN":
+        raise HTTPException(403, "Use platform recovery")
+    if not body.reason.strip():
+        raise HTTPException(422, "Provide a reason")
+    if body.generation != state.generation:
+        raise HTTPException(409, "Credentials changed. Refresh before continuing.")
+    event(db, account, "password_reset", actor, reason=body.reason.strip())
+    return issued(db, account, state, actor, body.hours)
 
 
 @router.get("/accounts/{account_id}/status-history", response_model=list[AccountStatusHistoryDTO])

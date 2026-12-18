@@ -28,26 +28,38 @@ class AccountCreateRequest(BaseModel):
     username: str = Field(min_length=1, max_length=120)
     login_id: str = Field(min_length=3, max_length=160)
     user_role: Literal["ADMIN", "USER"]
-    initial_password: str = Field(min_length=12, max_length=128)
+    hours: Literal[1, 6, 12, 24, 48] = 24
+
+    @field_validator("username")
+    @classmethod
+    def clean_name(cls, v):
+        if not v.strip() or not v.isprintable():
+            raise ValueError("Enter a display name")
+        return v.strip()
 
     @field_validator("login_id")
     @classmethod
     def validate_login_id(cls, value: str) -> str:
         normalized = value.strip().casefold()
-        if not re.fullmatch(r"[a-z0-9][a-z0-9._-]{2,159}", normalized):
-            raise ValueError("Login ID must use letters, digits, dot, underscore, or hyphen")
+        if not re.fullmatch(
+            r"(?=.{3,160}$)[a-z0-9][a-z0-9._+-]*(?:@[a-z0-9-]+(?:[.][a-z0-9-]+)+)?", normalized
+        ):
+            raise ValueError("Enter a valid login ID or email address")
         return normalized
 
 
 class PasswordResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    password: str = Field(min_length=12, max_length=128)
+    hours: Literal[1, 6, 12, 24, 48] = 24
+    reason: str = Field(min_length=1, max_length=500)
+    generation: int = Field(ge=0)
 
 
 class AccountStatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     is_active: bool
-    reason: str | None = Field(default=None, max_length=500)
+    revoke: bool = False
+    reason: str = Field(min_length=1, max_length=500)
 
 
 class AccountDTO(BaseModel):

@@ -11,7 +11,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from tests.identity_session import create_access_token
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import AdminAccessGrant, AuditEvent, CompanyContext, SystemState, UserAccount
 from app.api.v1.deps import require_feature
@@ -59,7 +60,7 @@ def test_super_admin_provisions_account_and_user_cannot_provision(client, db_ses
             "username": "New Customer",
             "login_id": "New.Customer",
             "user_role": "USER",
-            "initial_password": "owner-supplied-password",
+            "hours": 24,
         },
         headers=_headers(super_admin),
     )
@@ -69,23 +70,26 @@ def test_super_admin_provisions_account_and_user_cannot_provision(client, db_ses
     assert payload["user_role"] == "USER"
     assert "password_hash" not in payload
     assert "initial_password" not in payload
-    assert client.post(
-        "/api/v1/accounts",
-        json={
-            "username": "Blocked",
-            "login_id": "blocked-user",
-            "user_role": "USER",
-            "initial_password": "owner-supplied-password",
-        },
-        headers=_headers(user),
-    ).status_code == 403
+    assert (
+        client.post(
+            "/api/v1/accounts",
+            json={
+                "username": "Blocked",
+                "login_id": "blocked-user",
+                "user_role": "USER",
+                "hours": 24,
+            },
+            headers=_headers(user),
+        ).status_code
+        == 403
+    )
     duplicate = client.post(
         "/api/v1/accounts",
         json={
             "username": "Duplicate",
             "login_id": "NEW.CUSTOMER",
             "user_role": "ADMIN",
-            "initial_password": "owner-supplied-password",
+            "hours": 24,
         },
         headers=_headers(super_admin),
     )
@@ -100,26 +104,45 @@ def test_login_password_reset_and_termination_block_existing_sessions(client, db
             "username": "Customer",
             "login_id": "customer-1",
             "user_role": "USER",
-            "initial_password": "first-customer-password",
+            "hours": 24,
         },
         headers=_headers(super_admin),
     )
     assert provisioned.status_code == 201
     account_id = provisioned.json()["id"]
 
-    login = client.post("/api/v1/auth/login", json={"login_id": "CUSTOMER-1", "password": "first-customer-password"})
+    def onboard(response, personal):
+        temp = response.json()["temporary_password"]
+        body = {"login_id": "customer-1", "password": temp}
+        setup = client.post("/api/v1/auth/login", json=body).json()["setup_token"]
+        assert client.post("/api/v1/auth/login", json=body).status_code == 401
+        assert client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {setup}"}).status_code == 401
+        change = {"setup_token": setup, "password": personal, "confirmation": personal}
+        assert client.post("/api/v1/auth/password-setup", json=change).status_code == 200
+        assert client.post("/api/v1/auth/password-setup", json=change).status_code == 401
+
+    onboard(provisioned, "first-customer-password")
+    login = client.post(
+        "/api/v1/auth/login", json={"login_id": "CUSTOMER-1", "password": "first-customer-password"}
+    )
     assert login.status_code == 200
     customer_headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
     assert client.get("/api/v1/auth/me", headers=customer_headers).status_code == 200
 
     reset = client.post(
         f"/api/v1/accounts/{account_id}/password-reset",
-        json={"password": "replacement-customer-password"},
+        json={"reason": "lost password", "generation": 2},
         headers=_headers(super_admin),
     )
-    assert reset.status_code == 204
+    assert reset.status_code == 200
+    onboard(reset, "replacement-customer-password")
     assert client.get("/api/v1/auth/me", headers=customer_headers).status_code == 401
-    assert client.post("/api/v1/auth/login", json={"login_id": "customer-1", "password": "first-customer-password"}).status_code == 401
+    assert (
+        client.post(
+            "/api/v1/auth/login", json={"login_id": "customer-1", "password": "first-customer-password"}
+        ).status_code
+        == 401
+    )
     replacement = client.post(
         "/api/v1/auth/login", json={"login_id": "customer-1", "password": "replacement-customer-password"}
     )
@@ -142,14 +165,14 @@ def test_reactivation_preserves_latest_termination_timestamp_and_records_history
     customer = _account(db_session, "USER", "customer-status")
     termination = client.patch(
         f"/api/v1/accounts/{customer.id}/status",
-        json={"is_active": False},
+        json={"is_active": False, "reason": "pause"},
         headers=_headers(super_admin),
     )
     assert termination.status_code == 200
     last_disabled = termination.json()["datedisabled"]
     reactivation = client.patch(
         f"/api/v1/accounts/{customer.id}/status",
-        json={"is_active": True},
+        json={"is_active": True, "reason": "return"},
         headers=_headers(super_admin),
     )
     assert reactivation.status_code == 200
@@ -194,13 +217,16 @@ def test_user_and_admin_cannot_access_other_users_without_scoped_grant(client, d
     grant_row.expires_at = utc_now() + timedelta(minutes=5)
     db_session.commit()
     assert client.get(f"/api/v1/accounts/{owner.id}", headers=_headers(admin)).status_code == 200
-    assert db_session.scalar(
-        select(AuditEvent.id).where(
-            AuditEvent.actor_user_id == super_admin.id,
-            AuditEvent.action == "owner_access.grant_created",
-            AuditEvent.subject_owner_id == owner.id,
+    assert (
+        db_session.scalar(
+            select(AuditEvent.id).where(
+                AuditEvent.actor_user_id == super_admin.id,
+                AuditEvent.action == "owner_access.grant_created",
+                AuditEvent.subject_owner_id == owner.id,
+            )
         )
-    ) is not None
+        is not None
+    )
 
     authorize_owner_access(
         db_session,
@@ -210,14 +236,17 @@ def test_user_and_admin_cannot_access_other_users_without_scoped_grant(client, d
         entity_type="company_context",
         entity_id=context.id,
     )
-    assert db_session.scalar(
-        select(AuditEvent.id).where(
-            AuditEvent.actor_user_id == admin.id,
-            AuditEvent.subject_owner_id == owner.id,
-            AuditEvent.action == "owner_access.granted",
-            AuditEvent.entity_id == context.id,
+    assert (
+        db_session.scalar(
+            select(AuditEvent.id).where(
+                AuditEvent.actor_user_id == admin.id,
+                AuditEvent.subject_owner_id == owner.id,
+                AuditEvent.action == "owner_access.granted",
+                AuditEvent.entity_id == context.id,
+            )
         )
-    ) is not None
+        is not None
+    )
 
     revoked = client.delete(
         f"/api/v1/admin/access-grants/{grant.json()['id']}",

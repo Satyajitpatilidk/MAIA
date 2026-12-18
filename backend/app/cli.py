@@ -236,8 +236,8 @@ def run_bootstrap_super_admin() -> int:
     except (EOFError, KeyboardInterrupt):
         print("Bootstrap cancelled.", file=sys.stderr)
         return 2
-    if not username or not login_id or len(password) < 12:
-        print("Display name and login ID are required; password must be at least 12 characters.", file=sys.stderr)
+    if not username or not login_id or len(password) < 15:
+        print("Display name and login ID are required; password must be at least 15 characters.", file=sys.stderr)
         return 2
     if password != confirmation:
         print("Password confirmation did not match.", file=sys.stderr)
@@ -314,8 +314,8 @@ def run_reset_super_admin_password() -> int:
     except (EOFError, KeyboardInterrupt):
         print("Password reset cancelled.", file=sys.stderr)
         return 2
-    if len(password) < 12:
-        print("Password must be at least 12 characters.", file=sys.stderr)
+    if len(password) < 15:
+        print("Password must be at least 15 characters.", file=sys.stderr)
         return 2
     if password != password_confirmation:
         print("Password confirmation did not match.", file=sys.stderr)
@@ -341,7 +341,18 @@ def run_reset_super_admin_password() -> int:
             if not account.is_active:
                 print("The Super Admin account is inactive; password reset refused.", file=sys.stderr)
                 return 2
-            account.password_hash = hash_password(password)
+            from app.modules.identity.sessions import lock, revoke
+            account, state = lock(db,account.id)
+            revoke(db, account, "operator recovery")
+            state.changed_at = utc_now()
+            state.generation += 1
+            from app.modules.identity.sessions import password as validate_password
+            from fastapi import HTTPException
+            try:
+                account.password_hash = validate_password(password,account,state)
+            except HTTPException as exc:
+                print(exc.detail,file=sys.stderr)
+                return 2
             account.datetimepc = utc_now()
             db.add(
                 AuditEvent(

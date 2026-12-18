@@ -6,7 +6,8 @@ import uuid
 from app.api.v1.chat import get_chat_provider
 import app.api.v1.chat as chat_api
 from app.core.config import Settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from tests.identity_session import create_access_token
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import ChatConversation, ChatMessage, CompanyContext, UserAccount
 from app.main import app

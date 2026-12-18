@@ -41,6 +41,7 @@ def provision_account(
     user_role: str,
     initial_password: str,
     actor: UserAccount,
+    commit: bool = True,
 ) -> UserAccount:
     if actor.user_role != "SUPER_ADMIN":
         raise HTTPException(status_code=403, detail="Super Admin permission required")
@@ -72,8 +73,9 @@ def provision_account(
             details={"role": user_role},
         )
     )
-    db.commit()
-    db.refresh(account)
+    if commit:
+        db.commit()
+        db.refresh(account)
     return account
 
 
@@ -84,19 +86,42 @@ def set_account_status(
     is_active: bool,
     actor: UserAccount,
     reason: str | None,
+    offboard: bool = False,
 ) -> UserAccount:
     if actor.user_role != "SUPER_ADMIN":
         raise HTTPException(status_code=403, detail="Super Admin permission required")
     if account.user_role == "SUPER_ADMIN":
         raise HTTPException(status_code=403, detail="Super Admin status is managed through platform recovery")
+    from .sessions import lock, revoke, event
+    import secrets
+
+    account, state = lock(db, account.id)
+    if offboard and is_active:
+        raise HTTPException(422, "Cannot revoke and activate together")
+    if not (reason or "").strip():
+        raise HTTPException(422, "Provide a reason")
     new_state = 1 if is_active else 0
-    if account.is_active == new_state:
+    if account.is_active == new_state and not (offboard and not state.revoked_at):
         raise HTTPException(status_code=409, detail="Account already has the requested status")
     now = utc_now()
     previous = account.is_active
     account.is_active = new_state
     if not is_active:
         account.datedisabled = now
+        revoke(db, account, "offboarded" if offboard else "suspended")
+        state.generation += 1
+        if state.temporary_hash or offboard:
+            state.cancelled_at = now
+            state.temporary_hash = None
+            state.purpose = "reset"
+        if offboard:
+            state.revoked_at = now
+            if not state.previous_hash:
+                state.previous_hash = account.password_hash
+            account.password_hash = hash_password(secrets.token_urlsafe(32))
+            event(db, account, "revoked", actor)
+    else:
+        state.revoked_at = None
     # Reactivation deliberately preserves the last datedisabled value.
     from app.db.revision13.models import AccountStatusHistory
 
@@ -125,25 +150,6 @@ def set_account_status(
     return account
 
 
-def reset_account_password(db: Session, *, account: UserAccount, password: str, actor: UserAccount) -> None:
-    if actor.user_role != "SUPER_ADMIN":
-        raise HTTPException(status_code=403, detail="Super Admin permission required")
-    if account.user_role not in {"ADMIN", "USER"}:
-        raise HTTPException(status_code=403, detail="Only Admin and User passwords can be reset here")
-    account.password_hash = hash_password(password)
-    account.datetimepc = utc_now()
-    db.add(
-        AuditEvent(
-            actor_user_id=actor.id,
-            subject_owner_id=account.id,
-            action="account.password_reset",
-            entity_type="user_account",
-            entity_id=account.id,
-        )
-    )
-    db.commit()
-
-
 def authorize_owner_access(
     db: Session,
     *,
@@ -169,8 +175,7 @@ def authorize_owner_access(
         (
             grant
             for grant in grants
-            if scope in (grant.scopes or [])
-            and (grant.expires_at is None or _utc(grant.expires_at) > now)
+            if scope in (grant.scopes or []) and (grant.expires_at is None or _utc(grant.expires_at) > now)
         ),
         None,
     )

@@ -9,7 +9,8 @@ import pytest
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from app.modules.identity.sessions import start
 from app.modules.competitors.discovery_provider import (
     ProviderUnavailableError,
     company_website_reference,
@@ -60,7 +61,9 @@ def _user(db, login: str):
     )
     db.add(user)
     db.commit()
-    return user, {"Authorization": f"Bearer {create_access_token(user.id, user.password_hash)}"}
+    token=start(db,user,"login","Test")
+    db.commit()
+    return user, {"Authorization": f"Bearer {token}"}
 
 
 def _configure_research(monkeypatch, tmp_path, *, max_retries=1):

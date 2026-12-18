@@ -121,13 +121,16 @@ def get_current_account(
     session = decode_access_token(credentials.credentials)
     if session is None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is invalid or expired")
-    account_id, session_tag = session
+    account_id, session_tag, sid = session
     account = db.scalar(select(UserAccount).where(UserAccount.id == account_id))
     if account is None or account.is_active != 1:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session is invalid or account is inactive")
     expected_tag = password_session_tag(account.password_hash, get_settings().JWT_SECRET_KEY)
     if not compare_digest(session_tag, expected_tag):
         raise HTTPException(status_code=401, detail="Session is invalid or expired")
+    from app.modules.identity.sessions import check_session
+    check_session(db, account, sid)
+    account.current_session_id = sid
     return account
 
 

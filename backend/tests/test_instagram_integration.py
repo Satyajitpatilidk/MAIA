@@ -90,7 +90,7 @@ def _account(
 
 
 def _headers(account: UserAccount) -> dict[str, str]:
-    from app.core.security import create_access_token
+    from tests.identity_session import create_access_token
 
     return {"Authorization": f"Bearer {create_access_token(account.id, account.password_hash)}"}
 

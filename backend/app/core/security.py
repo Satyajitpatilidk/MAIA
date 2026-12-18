@@ -13,7 +13,7 @@ import jwt
 from app.core.config import get_settings
 
 # SECURITY: scrypt cost settings (memory use is about 128 * N * r bytes = 16 MB)
-_N, _R, _P = 2**14, 8, 1
+_N, _R, _P = 2**14, 8, 5
 
 
 def hash_password(password: str) -> str:
@@ -49,12 +49,13 @@ def password_session_tag(password_hash: str, signing_key: str) -> str:
     ).hexdigest()
 
 
-def create_access_token(user_id: uuid.UUID, password_hash: str) -> str:
+def create_access_token(user_id: uuid.UUID, password_hash: str, session_id: uuid.UUID) -> str:
     settings = get_settings()
     now = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "sub": str(user_id),
+            "sid": str(session_id),
             "iat": now,
             "exp": now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
             "password_session": password_session_tag(password_hash, settings.JWT_SECRET_KEY),
@@ -64,7 +65,7 @@ def create_access_token(user_id: uuid.UUID, password_hash: str) -> str:
     )
 
 
-def decode_access_token(token: str) -> tuple[uuid.UUID, str] | None:
+def decode_access_token(token: str) -> tuple[uuid.UUID, str, uuid.UUID] | None:
     settings = get_settings()
     try:
         data = jwt.decode(
@@ -76,6 +77,6 @@ def decode_access_token(token: str) -> tuple[uuid.UUID, str] | None:
         tag = data["password_session"]
         if not isinstance(tag, str) or not tag.isascii() or len(tag) != 64:
             return None
-        return uuid.UUID(data["sub"]), tag
-    except (jwt.PyJWTError, KeyError, ValueError, TypeError):
+        return uuid.UUID(data["sub"]), tag, uuid.UUID(data["sid"])
+    except (jwt.PyJWTError, KeyError, ValueError, TypeError, AttributeError):
         return None

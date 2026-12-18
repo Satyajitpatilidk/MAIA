@@ -10,7 +10,8 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from tests.identity_session import create_access_token
 from app.modules.competitors.discovery_provider import (
     company_website_reference,
     exa_evidence_reference,

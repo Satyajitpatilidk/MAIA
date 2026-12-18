@@ -43,7 +43,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_CONFIG = BACKEND_DIR / "alembic_revision13.ini"
 VERSION_TABLE = "misa_alembic_version"
 APP_TABLES = set(Revision13Base.metadata.tables)
-MIGRATION_HEAD = "r13_0019"
+MIGRATION_HEAD = "r13_0020"
 ADOPTION_GATE = {
     "confirmation": "r13_0001",
     "backup_reference": "BACKUP-TEST-123",
@@ -278,6 +278,9 @@ def _cleanup_live_identity_rows(engine, *, user_ids: tuple[uuid.UUID, ...], cont
             connection.execute(text("DELETE FROM misa_admin_access_grants WHERE id=:grant"), {"grant": str(grant_id)})
         if context_id is not None and "misa_company_contexts" in tables:
             connection.execute(text("DELETE FROM misa_company_contexts WHERE id=:context"), {"context": str(context_id)})
+        for name in ("misa_account_sessions","misa_account_credentials"):
+            if name in tables:
+                connection.execute(text(f"DELETE FROM {name} WHERE user_id IN ({binds})"),params)
         connection.execute(text(f"DELETE FROM misa_user_accounts WHERE id IN ({binds})"), params)
 
 
@@ -904,13 +907,14 @@ def test_live_super_admin_provision_and_password_authentication(dialect_name: st
                 user_role="USER", initial_password="user-long-integration-password", actor=root,
             )
             account_id = account.id
+            from fastapi import Request
             token = login(
                 LoginRequest(login_id=account.login_id, password="user-long-integration-password"),
-                db=db,
+                request=Request({"type":"http","headers":[]}),db=db,
             )
-            assert token.user.id == account_id
-            assert token.user.user_role == "USER"
-            assert create_access_token(account_id, account.password_hash)
+            assert token["user"].id == account_id
+            assert token["user"].user_role == "USER"
+            assert create_access_token(account_id, account.password_hash, uuid.uuid4())
     finally:
         _cleanup_live_identity_rows(engine, user_ids=(root_id, account_id))
         engine.dispose()
@@ -962,9 +966,11 @@ def test_sqlserver_api_workflows(dialect, request, monkeypatch, tmp_path) -> Non
                 login_id = f"sqlserver-{role.lower()}-{login_suffix}"
                 result = client.post("/api/v1/accounts", headers=root_headers, json={
                     "login_id": login_id, "username": login_id, "user_role": role,
-                    "initial_password": password,
+                    "hours": 24,
                 })
                 assert result.status_code == 201, result.text
+                setup = client.post("/api/v1/auth/login", json={"login_id":login_id,"password":result.json()["temporary_password"]})
+                assert client.post("/api/v1/auth/password-setup", json={"setup_token":setup.json()["setup_token"],"password":password,"confirmation":password}).status_code==200
                 logged_in = client.post("/api/v1/auth/login", json={"login_id": login_id, "password": password})
                 assert logged_in.status_code == 200, logged_in.text
                 return result.json()["id"], {"Authorization": f"Bearer {logged_in.json()['access_token']}"}

@@ -6,7 +6,8 @@ from cryptography.fernet import Fernet
 from sqlalchemy import select
 
 from app.core.config import get_settings
-from app.core.security import create_access_token, hash_password
+from app.core.security import hash_password
+from tests.identity_session import create_access_token
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
     AuditEvent,
