@@ -21,3 +21,12 @@ reportlab>=4.2,<6
 pyodbc>=5.2,<6
 langgraph>=1.0,<2
 langgraph-checkpoint-sqlite>=3.0,<4
+
+pillow
+PyYAML
+emoji
+imageio-ffmpeg
+pypdfium2
+geoip2>=5.4,<6
+maxminddb>=3.3,<4
+defusedxml>=0.7,<1

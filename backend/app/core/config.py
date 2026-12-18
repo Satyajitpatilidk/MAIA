@@ -187,10 +187,28 @@ def _legacy_database_configured() -> bool:
     ))
 
 
+def _configure_windows_libpq() -> None:
+    """Expose an installed PostgreSQL client to psycopg's supported Python driver."""
+    if os.name != "nt":
+        return
+    from ctypes.util import find_library
+
+    if find_library("libpq.dll"):
+        return
+    root = Path(os.environ.get("ProgramFiles", r"C:\Program Files"))
+    candidates = sorted((root / "PostgreSQL").glob("*/bin"), reverse=True)
+    candidates.append(root / "pgAdmin 4" / "runtime")
+    for directory in candidates:
+        if (directory / "libpq.dll").is_file():
+            os.environ["PATH"] = os.environ.get("PATH", "") + os.pathsep + str(directory)
+            return
+
+
 def _validate_postgresql_url(value: str) -> str:
     _validate_database_url(value)
     if make_url(value).drivername != POSTGRESQL_DRIVER:
         raise ValueError("The PostgreSQL database URL must use postgresql+psycopg")
+    _configure_windows_libpq()
     return value
 
 
@@ -202,6 +220,31 @@ def verify_misa_database_name(current_database: str | None) -> None:
 
 class Settings(BaseSettings):
     """Typed application settings loaded from .env."""
+
+    OPPORTUNITY_PUBLISH_ENABLED: bool = False
+    OPPORTUNITY_SENDERS: SecretStr = SecretStr("")
+    OPPORTUNITY_AI_ANALYSIS: bool = False
+    OPPORTUNITY_DAILY_CENTS: int = Field(default=500, ge=0)
+    OPPORTUNITY_MONTHLY_CENTS: int = Field(default=3000, ge=0)
+    OPPORTUNITY_AI_BATCH_CENTS: int = Field(default=5, ge=1)
+    OPPORTUNITY_RETENTION_DAYS: int = Field(default=30, ge=1)
+    OPPORTUNITY_BROWSER_ONLY: bool = True
+    OPPORTUNITY_GOOGLE_CX: str = ""
+    OPPORTUNITY_X_ENABLED: bool = False
+    OPPORTUNITY_X_ARCHIVE: bool = False
+    OPPORTUNITY_X_TOKEN: SecretStr = SecretStr("")
+    OPPORTUNITY_REDDIT_ENABLED: bool = False
+    OPPORTUNITY_REDDIT_TOKEN: SecretStr = SecretStr("")
+    OPPORTUNITY_REDDIT_AGENT: str = ""
+
+    # Independent read-only research approvals never enable lead collection or publishing.
+    RESEARCH_REDDIT_ENABLED: bool = False
+    RESEARCH_REDDIT_NATIVE_AUTHORIZED: bool = False
+    RESEARCH_REDDIT_EXA_AUTHORIZED: bool = False
+    RESEARCH_REDDIT_CLIENT_ID: str = ""
+    RESEARCH_REDDIT_CLIENT_SECRET: SecretStr = SecretStr("")
+    RESEARCH_REDDIT_QPM: int = Field(default=0, ge=0)
+    RESEARCH_REDDIT_VOLATILE_URL: SecretStr = SecretStr("")
 
     # Absolute .env path, so it works no matter which folder you run from
     model_config = SettingsConfigDict(
@@ -235,6 +278,23 @@ class Settings(BaseSettings):
     # Files go to a local folder until object storage is added (Phase 7)
     STORAGE_LOCAL_DIR: str = "storage_data"
     LINKEDIN_STORAGE: Literal["temporary", "database"] = "temporary"
+    BRAND_IMAGE_MB: int = Field(default=10, ge=1, le=1000000)
+    BRAND_PDF_MB: int = Field(default=25, ge=1, le=1000000)
+    BRAND_TEXT_MB: int = Field(default=2, ge=1, le=1000000)
+    BRAND_VIDEO_MB: int = Field(default=250, ge=1, le=1000000)
+    BRAND_BATCH_MB: int = Field(default=500, ge=1, le=1000000)
+    BRAND_FILES: int = Field(default=30, ge=1, le=1000000)
+    BRAND_PAGES: int = Field(default=50, ge=1, le=1000000)
+    BRAND_SECONDS: int = Field(default=600, ge=1, le=1000000)
+    BRAND_INTERVAL: int = Field(default=3, ge=1, le=1000000)
+    BRAND_FRAMES: int = Field(default=60, ge=1, le=1000000)
+    BRAND_TOTAL_FRAMES: int = Field(default=120, ge=1, le=1000000)
+    BRAND_PASTE: int = Field(default=50000, ge=1, le=1000000)
+    BRAND_TEXT_CHARS: int = Field(default=200000, ge=1, le=1000000)
+    BRAND_REFINEMENT_ENABLED: bool = True
+    BRAND_RETRIES: int = Field(default=2, ge=0, le=5)
+    BRAND_CONTEXT: int = Field(default=60000, ge=1, le=1000000)
+    BRAND_FFMPEG: str = ""
     FILE_MAX_UPLOAD_BYTES: int = Field(default=25 * 1024 * 1024, ge=1024, le=1024 * 1024 * 1024)
     ENVIRONMENT: str = Field(
         default="development",
