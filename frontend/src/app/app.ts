@@ -183,8 +183,35 @@ export class App implements AfterViewChecked {
   call(method:string,path:string,body?:any,query=''){ return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}); }
   msg(text:string){ this.notice=text; this.changeDetector.detectChanges(); setTimeout(()=>{this.notice='';this.changeDetector.detectChanges();},3500); }
   fail(e:any){ this.error=e?.status===0 ? 'Could not connect to MISA. Check the API and database connection, then retry.' : e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); }
-  login(){this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
-  logout(){this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+  setupToken='';
+  setupName='';
+  setupPassword='';
+  confirmPassword='';
+  showSetup=false;
+  signInMessage='';
+  clearSetup(){
+    this.setupToken=this.setupName=this.setupPassword=this.confirmPassword=this.error='';
+    this.showSetup=false;
+  }
+  get setupLength(){return Array.from(this.setupPassword.normalize("NFC")).length}
+  get setupHint(){
+    if(this.setupLength<15)return "Use 15–128 characters. Try a unique passphrase.";
+    if(this.setupLength>128)return "Use at most 128 characters.";
+    if(new Set(this.setupPassword).size<5)return "Too repetitive. Try unrelated words.";
+    return this.setupLength>=20?"Long passphrase. Avoid common phrases.":"Minimum length reached. More words can help.";
+  }
+  finishSetup(){
+    if(this.busy)return;
+    if(this.setupLength<15||this.setupLength>128){this.error=this.setupHint;return;}
+    if(this.setupPassword!==this.confirmPassword){this.error='Passwords must match.';return;}
+    this.busy=true;
+    this.http.post(this.api+'/auth/password-setup',{setup_token:this.setupToken,password:this.setupPassword,confirmation:this.confirmPassword}).subscribe({
+      next:()=>{this.busy=false;this.clearSetup();this.signInMessage='Password saved. Sign in with your personal password.';this.changeDetector.markForCheck();},
+      error:e=>{this.busy=false;if(e.status===401)this.clearSetup();this.error=e.error?.detail||'Unable to save your password.';this.changeDetector.markForCheck();}
+    });
+  }
+  login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
+  logout(){if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
   readonly companySections = [
     'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
     'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'

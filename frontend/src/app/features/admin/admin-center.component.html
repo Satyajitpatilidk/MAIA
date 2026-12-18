@@ -19,44 +19,8 @@
   </nav>
   @if (busy) { <p class="muted" role="status">Loading…</p> }
 
-  @if (activeTab === 'users') {
-    <section class="panel">
-      <h2>User management</h2>
-      <div class="filter-row">
-        <input aria-label="Search users" placeholder="Search name or login ID" [(ngModel)]="userSearch" (keyup.enter)="loadUsers()">
-        <select aria-label="Filter users by role" [(ngModel)]="userRoleFilter" (change)="loadUsers()">
-          <option value="">All roles</option><option value="SUPER_ADMIN">Super Admin</option><option value="ADMIN">Admin</option><option value="USER">User</option>
-        </select>
-        <button type="button" (click)="loadUsers()">Search</button>
-      </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="User accounts">
-        <table><thead><tr><th>Name</th><th>Login ID</th><th>Role</th><th>Status</th>@if (role === 'SUPER_ADMIN') {<th>Account action</th>}</tr></thead>
-          <tbody>@for (user of users; track user.id) {
-            <tr><td>{{ user.username }}</td><td>{{ user.login_id }}</td><td>{{ user.user_role }}</td><td>{{ user.is_active ? 'Active' : 'Inactive' }}</td>
-              @if (role === 'SUPER_ADMIN') {<td class="actions">
-                @if (user.user_role !== 'SUPER_ADMIN') {
-                  <button type="button" (click)="changeAccountStatus(user, !user.is_active)">{{ user.is_active ? 'Terminate' : 'Activate' }}</button>
-                  <details><summary>Reset password</summary><input #newPassword aria-label="New password for {{ user.username }}" type="password" autocomplete="new-password" placeholder="New password"><button type="button" (click)="resetPassword(user, newPassword.value); newPassword.value = ''">Save</button></details>
-                }
-              </td>}
-            </tr>
-          } @empty {<tr><td colspan="5">No users found.</td></tr>}</tbody>
-        </table>
-      </div>
-    </section>
-    @if (role === 'SUPER_ADMIN') {
-      <details class="panel">
-        <summary>Create account</summary>
-        <form class="form-grid" (ngSubmit)="createAccount()">
-          <label>Display name<input name="username" [(ngModel)]="createUser.username" required maxlength="120"></label>
-          <label>Login ID<input name="login_id" [(ngModel)]="createUser.login_id" required maxlength="160"></label>
-          <label>Role<select name="user_role" [(ngModel)]="createUser.user_role"><option value="USER">User</option><option value="ADMIN">Admin</option></select></label>
-          <label>Temporary password<input name="initial_password" type="text" [(ngModel)]="createUser.initial_password" required minlength="12" maxlength="128" autocomplete="new-password" spellcheck="false"></label>
-          <button type="button" (click)="generateInitialPassword()">Generate secure password</button>
-          <button type="submit" [disabled]="busy">Create account</button>
-        </form>
-      </details>
-    }
+  @if(role && (activeTab==='users'||activeTab==='account security'||activeTab==='security activity')){
+    <app-security [mode]="activeTab" [role]="role" [canAudit]="role==='SUPER_ADMIN'||securityAccess.activity"/>
   }
 
   @if (activeTab === 'permissions') {

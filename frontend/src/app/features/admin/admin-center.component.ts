@@ -4,7 +4,9 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 
-type AdminTab = 'users' | 'permissions' | 'monitoring' | 'audit' | 'providers' | 'integrations' | 'agents';
+import { SecurityComponent } from './security.component';
+
+type AdminTab = 'account security' | 'security activity' | 'users' | 'permissions' | 'monitoring' | 'audit' | 'providers' | 'integrations' | 'agents';
 interface InstagramGraphTokenStatus {
   missing_settings: string[];
   active_source: 'facebook_login' | 'environment' | null;
@@ -13,7 +15,7 @@ interface InstagramGraphTokenStatus {
 @Component({
   selector: 'app-admin-center',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SecurityComponent],
   templateUrl: './admin-center.component.html',
   styleUrl: './admin-center.component.scss',
 })
@@ -21,7 +23,7 @@ export class AdminCenterComponent implements OnInit {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
-  readonly tabs: AdminTab[] = ['users', 'permissions', 'monitoring', 'audit', 'providers', 'integrations', 'agents'];
+  readonly tabs: AdminTab[] = ['users', 'account security', 'security activity', 'permissions', 'monitoring', 'audit', 'providers', 'integrations', 'agents'];
   activeTab: AdminTab = 'users';
   role = '';
   error = '';
@@ -41,7 +43,7 @@ export class AdminCenterComponent implements OnInit {
   graphTokenTest: { outcome: 'SUCCEEDED' | 'FAILED'; message: string } | null = null;
   agents: any[] = [];
   permissionOverrides: any[] = [];
-  createUser: any = { username: '', login_id: '', user_role: 'USER', initial_password: '' };
+  securityAccess={read:false,activity:false};
   permission: any = { feature: 'research', action: 'read', is_enabled: true };
   providerForm: any = { provider_name: '', display_name: '', model_name: '', base_url: '' };
   integrationForm: any = { integration_type: '', name: '', config_text: '{}', automatic_fallback: false };
@@ -54,6 +56,7 @@ export class AdminCenterComponent implements OnInit {
     this.api.getMyProfile().subscribe({
       next: (profile) => {
         this.role = profile.user_role;
+        if(this.role==='ADMIN')this.api.request<any>('GET','/accounts/security-permissions').subscribe({next:p=>{this.securityAccess=p;this.cdr.markForCheck();}});
         this.cdr.markForCheck();
         if (instagramStatus) this.activeTab = 'integrations';
         this.loadTab();
@@ -92,8 +95,9 @@ export class AdminCenterComponent implements OnInit {
 
   private loadTab(): void {
     this.error = '';
-    if (this.activeTab === 'users') this.loadUsers();
+    if (['users','account security','security activity'].includes(this.activeTab)) return;
     else if (this.activeTab === 'permissions') {
+      this.loadUsers();
       if (this.role !== 'SUPER_ADMIN') {
         this.error = 'Super Admin role required';
         return;
@@ -158,58 +162,10 @@ export class AdminCenterComponent implements OnInit {
     this.error = '';
   }
 
-  loadUsers(): void {
-    this.request<any[]>('GET', '/accounts', undefined, {
-      search: this.userSearch,
-      role: this.userRoleFilter,
-    }, (rows) => this.users = rows);
-  }
-
-  createAccount(): void {
-    this.request<any>('POST', '/accounts', this.createUser, undefined, (account) => {
-      this.createUser = { username: '', login_id: '', user_role: 'USER', initial_password: '' };
-      this.notify(`Account ${account.login_id} created`);
-      this.loadUsers();
-    });
-  }
-
-  generateInitialPassword(): void {
-    const groups = [
-      'ABCDEFGHJKLMNPQRSTUVWXYZ',
-      'abcdefghijkmnopqrstuvwxyz',
-      '23456789',
-      '!@#$%&*+-_?',
-    ];
-    const characters = groups.map((group) => group[this.secureRandomIndex(group.length)]);
-    const alphabet = groups.join('');
-    while (characters.length < 20) characters.push(alphabet[this.secureRandomIndex(alphabet.length)]);
-    for (let index = characters.length - 1; index > 0; index--) {
-      const swapIndex = this.secureRandomIndex(index + 1);
-      [characters[index], characters[swapIndex]] = [characters[swapIndex], characters[index]];
-    }
-    this.createUser.initial_password = characters.join('');
-  }
-
-  private secureRandomIndex(length: number): number {
-    const randomByte = new Uint8Array(1);
-    const limit = Math.floor(256 / length) * length;
-    do {
-      globalThis.crypto.getRandomValues(randomByte);
-    } while (randomByte[0] >= limit);
-    return randomByte[0] % length;
-  }
-
-  changeAccountStatus(user: any, isActive: boolean): void {
-    this.request<any>('PATCH', `/accounts/${user.id}/status`, { is_active: isActive }, undefined, () => {
-      this.notify(`Account ${isActive ? 'activated' : 'terminated'}`);
-      this.loadUsers();
-    });
-  }
-
-  resetPassword(user: any, password: string): void {
-    if (!password) return;
-    this.request<void>('POST', `/accounts/${user.id}/password-reset`, { password }, undefined, () => {
-      this.notify('Password reset completed');
+  loadUsers(offset=0): void {
+    this.request<any[]>('GET', '/accounts', undefined, {offset,limit:200}, rows=>{
+      this.users=offset?[...this.users,...rows]:rows;
+      if(rows.length===200)this.loadUsers(offset+200);
     });
   }
 
@@ -224,6 +180,8 @@ export class AdminCenterComponent implements OnInit {
   }
 
   canOpenTab(tab: AdminTab): boolean {
+    if(this.role!=='SUPER_ADMIN' && tab==='account security')return this.securityAccess.read;
+    if(this.role!=='SUPER_ADMIN' && tab==='security activity')return this.securityAccess.activity;
     return this.role === 'SUPER_ADMIN' || ['users', 'monitoring', 'audit'].includes(tab);
   }
 

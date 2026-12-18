@@ -1,0 +1,437 @@
+<section class="box">
+  <header>
+    <h2>
+      {{
+        personal
+          ? 'Password and sessions'
+          : mode === 'users'
+            ? 'User management'
+            : (mode | titlecase)
+      }}
+    </h2>
+    <div class="line">
+      @if (root && mode === 'users') {
+        <button class="primary" [disabled]="busy" (click)="panel = 'create'; notice = error = ''">
+          + Create account
+        </button>
+      }
+      @if (!personal) {
+        <button [disabled]="busy" (click)="refresh()">Refresh</button>
+      }
+    </div>
+  </header>
+  @if (!panel && error) {
+    <p class="bad" role="alert">{{ error }}</p>
+  }
+  @if (notice) {
+    <p role="status">{{ notice }}</p>
+  }
+  @if (busy && !panel) {
+    <p role="status">Loading…</p>
+  }
+  @if (personal) {
+    <details>
+      <summary>Change password</summary>
+      <form (ngSubmit)="changePassword()" ngNativeValidate>
+        <label
+          >Current password<input
+            type="password"
+            name="current"
+            autocomplete="current-password"
+            required
+            [(ngModel)]="change.current_password"
+        /></label>
+        <label
+          >New password · 15–128 characters<input
+            name="new"
+            type="password"
+            autocomplete="new-password"
+            required
+            minlength="15"
+            [(ngModel)]="change.password"
+        /></label>
+        <label
+          >Confirm password<input
+            name="confirm"
+            type="password"
+            autocomplete="new-password"
+            required
+            [(ngModel)]="change.confirmation"
+        /></label>
+        <button class="primary" [disabled]="busy">Save and sign out everywhere</button>
+      </form>
+    </details>
+    <h3>Active sessions</h3>
+    <ng-container *ngTemplateOutlet="devices" />
+    <details (toggle)="personalActivity.open && history()" #personalActivity>
+      <summary>Recent security activity</summary>
+      <ng-container *ngTemplateOutlet="timeline" />
+    </details>
+  } @else if (mode === 'security activity') {
+    <ng-container *ngTemplateOutlet="timeline" />
+  } @else {
+    @if (mode === 'account security') {
+      <p>
+        Track password setup and active sessions. Existing accounts have no recorded setup history.
+      </p>
+      <div class="cards">
+        @for (k of cards; track k) {
+          <button [disabled]="busy" [attr.aria-pressed]="filters.status === k" (click)="filter(k)">
+            <span [attr.data-kind]="k">{{ k || 'All accounts' }}</span><strong>{{
+              k ? result.counts[k] || 0 : total
+            }}</strong>
+          </button>
+        }
+      </div>
+    }
+    <form class="filters" (ngSubmit)="refresh(true)">
+      <label
+        >Search<input
+          name="search"
+          placeholder="Name or login ID"
+          maxlength="160"
+          [(ngModel)]="filters.search"
+      /></label>
+      <label
+        >Role<select name="role" [(ngModel)]="filters.role" (change)="refresh(true)">
+          <option value="">All roles</option>
+          <option value="SUPER_ADMIN">Super Admin</option>
+          <option>ADMIN</option>
+          <option>USER</option>
+        </select></label
+      >
+      @if (!simple) {
+        <label
+          >Password<select name="status" [(ngModel)]="filters.status" (change)="refresh(true)">
+            <option value="">All statuses · {{ total }}</option>
+            @for (k of statuses; track k) {
+              <option [value]="k">{{ k }} · {{ result.counts[k] || 0 }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Access<select name="access" [(ngModel)]="filters.access" (change)="refresh(true)">
+            <option value="">All access</option>
+            <option>Active</option>
+            <option>Suspended</option>
+            <option>Revoked</option>
+          </select></label
+        >
+        <label
+          >Last login<select name="seen" [(ngModel)]="filters.seen" (change)="refresh(true)">
+            <option value="">Any time</option>
+            <option value="never">No record</option>
+            <option value="week">Last 7 days</option>
+            <option value="older">Over 7 days ago</option>
+          </select></label
+        >
+        <label
+          >Sort by<select name="sort" [(ngModel)]="filters.sort" (change)="refresh(true)">
+            <option value="name">Name</option>
+            <option value="recent">Latest login</option>
+            <option value="oldest">Created first</option>
+          </select></label
+        >
+      }
+      <button [disabled]="busy">Search</button
+      ><button type="button" [disabled]="busy" (click)="filters = defaults(); refresh(true)">
+        Clear
+      </button>
+    </form>
+    <div class="scroll" role="region" aria-label="Accounts" tabindex="0">
+      <table>
+        <thead>
+          <tr>
+            <th>Account</th>
+            <th>Role</th>
+            <th>Access</th>
+            @if (!simple) {
+              <th>Password</th>
+              <th>Last login</th>
+              <th>Sessions</th>
+              <th>Details</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (u of result.items; track u.id) {
+            <tr>
+              <td>
+                <b>{{ u.username }}</b
+                ><small>{{ u.login_id }}</small>
+              </td>
+              <td>{{ u.user_role }}</td>
+              <td>
+                <span [attr.data-kind]="u.access">{{
+                  u.access || (u.is_active ? 'Active' : 'Inactive')
+                }}</span>
+              </td>
+              @if (!simple) {
+                <td>
+                  <span [attr.data-kind]="u.status">{{ u.status }}</span>
+                </td>
+                <td>{{ (u.last_login | date: 'medium') || 'No record' }}</td>
+                <td>{{ u.sessions }}</td>
+                <td>
+                  <button
+                    [disabled]="busy"
+                    [attr.aria-label]="'Review ' + u.login_id"
+                    (click)="show(u)"
+                  >
+                    Review
+                  </button>
+                </td>
+              }
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7">{{ busy ? 'Loading accounts…' : 'No matching accounts' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (!simple) {
+      <app-pagination
+        [total]="result.total"
+        label="accounts"
+        [offset]="(page - 1) * size"
+        [limit]="size"
+        [loading]="busy"
+        (requested)="paginate($event)"
+      />
+    } @else {
+      <div class="line">
+        <button [disabled]="page === 1 || busy" (click)="page = page - 1; refresh()">
+          Previous
+        </button>
+        Page {{ page }}
+        <button
+          [disabled]="busy || result.items.length < size"
+          (click)="page = page + 1; refresh()"
+        >
+          Next
+        </button>
+      </div>
+    }
+  }
+</section>
+<ng-template #validity>
+  <label
+    >Temporary password validity<select name="validity" [(ngModel)]="draft.hours">
+      @for (h of [1, 6, 12, 24, 48]; track h) {
+        <option [ngValue]="h">{{ h }} hr</option>
+      }
+    </select></label
+  >
+</ng-template>
+<ng-template #timeline>
+  <p>Security events from the past 90 days</p>
+  @for (e of events; track $index) {
+    <article>
+      <b>{{ e.action.replace('account.', '').split('_').join(' ') | titlecase }}</b>
+      <small
+        >{{ e.login_id }} · {{ e.created_at | date: 'medium' }} · {{ e.actor || 'System' }}</small
+      >
+    </article>
+  } @empty {
+    <p>No recorded events on this page.</p>
+  }
+  <div class="line">
+    <button [disabled]="eventPage === 1 || busy" (click)="history(-1)">Previous</button> Page
+    {{ eventPage }}
+    <button [disabled]="events.length < 25 || busy" (click)="history(1)">Next</button>
+  </div>
+</ng-template>
+<ng-template #devices>
+  @for (s of sessions; track s.id) {
+    <article>
+      <b>{{ s.device }} {{ s.current ? '· This session' : '' }}</b>
+      <small
+        >Signed in {{ s.created_at | date: 'medium' }} · Last active
+        {{ s.last_seen | date: 'medium' }} · Expires {{ s.expires_at | date: 'medium' }}</small
+      >
+      @if (personal || (root && user.user_role !== 'SUPER_ADMIN')) {
+        <button (click)="ask('Revoke session', s)">Revoke session</button>
+      }
+    </article>
+  } @empty {
+    <p>No active sessions.</p>
+  }
+  @if (sessions.length && (personal || (root && user.user_role !== 'SUPER_ADMIN'))) {
+    <button class="danger" (click)="ask('Revoke all sessions')">Revoke all sessions</button>
+  }
+</ng-template>
+@if (panel) {
+  <div class="shade" [class.side]="panel === 'details'">
+    <section class="sheet" misaDialog (dismissDialog)="close()" aria-labelledby="security-heading">
+      <header>
+        <h2 id="security-heading">
+          {{
+            panel === 'create'
+              ? 'Create account'
+              : panel === 'issued'
+                ? 'Temporary credentials'
+                : panel === 'confirm'
+                  ? action
+                  : user?.username
+          }}
+        </h2>
+        <button [disabled]="busy" aria-label="Close" (click)="close()">✕</button>
+      </header>
+      @if (error) {
+        <p class="bad" role="alert">{{ error }}</p>
+      }
+      @if (busy) {
+        <p role="status">Working…</p>
+      }
+      @if (panel === 'create') {
+        <form (ngSubmit)="create()" ngNativeValidate>
+          <label
+            >Display name<input required maxlength="120" name="name" [(ngModel)]="draft.username"
+          /></label>
+          <label
+            >Login ID or email<input
+              required
+              minlength="3"
+              maxlength="160"
+              name="id"
+              autocomplete="off"
+              [(ngModel)]="draft.login_id"
+          /></label>
+          <label
+            >Role<select name="role" [(ngModel)]="draft.user_role">
+              <option value="USER">User</option>
+              <option value="ADMIN">Admin</option>
+            </select></label
+          >
+          <ng-container *ngTemplateOutlet="validity" />
+          <p>
+            A single-use password will be generated automatically. First sign-in requires a personal
+            password.
+          </p>
+          <button class="primary" [disabled]="busy">Create account</button>
+        </form>
+      }
+      @if (panel === 'issued' && issued) {
+        <p>
+          <b>{{ issued.username }}</b> · {{ issued.login_id }}
+        </p>
+        <label
+          >Single-use password<input
+            readonly
+            autocomplete="off"
+            [type]="reveal ? 'text' : 'password'"
+            [value]="issued.temporary_password"
+        /></label>
+        <div class="line">
+          <button (click)="reveal = !reveal">{{ reveal ? 'Hide' : 'Reveal' }}</button
+          ><button (click)="copy(false)">Copy password</button
+          ><button (click)="copy(true)">Copy credentials</button>
+        </div>
+        <p>
+          Expires {{ issued.expires_at | date: 'medium' }} (local time). Save now. You cannot reopen
+          this window.
+        </p>
+        <form (ngSubmit)="pdf()" ngNativeValidate>
+          <label class="line"
+            ><input type="checkbox" name="encrypt" [(ngModel)]="encrypt" /> Protect PDF with a
+            separate password</label
+          >
+          @if (encrypt) {
+            <label
+              >Opening password · share separately<input
+                type="password"
+                name="opening"
+                required
+                minlength="15"
+                maxlength="128"
+                autocomplete="new-password"
+                [(ngModel)]="opening"
+            /></label>
+          }
+          <button class="primary" [disabled]="busy">Download PDF</button>
+        </form>
+        @if (saved) {
+          <p role="status">Check your clipboard or downloaded file before closing.</p>
+        }
+        <button [disabled]="busy" (click)="close()">Done</button>
+      }
+      @if (panel === 'details') {
+        <p>{{ user.login_id }} · {{ user.user_role }}</p>
+        <nav class="line">
+          @for (t of ['Overview', 'Password', 'Sessions', 'Activity']; track t) {
+            @if (t !== 'Activity' || canAudit) {
+              <button [attr.aria-pressed]="tab === t" (click)="select(t)">{{ t }}</button>
+            }
+          }
+        </nav>
+        @if (tab === 'Overview') {
+          <p>Access · {{ user.access }}</p>
+          <p>Created · {{ user.datecreated | date: 'medium' }}</p>
+          <p>First full login · {{ (user.first_login | date: 'medium') || 'No record' }}</p>
+          <p>Last login · {{ (user.last_login | date: 'medium') || 'No record' }}</p>
+          @if (root && user.user_role !== 'SUPER_ADMIN') {
+            <div class="line">
+              <button (click)="ask(user.access === 'Active' ? 'Suspend' : 'Reactivate')">
+                {{ user.access === 'Active' ? 'Suspend' : 'Reactivate' }}
+              </button>
+              @if (user.access !== 'Revoked') {
+                <button class="danger" (click)="ask('Revoke access')">Revoke access</button>
+              }
+            </div>
+          }
+        }
+        @if (tab === 'Password') {
+          <p>
+            <span [attr.data-kind]="user.status">{{ user.status }}</span>
+          </p>
+          <p>Last issued · {{ (user.issued_at | date: 'medium') || 'No record' }}</p>
+          <p>Temporary expiry · {{ (user.expires_at | date: 'medium') || 'No record' }}</p>
+          <p>Setup completed · {{ (user.setup_at | date: 'medium') || 'No record' }}</p>
+          <p>Last changed · {{ (user.changed_at | date: 'medium') || 'No record' }}</p>
+          @if (root && user.user_role !== 'SUPER_ADMIN' && user.access === 'Active') {
+            <button (click)="ask(user.purpose ? 'Reissue credentials' : 'Reset password')">
+              {{ user.purpose ? 'Reissue credentials' : 'Reset password' }}
+            </button>
+          }
+        }
+        @if (tab === 'Sessions') {
+          <ng-container *ngTemplateOutlet="devices" />
+        }
+        @if (tab === 'Activity') {
+          <ng-container *ngTemplateOutlet="timeline" />
+        }
+      }
+      @if (panel === 'confirm') {
+        <p>{{ user.login_id }} · {{ session?.device }}</p>
+        <p>
+          {{
+            action === 'Reactivate'
+              ? 'Previous sessions stay revoked. If setup is required, issue fresh credentials after reactivation.'
+              : action.includes('session')
+                ? 'The selected sessions will end. The password will remain valid.'
+                : action === 'Suspend'
+                  ? 'Sign-in will be blocked and sessions ended.'
+                  : action === 'Revoke access'
+                    ? 'Sign-in, credentials and sessions will be revoked. Data will be retained.'
+                    : 'Previous credentials and sessions will be revoked immediately.'
+          }}
+        </p>
+        <form (ngSubmit)="confirmAction()" ngNativeValidate>
+          @if (action === 'Reset password' || action === 'Reissue credentials') {
+            <ng-container *ngTemplateOutlet="validity" />
+          }
+          <label
+            >Reason · omit sensitive details<input
+              required
+              name="reason"
+              maxlength="500"
+              [(ngModel)]="reason"
+          /></label>
+          <button class="danger" [disabled]="busy">Confirm {{ action | lowercase }}</button>
+        </form>
+      }
+    </section>
+  </div>
+}

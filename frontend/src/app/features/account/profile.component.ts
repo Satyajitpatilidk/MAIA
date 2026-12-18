@@ -1,3 +1,4 @@
+import { SecurityComponent } from '../admin/security.component';
 import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -7,7 +8,7 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, SecurityComponent],
   template: `
     <main class="profile-page">
       <header><div><p class="eyebrow">PERSONAL SETTINGS</p><h1>My Profile</h1><p class="muted">Update your contact details and workspace preferences.</p></div></header>
@@ -36,6 +37,7 @@ import { ApiService } from '../../core/api.service';
           </fieldset>
           <button type="submit" [disabled]="busy">{{ busy ? 'Saving…' : 'Save preferences' }}</button>
         </form>
+      <app-security mode="personal"/>
       }
     </main>`,
   styles: [`

@@ -1,3 +1,4 @@
+import { SecurityComponent } from './security.component';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
@@ -25,11 +26,12 @@ describe('AdminCenterComponent', () => {
     fixture.detectChanges();
     const profile = http.expectOne('http://localhost:8000/api/v1/me/profile');
     profile.flush({ user_id: 'u1', user_role: 'SUPER_ADMIN', login_id: 'root' });
+    fixture.detectChanges();
     const accounts = http.expectOne((req) =>
-      req.url === 'http://localhost:8000/api/v1/accounts'
+      req.url === 'http://localhost:8000/api/v1/accounts/security'
       && req.method === 'GET',
     );
-    accounts.flush([]);
+    accounts.flush({items:[],total:0,page:1,counts:{}});
     fixture.detectChanges();
     expect(fixture.componentInstance.role).toBe('SUPER_ADMIN');
     expect(fixture.nativeElement.textContent).toContain('User management');
@@ -42,7 +44,8 @@ describe('AdminCenterComponent', () => {
     fixture.detectChanges();
     http.expectOne('http://localhost:8000/api/v1/me/profile')
       .flush({ user_id: 'u1', user_role: 'SUPER_ADMIN' });
-    http.expectOne('http://localhost:8000/api/v1/accounts').flush([]);
+    fixture.detectChanges();
+    http.expectOne(req=>req.url.endsWith('/accounts/security')).flush({items:[],total:0,page:1,counts:{}});
     fixture.componentInstance.selectTab('integrations');
     http.expectOne('http://localhost:8000/api/v1/admin/integrations').flush([]);
     const path = 'http://localhost:8000/api/v1/admin/integrations/instagram/graph-token';
@@ -77,33 +80,23 @@ describe('AdminCenterComponent', () => {
     expect(fixture.nativeElement.textContent).not.toContain('[object Object]');
   });
 
-  it.each(['ADMIN', 'USER'] as const)('generates a strong temporary password and submits it for a new %s account', (role) => {
-    const fixture = TestBed.createComponent(AdminCenterComponent);
-    const component = fixture.componentInstance;
-    const http = TestBed.inject(HttpTestingController);
-    component.createUser.username = 'New Admin';
-    component.createUser.login_id = 'new-admin';
-    component.createUser.user_role = role;
-    component.generateInitialPassword();
-
-    const generatedPassword = component.createUser.initial_password as string;
-    expect(generatedPassword).toHaveLength(20);
-    expect(generatedPassword).toMatch(/[A-Z]/);
-    expect(generatedPassword).toMatch(/[a-z]/);
-    expect(generatedPassword).toMatch(/[0-9]/);
-    expect(generatedPassword).toMatch(/[!@#$%&*+\-_?]/);
-
-    component.createAccount();
-    const createRequest = http.expectOne('http://localhost:8000/api/v1/accounts');
-    expect(createRequest.request.method).toBe('POST');
-    expect(createRequest.request.body).toEqual({
-      username: 'New Admin',
-      login_id: 'new-admin',
-      user_role: role,
-      initial_password: generatedPassword,
-    });
-    createRequest.flush({ login_id: 'new-admin' });
-    http.expectOne((req) => req.url === 'http://localhost:8000/api/v1/accounts' && req.method === 'GET').flush([]);
+  it.each(['ADMIN','USER'])('requests server credentials for %s and clears them on close', role=>{
+    const fixture=TestBed.createComponent(SecurityComponent);
+    const component=fixture.componentInstance;
+    const http=TestBed.inject(HttpTestingController);
+    component.role='SUPER_ADMIN';
+    component.draft={username:'New account',login_id:'new-account',user_role:role,hours:24};
+    component.create();
+    const req=http.expectOne('http://localhost:8000/api/v1/accounts');
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body).toEqual({username:'New account',login_id:'new-account',user_role:role,hours:24});
+    req.flush({login_id:'new-account',temporary_password:'test-only-value'});
+    expect(component.panel).toBe('issued');
+    expect(component.reveal).toBe(false);
+    component.saved=true;
+    component.close();
+    expect(component.issued).toBeNull();
+    http.expectOne(r=>r.url.endsWith('/accounts/security')).flush({items:[],total:0,page:1,counts:{}});
     http.verify();
   });
 });

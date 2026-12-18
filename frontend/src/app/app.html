@@ -1,5 +1,21 @@
-@if (!token) {
-  <main class="login-page"><section class="login-card glass"><div class="brand-mark">MISA</div><p class="eyebrow">MARKETING INTELLIGENCE</p><h1>Welcome back</h1><p class="muted">Sign in to your private research workspace.</p>@if(error){<div class="login-error" role="alert">{{error}} <button type="button" class="quiet small" (click)="error=''">Dismiss</button></div>}<form (ngSubmit)="login()"><label>Login ID<input name="loginId" [(ngModel)]="loginId" autocomplete="username" required></label><label>Password<input name="password" [(ngModel)]="password" type="password" autocomplete="current-password" required></label><button class="primary wide" [disabled]="busy">{{busy?'Signing in…':'Sign in'}}</button></form><small>Accounts are provisioned by your administrator.</small></section></main>
+@if(setupToken){
+  <main class="login-page"><section class="login-card glass">
+    <div class="brand-mark">MISA</div>
+    <p class="eyebrow">ACCOUNT SETUP</p>
+    <h1>Welcome, {{setupName}}</h1>
+    <p>Set your personal password within 10 minutes and before the temporary credential expires.</p>
+    @if(error){<p class="login-error" role="alert">{{error}}</p>}
+    <form (ngSubmit)="finishSetup()">
+      <label>New password<input [type]="showSetup?'text':'password'" name="newPassword" autocomplete="new-password" required minlength="15" maxlength="256" [(ngModel)]="setupPassword"></label>
+      <small aria-live="polite">{{setupHint}}</small>
+      <label>Confirm password<input [type]="showSetup?'text':'password'" name="confirm" autocomplete="new-password" required [(ngModel)]="confirmPassword"></label>
+      <button type="button" class="quiet" [attr.aria-pressed]="showSetup" (click)="showSetup=!showSetup">{{showSetup?'Hide':'Show'}} passwords</button>
+      <button class="primary wide" [disabled]="busy||setupLength<15||setupLength>128||!confirmPassword">Set password</button>
+      <button class="quiet" type="button" [disabled]="busy" (click)="clearSetup()">Cancel setup and request new credentials</button>
+    </form>
+  </section></main>
+} @else if (!token) {
+  <main class="login-page"><section class="login-card glass"><div class="brand-mark">MISA</div><p class="eyebrow">MARKETING INTELLIGENCE</p><h1>Welcome back</h1><p class="muted">Sign in to your private research workspace.</p>@if(signInMessage){<p role="status">{{signInMessage}}</p>}@if(error){<div class="login-error" role="alert">{{error}} <button type="button" class="quiet small" (click)="error=''">Dismiss</button></div>}<form (ngSubmit)="login()"><label>Login ID<input name="loginId" [(ngModel)]="loginId" autocomplete="username" required></label><label>Password<input name="password" [(ngModel)]="password" type="password" autocomplete="current-password" required></label><button class="primary wide" [disabled]="busy">{{busy?'Signing in…':'Sign in'}}</button></form><small>Accounts are provisioned by your administrator.</small></section></main>
 } @else {
 <div class="app-shell">
   <aside #sidebar id="workspace-nav" class="sidebar" [class.open]="mobileNavOpen"

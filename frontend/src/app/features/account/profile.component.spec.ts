@@ -35,7 +35,9 @@ describe('ProfileComponent', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('My Profile');
-    expect(fixture.nativeElement.textContent).toContain('My Profile');
+    http.expectOne('http://localhost:8000/api/v1/auth/me').flush({id:'u1',login_id:'misa-user'});
+    http.expectOne('http://localhost:8000/api/v1/accounts/u1/sessions').flush([]);
+    expect(fixture.nativeElement.textContent).toContain('Active sessions');
     http.verify();
   });
 });

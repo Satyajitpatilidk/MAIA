@@ -201,6 +201,10 @@ export class ApiService {
     });
   }
 
+  credentialPdf(id:string,body:unknown) {
+    return this.http.post(this.api+'/accounts/'+id+'/credential-pdf',body,{headers:this.headers(),responseType:'blob'});
+  }
+
   privateMedia(path:string){
     return this.http.get(this.api+path,{headers:this.headers(),responseType:'blob'});
   }
