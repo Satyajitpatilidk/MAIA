@@ -1,6 +1,14 @@
 <section>
-  <small>CONTENT PLANNING</small>
-  <h2>Post Recommendations for {{company}}</h2>
+  @if (!standalonePage) { <h2>Post Recommendations for {{company}}</h2> }
+  @if (brandMode || studioMounted) {
+    <app-brand-studio [hidden]="!brandMode" [company]="company" [initialTopic]="suggestedTopic" [contextId]="contextId" [sources]="sources" />
+  }
+  @if (brandMode && error) { <p role="alert">Supporting evidence is unavailable. <button (click)="load()">Retry</button></p> }
+  <button class="title source-tools" [attr.aria-expanded]="!brandMode" (click)="studioMounted=true;brandMode=!brandMode">
+    {{brandMode ? 'Additional content tools' : '← Back to post ideas'}}
+  </button>
+  @if (brandMode) { <p class="tools-note">Draft from supporting sources or revisit earlier source-based drafts.</p> }
+  @if (!brandMode) {
   <p>Choose the material Gemini can use to draft up to three original posts. Gemini checks the copy in a separate request and rechecks corrections once if needed. No new crawl or publishing.</p>
   @if (error) { <p class="error" role="alert">{{error}} <button (click)="load()">Reload sources</button></p> }
   @if (recovering) { <p role="status">Checking saved drafts for your previous request. No new generation will run.</p> }
@@ -64,8 +72,9 @@
   } @else if (!error) {
     <p>Add company information, an offering or a website page to create your first brief.</p>
   }
+  }
 </section>
-@if (active; as run) {
+@if (!brandMode && active; as run) {
   <section>
     @if (error || busy) { <strong>Previously saved drafts</strong> }
     <div class="bar">

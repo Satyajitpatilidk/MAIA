@@ -1,3 +1,4 @@
+import { DialogDirective } from '../../shared/dialog.directive';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
 @Component({
   selector: 'app-competitor-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [DialogDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './competitor-directory.component.html',
   styleUrl: './competitor-directory.component.scss',
 })
@@ -33,6 +34,12 @@ export class CompetitorDirectoryComponent implements OnInit {
   pageSize = 10;
   totalPages = 1;
 
+  filtersOpen = false;
+  get hasFilters() {
+    return !!(this.search.trim() || this.classification || this.geographicTier ||
+      this.companyContextId || this.industry.trim() || this.locationFilter.trim() ||
+      this.directoryMode === 'product');
+  }
   search = '';
   classification = '';
   geographicTier = '';

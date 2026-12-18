@@ -28,6 +28,13 @@
       (ngModelChange)="applyFilters()"
       aria-label="Search competitors"
     />
+    <button class="misa-quiet filter-toggle" [attr.aria-expanded]="filtersOpen"
+            aria-controls="directory-options" (click)="filtersOpen = !filtersOpen">
+      {{ filtersOpen ? 'Hide filters' : 'Filters and sorting' }}
+    </button>
+  </div>
+  <div id="directory-options" [class.expanded]="filtersOpen">
+  <div class="filter-row">
     <select class="misa-select" [(ngModel)]="classification" (ngModelChange)="applyFilters()" aria-label="Filter by classification">
       <option value="">All classifications</option>
       <option value="DIRECT">Direct</option>
@@ -51,8 +58,8 @@
 
   <div class="filter-row secondary">
     <div class="mode-switch" role="group" aria-label="Competitor directory scope">
-      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'company'" (click)="setDirectoryMode('company')">Company-wise</button>
-      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'product'" [disabled]="!companyContextId || !availableProducts.length" (click)="setDirectoryMode('product')">Product-wise</button>
+      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'company'" [attr.aria-pressed]="directoryMode === 'company'" (click)="setDirectoryMode('company')">Company-wise</button>
+      <button type="button" class="misa-quiet misa-small" [class.active-mode]="directoryMode === 'product'" [attr.aria-pressed]="directoryMode === 'product'" [disabled]="!companyContextId || !availableProducts.length" (click)="setDirectoryMode('product')">Product-wise</button>
     </div>
     @if (directoryMode === 'product') {
       <select class="misa-select" [(ngModel)]="product" (ngModelChange)="applyFilters()" aria-label="Choose product">
@@ -90,9 +97,10 @@
       <button class="misa-quiet misa-small" type="button" (click)="clearFilters()">Reset</button>
     </div>
     <div class="view-toggle">
-      <button type="button" [class.selected]="viewMode === 'table'" (click)="viewMode = 'table'">Table</button>
-      <button type="button" [class.selected]="viewMode === 'cards'" (click)="viewMode = 'cards'">Cards</button>
+      <button type="button" [class.selected]="viewMode === 'table'" [attr.aria-pressed]="viewMode === 'table'" (click)="viewMode = 'table'">Table</button>
+      <button type="button" [class.selected]="viewMode === 'cards'" [attr.aria-pressed]="viewMode === 'cards'" (click)="viewMode = 'cards'">Cards</button>
     </div>
+  </div>
   </div>
 </section>
 
@@ -100,7 +108,13 @@
   <div class="misa-glass empty-box">
     <p class="misa-muted">Loading approved competitors…</p>
   </div>
-} @else if (!items.length) {
+} @else if (!items.length && hasFilters && !error) {
+  <div class="misa-glass empty-box" role="status">
+    <h2>No competitors match these filters</h2>
+    <p class="misa-muted">Try another search or show all approved competitors.</p>
+    <button class="misa-quiet" (click)="clearFilters()">Clear filters</button>
+  </div>
+} @else if (!items.length && !error) {
   <div class="misa-glass empty-box">
     <h2>No approved competitors yet</h2>
     <p class="misa-muted">
@@ -253,13 +267,13 @@
 
 @if (modalOpen) {
   <div class="misa-modal-backdrop" (click)="closeModal()">
-    <section class="misa-dialog" (click)="$event.stopPropagation()">
+    <section aria-labelledby="competitor-directory-closeModal-title" misaDialog (dismissDialog)="closeModal()" class="misa-dialog" (click)="$event.stopPropagation()">
       <div class="modal-head">
         <div>
           <p class="misa-eyebrow">{{ editingId ? 'EDIT COMPETITOR' : 'MANUAL COMPETITOR ENTRY' }}</p>
-          <h2>{{ editingId ? 'Edit Competitor' : 'Add Approved Competitor' }}</h2>
+          <h2 id="competitor-directory-closeModal-title">{{ editingId ? 'Edit Competitor' : 'Add Approved Competitor' }}</h2>
         </div>
-        <button class="close-btn" type="button" (click)="closeModal()">×</button>
+        <button class="close-btn" type="button" aria-label="Close dialog" (click)="closeModal()">×</button>
       </div>
       @if (formError) {
         <div class="misa-banner error" role="alert">{{ formError }}</div>

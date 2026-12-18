@@ -1,0 +1,948 @@
+<fieldset [disabled]="busy">
+  <nav class="views" aria-label="Post recommendations views">
+    @for (
+      t of ['Generate ideas', 'Company Style Guide', 'Saved ideas'];
+      track t
+    ) {
+      <button [class.active]="tab === t" [attr.aria-pressed]="tab === t" (click)="tab = t">
+        {{ t === 'Company Style Guide' ? 'Style Guides' : t }}
+      </button>
+    }
+  </nav>
+  @if (error) {
+    <p role="alert" class="error">{{ error }}</p>
+  }
+  @if (message || busy) {
+    <p class="feedback" role="status">{{ busy ? activity : message }}</p>
+  }
+  <div class="guide-summary">
+    <div>
+      <h3>
+        {{ company }} ·
+        {{
+          creating
+            ? guideName
+            : profile?.name && profile.name !== company
+              ? profile.name
+              : 'Company Style Guide'
+        }}
+      </h3>
+      @if (approved) {
+        <p>
+          Ideas use approved version {{ approved.version_number }}. Draft edits stay separate until
+          approval.
+        </p>
+      } @else if (dirty) {
+        <p>Save your draft before you approve it.</p>
+      } @else if (version) {
+        <p>Check the latest draft and approve it to unlock idea generation.</p>
+      } @else if (!busy) {
+        <p>Start with a Markdown guide or let Gemini analyze previous posts.</p>
+      }
+    </div>
+    @if (approved) {
+      <strong class="misa-pill">Approved v{{ approved.version_number }}</strong>
+    } @else if (!busy) {
+      <strong class="misa-pill pending">{{
+        dirty
+          ? 'Unsaved edits'
+          : version
+            ? 'Draft awaiting approval'
+            : active
+              ? 'Analysis in progress'
+              : 'Style guide needed'
+      }}</strong>
+    }
+  </div>
+  @if (dirty && approved) {
+    <p role="status">You have unsaved changes. Generation still uses the approved guide.</p>
+  }
+  <div class="line manager">
+    @if (brands.length) {
+      <label
+        >Style guide<select
+          [ngModel]="profile?.id || ''"
+          (ngModelChange)="choose($event)"
+          [disabled]="dirty"
+        >
+          @if (!profile) {
+            <option value="" disabled>New style guide</option>
+          }
+          @for (b of brands; track b.id) {
+            <option [value]="b.id">
+              {{ b.name }} {{ b.is_default ? ' · Default' : '' }}
+              {{ b.archived ? ' · Archived' : b.approved ? ' · Approved' : ' · Draft' }}
+            </option>
+          }
+        </select></label
+      >
+    }
+    <button (click)="startGuide()" [disabled]="dirty">+ New style guide</button>
+    @if (creating) {
+      <button (click)="choose(brands[0]?.id)">Cancel new guide</button>
+    }
+    @if (profile && !dirty) {
+      <button (click)="tab = 'Analysis history'">Analysis history</button>
+      @if (profile.archived) {
+        <button (click)="manage('restore')">Restore guide</button>
+      } @else {
+        <button
+          (click)="
+            manageMode = manageMode ? '' : 'rename';
+            guideName = profile.name;
+            guideDescription = profile.description || ''
+          "
+        >
+          Manage
+        </button>
+        @if (!profile.is_default) {
+          <button (click)="command(base + '/default')">Set as default</button>
+        }
+      }
+    }
+  </div>
+  @if (manageMode) {
+    <div class="choice">
+      <label
+        >Style guide name<input
+          maxlength="200"
+          [(ngModel)]="guideName"
+          placeholder="e.g. Educational carousels"
+      /></label>
+      <label
+        >Platform or campaign notes<input maxlength="400" [(ngModel)]="guideDescription"
+      /></label>
+      <div class="line">
+        <button class="primary" [disabled]="!guideName.trim()" (click)="manage(manageMode)">
+          {{ manageMode === 'new' ? 'Continue' : 'Save name and notes' }}
+        </button>
+        @if (manageMode === 'rename') {
+          <button
+            [disabled]="!version || !guideName.trim() || guideName.trim() === profile.name"
+            (click)="manage('duplicate')"
+          >
+            Duplicate with new name
+          </button>
+          <button (click)="manage('archive')">Archive</button>
+          @if (!profile.approved) {
+            <button (click)="manage('delete')">Delete unused guide</button>
+          }
+        }
+        <button (click)="manageMode = ''">Cancel</button>
+      </div>
+    </div>
+  }
+  @if (profile?.description) {
+    <p>{{ profile.description }}</p>
+  }
+  @if (profile?.archived) {
+    <p>Archived · Restore this style guide to make changes.</p>
+  }
+  @if (tab === 'Company Style Guide' && !profile?.archived) {
+    <div class="line">
+      <button aria-haspopup="dialog" (click)="research(survey)" [disabled]="dirty">
+        ✎ {{ version ? 'Research style' : 'Start questionnaire' }}
+      </button>
+      <span>{{
+        creating
+          ? 'Creating ' + guideName
+          : profile
+            ? 'Editing ' + profile.name
+            : 'First company style guide'
+      }}</span>
+    </div>
+    <dialog #survey class="survey" aria-labelledby="survey-title">
+      @if (form) {
+        <h3 id="survey-title" tabindex="-1">{{ steps[step] }} · {{ step + 1 }} of 8</h3>
+        <progress aria-label="Questionnaire progress" [value]="step + 1" max="8"></progress>
+        <div class="line">
+          @for (name of steps; track name; let j = $index) {
+            <button
+              [attr.aria-current]="step === j ? 'step' : null"
+              (click)="changeStep(j, survey)"
+            >
+              {{ j + 1 }} {{ name }}
+            </button>
+          }
+        </div>
+        <p>Enter your preferences. Separate list entries with commas. Leave unknowns blank.</p>
+        @for (key of fields[step]; track key) {
+          <label
+            >{{ captions[key] }} · <small>{{ sourceLabel(form[key], baseline[key]) }}</small><input
+              [ngModel]="form[key]"
+              (ngModelChange)="form[key] = $event; remember()"
+          /></label>
+        }
+        @if (step === 2 || step === 5) {
+          @for (
+            k of step === 2
+              ? ['formal_casual', 'serious_playful', 'technical_simple', 'bold_modest']
+              : ['linkedin', 'instagram'];
+            track k
+          ) {
+            <label
+              >{{ captions[k] || k + ' humour' }} · 0 = {{ step === 2 ? 'unknown' : 'none' }}
+              @for (type of ['range', 'number']; track type) {
+                <input
+                  [attr.aria-label]="k + ' ' + type"
+                  [type]="type"
+                  min="0"
+                  max="5"
+                  step="1"
+                  [value]="(step === 2 ? form.tone : form)[k]"
+                  (input)="
+                    (step === 2 ? form.tone : form)[k] = $any($event.target).valueAsNumber;
+                    remember()
+                  "
+                />
+              }
+            </label>
+          }
+        }
+        @if (step === 3) {
+          <input type="color" aria-label="Pick colour" [(ngModel)]="color" />
+          <button
+            (click)="form.colors = (form.colors ? form.colors + ', ' : '') + color; remember()"
+          >
+            Add colour
+          </button>
+          @for (font of ['heading', 'body']; track font) {
+            <label
+              >{{ font }} font<input [(ngModel)]="form.fonts[font]" (change)="remember()"
+            /></label>
+          }
+        }
+        @if (step === 4) {
+          <p>Full drafts need at least 3 distinct tags for LinkedIn, 5 for Instagram.</p>
+        }
+        @for (title of form.titles; track title; let i = $index) {
+          @if (sectionSteps[i] === step) {
+            <label
+              >{{ title.replace('### ', '').replace('## ', '') }} {{ i === 1 ? '*' : '' }}
+              <small>{{ sourceLabel(form.sections[i], baseline.sections[i]) }}</small>
+              <textarea
+                rows="3"
+                [(ngModel)]="form.sections[i]"
+                (ngModelChange)="remember()"
+              ></textarea>
+            </label>
+          }
+        }
+        @if (step === 7) {
+          <p>{{ form.name }} · {{ form.industry }} · {{ form.pillars }}</p>
+          <p>
+            Check existing text for conflicting rules before approval. Preview keeps your current
+            guide available for comparison.
+          </p>
+        }
+        @if (step === 7 && surveyWarning) {
+          <p role="alert">{{ surveyWarning }}</p>
+        }
+        @if (step === 2) {
+          <p>
+            Example opening ·
+            {{
+              form.tone.formal_casual > 3
+                ? 'What would you change about your next handover?'
+                : 'Which details should the next shift review before work begins?'
+            }}
+          </p>
+        }
+        <p role="status">{{ autosave }}</p>
+        @if (error) {
+          <p role="alert">{{ error }}</p>
+        }
+        <div class="line">
+          <button (click)="survey.close()">Close</button>
+          @if (step) {
+            <button (click)="changeStep(step - 1, survey)">Back</button>
+          }
+          @if (step < 7) {
+            <button class="primary" (click)="changeStep(step + 1, survey)">Next</button>
+          } @else {
+            <button class="primary" [disabled]="!!surveyWarning" (click)="previewSurvey(survey)">
+              Preview draft
+            </button>
+          }
+        </div>
+      }
+    </dialog>
+    @if (!approved) {
+      <ol class="steps" aria-label="Style guide setup">
+        <li [attr.aria-current]="!dirty && !version ? 'step' : null">Add style</li>
+        <li [attr.aria-current]="dirty || version ? 'step' : null">Review &amp; approve</li>
+        <li>Generate ideas</li>
+      </ol>
+    }
+    <div class="choices">
+      <div class="choice">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M6 2h8l5 5v15H5V2zM14 2v6h5M9 12h6M9 16h4" />
+        </svg>
+        <h4>Upload a style guide</h4>
+        <p>Import your completed MISA Markdown guide for review. Maximum size 800 KB.</p>
+        <input hidden type="file" #md accept=".md" (change)="importFile(md)" />
+        <button class="primary" [disabled]="dirty" (click)="md.click()">Upload .md file</button>
+      </div>
+      <div class="choice">
+        <svg aria-hidden="true" viewBox="0 0 24 24">
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <circle cx="8" cy="9" r="1.5" />
+          <path d="m4 18 5-5 3 3 4-5 5 6" />
+        </svg>
+        <h4>Learn from past posts</h4>
+        <p>Use screenshots, documents, video or captions to identify voice, colors and layouts.</p>
+        <button [attr.aria-expanded]="showAnalysis" (click)="showAnalysis = !showAnalysis">
+          {{ showAnalysis ? 'Hide uploads' : 'Analyze existing posts' }}
+        </button>
+      </div>
+    </div>
+    <details class="guide-help">
+      <summary>What should my style guide contain?</summary>
+      <p>
+        Use the MISA Markdown template. Include your audience, tone, visual style, content pillars,
+        approved claims and words to avoid. Check the LinkedIn and Instagram humor scores in section
+        8.3 against section 12. Save the draft, then approve the reviewed version.
+      </p>
+    </details>
+    <div class="analysis" [hidden]="!showAnalysis">
+      <h4>Add source material</h4>
+      <p>
+        Choose PNG, JPEG, WebP, PDF, MP4, WebM, MOV, TXT or Markdown files. Markdown here is
+        evidence for analysis. To import a finished guide, use Upload .md file above.
+      </p>
+      <p>
+        Gemini receives only selected material when you start analysis. Audio is excluded. Use
+        separate batches for different layouts.
+      </p>
+      <input
+        aria-label="Source files"
+        type="file"
+        multiple
+        #files
+        accept=".png,.jpeg,.jpg,.webp,.pdf,.mp4,.webm,.mov,.txt,.md"
+      />
+      <label
+        >Post area for colors (left, top, right, bottom)
+        <input class="goal" [(ngModel)]="region" placeholder="0.2,0.1,0.8,0.9"
+      /></label>
+      <p>
+        Use fractions of the full image. Enter 0,0,1,1 for artwork with no interface. Leave blank to
+        skip color sampling. Full images still supply captions and engagement.
+      </p>
+      <textarea
+        class="goal"
+        [(ngModel)]="paste"
+        rows="3"
+        aria-label="Pasted captions"
+        placeholder="Or paste captions here"
+      ></textarea>
+      @if (paste.trim()) {
+        <p>Only the pasted text will be saved. Upload files separately.</p>
+      }
+      <button (click)="upload(files)">
+        {{ paste.trim() ? 'Save pasted text' : 'Upload files' }}
+      </button>
+      @for (m of media; track m.id) {
+        <div class="bar">
+          <label
+            ><input type="checkbox" [checked]="chosen.has(m.id)" (change)="toggle(chosen, m.id)" />
+            {{ m.name }} · {{ m.type }}</label
+          >
+          <button
+            [disabled]="active"
+            (click)="command(base + '/sources/' + m.id, 'DELETE'); chosen.delete(m.id)"
+          >
+            Remove source
+          </button>
+        </div>
+      }
+      <label
+        ><input type="checkbox" [(ngModel)]="keep" /> Retain sampled video frames after
+        analysis</label
+      >
+      <button class="primary" [disabled]="!chosen.size || active || dirty" (click)="analyze()">
+        Analyze selected ({{ chosen.size }})
+      </button>
+    </div>
+    @if (version && !dirty) {
+      <div class="line">
+        <label
+          >Compare with<select #other (change)="compareGuide(other.value)">
+            <option disabled selected>Choose version</option>
+            @for (v of profile.versions; track v.id) {
+              <option [value]="v.id">v{{ v.version_number }}</option>
+            }
+          </select></label
+        >
+        @if (version.version_number !== profile.version) {
+          <button (click)="restoreGuide()">Restore as new draft</button>
+        }
+      </div>
+    }
+    @if (compareText) {
+      <button (click)="compareText = ''">Close comparison</button>
+      @for (change of comparison; track change.i) {
+        <details>
+          <summary>Section {{ change.i || 'header' }} · changed</summary>
+          <div class="choices">
+            <div>
+              Comparison
+              <pre>{{ change.prior }}</pre>
+            </div>
+            <div>
+              Current
+              <pre>{{ change.value }}</pre>
+            </div>
+          </div>
+          <button [disabled]="!change.prior" (click)="takeSection(change.i)">
+            Use comparison section in draft
+          </button>
+        </details>
+      } @empty {
+        <p>No differences.</p>
+      }
+    }
+    @if (markdown || version || dirty) {
+      <h4>Review your style guide</h4>
+    }
+    <div class="line">
+      @if (version) {
+        <select
+          aria-label="Revision"
+          [disabled]="dirty"
+          [ngModel]="version.id"
+          (ngModelChange)="view($event)"
+        >
+          @for (v of profile.versions; track v.id) {
+            <option [value]="v.id">
+              v{{ v.version_number }} · {{ v.status }} · {{ v.confidence }} confidence
+            </option>
+          }
+        </select>
+      }
+    </div>
+    @if (version && !dirty) {
+      <div class="line">
+        <label
+          >Compare with<select #other (change)="compareGuide(other.value)">
+            <option disabled selected>Choose version</option>
+            @for (v of profile.versions; track v.id) {
+              <option [value]="v.id">v{{ v.version_number }}</option>
+            }
+          </select></label
+        >
+        @if (version.version_number !== profile.version) {
+          <button (click)="restoreGuide()">Restore as new draft</button>
+        }
+      </div>
+    }
+    @if (compareText) {
+      <button (click)="compareText = ''">Close comparison</button
+      ><textarea
+        readonly
+        aria-label="Comparison version"
+        rows="10"
+        [value]="compareText"
+      ></textarea>
+    }
+    @if (markdown || version || dirty) {
+      <p>
+        Check sources, palette, claims and humor limits. In section 8.3 include LinkedIn: N and
+        Instagram: N, matching section 12. Edits create a new draft.
+      </p>
+      <textarea
+        class="goal editor"
+        aria-label="Company style guide Markdown"
+        [(ngModel)]="markdown"
+        rows="14"
+      ></textarea>
+      <div class="line">
+        <button [class.primary]="dirty" [disabled]="!dirty" (click)="save()">Save draft</button>
+        @if (dirty) {
+          <button (click)="markdown = original">Discard edits</button>
+        }
+        @if (version && !dirty) {
+          <button (click)="download(markdown, 'brand-v' + version.version_number + '.md')">
+            Download .md
+          </button>
+        }
+        @if (version?.status === 'draft' && version.version_number === profile.version) {
+          <button
+            class="primary"
+            [disabled]="dirty"
+            (click)="command(base + '/versions/' + version.id + '/approve')"
+          >
+            Approve reviewed version
+          </button>
+        }
+      </div>
+    }
+  }
+  @if (tab === 'Analysis history') {
+    @for (j of jobs; track j.job_id) {
+      <section>
+        <div class="bar">
+          <strong>{{ j.stage }} · {{ j.progress_percent }}%</strong
+          >{{ j.created_at | date: 'medium' }}
+        </div>
+        <progress [value]="j.progress_percent" max="100"></progress>
+        @if (j.error) {
+          <p role="alert">{{ j.error }}</p>
+        }
+        @if (j.coverage.capped) {
+          <p>Frame limit reached. Coverage is partial.</p>
+        }
+        @if (j.status === 'QUEUED' || j.status === 'RUNNING') {
+          <button (click)="command('/brand-analysis/' + j.job_id + '/cancel')">Cancel</button>
+        }
+        @if (j.status !== 'COMPLETED') {
+          <button (click)="command('/brand-analysis/' + j.job_id + '/retry')">
+            Retry interrupted analysis
+          </button>
+        } @else {
+          <button (click)="tab = 'Company Style Guide'">Review style guide</button>
+        }
+        <button (click)="evidence(j.job_id)">Inspect evidence</button>
+      </section>
+    } @empty {
+      <p>No analyses yet. Add previous posts in Company Style Guide to start an analysis.</p>
+      <button (click)="tab = 'Company Style Guide'">Open Company Style Guide</button>
+    }
+    @if (inventory) {
+      <pre class="scroll">{{ inventory | json }}</pre>
+    }
+  }
+  @if (tab === 'Generate ideas') {
+    @if (!approved) {
+      <h4>Approve your company style before generating ideas</h4>
+      <p>Your guide gives Gemini the writing and design rules to follow for each platform.</p>
+      <button class="primary" (click)="tab = 'Company Style Guide'">
+        {{ version || dirty ? 'Review style guide' : 'Set up style guide' }}
+      </button>
+    } @else {
+      <h4>Choose a platform</h4>
+      <div class="platforms" role="group" aria-label="Choose a platform">
+        <button [attr.aria-pressed]="platform === 'linkedin'" (click)="platformChanged('linkedin')">
+          <span aria-hidden="true" class="platform-icon linkedin">in</span>
+          <b>LinkedIn · Professional insights</b>
+          <span>Explain a business problem, share expertise or teach a practical lesson.</span>
+        </button>
+        <button
+          [attr.aria-pressed]="platform === 'instagram'"
+          (click)="platformChanged('instagram')"
+        >
+          <span aria-hidden="true" class="platform-icon instagram">
+            <svg viewBox="0 0 24 24">
+              <rect x="3" y="3" width="18" height="18" rx="5" />
+              <circle cx="12" cy="12" r="4" />
+              <circle cx="17.5" cy="6.5" r=".6" />
+            </svg>
+          </span>
+          <b>Instagram · Playful storytelling</b>
+          <span>Start with a visual hook and turn a relatable moment into a short story.</span>
+        </button>
+      </div>
+      @if (refined) {
+        <fieldset class="pick">
+          <legend>Content format</legend>
+          <div class="format-grid">
+            @for (f of formats[platform]; track f) {
+              <label class="pick-card" [class.chosen]="format === f">
+                <input type="radio" name="postFormat" [(ngModel)]="format" [value]="f" />
+                <b>{{ formatNames[f] }}</b><small>{{ formatHint[f] }}</small>
+              </label>
+            }
+          </div>
+        </fieldset>
+        <div class="line goals">
+          <label
+            >Marketing objective
+            <select [(ngModel)]="objective">
+              @for (o of objectives; track o) {
+                <option>{{ o }}</option>
+              }
+            </select>
+          </label>
+          @if (objective === 'Custom') {
+            <label
+              >Custom objective<input
+                maxlength="240"
+                required
+                [(ngModel)]="customObjective"
+                placeholder="What should this post achieve?"
+            /></label>
+          }
+        </div>
+      }
+      <label
+        >Topic or goal (optional)<textarea
+          class="goal"
+          rows="3"
+          maxlength="600"
+          [placeholder]="
+            platform === 'linkedin'
+              ? 'Example — Three lessons from a customer rollout'
+              : 'Example — Behind the scenes on launch day'
+          "
+          [(ngModel)]="topic"
+        ></textarea>
+      </label>
+      <details>
+        <summary>Supporting evidence · {{ support.size }} selected</summary>
+        <div class="scroll">
+          @for (s of sources | keyvalue; track s.key) {
+            <label
+              ><input
+                type="checkbox"
+                [checked]="support.has(s.key)"
+                (change)="toggle(support, s.key)"
+              />
+              <b>{{ s.value.label }}</b> · {{ s.value.text }}</label
+            >
+          } @empty {
+            <p>No supporting sources available.</p>
+          }
+        </div>
+      </details>
+      @if (refined) {
+        <fieldset class="pick">
+          <legend>Generation mode</legend>
+          <div class="format-grid modes">
+            <label class="pick-card" [class.chosen]="stage === 'concept'">
+              <input type="radio" name="postDepth" value="concept" [(ngModel)]="stage" />
+              <b>Idea only</b
+              ><small>Compare short concepts. Expand only the ones you like.</small></label
+            >
+            <label class="pick-card" [class.chosen]="stage === 'draft'">
+              <input type="radio" name="postDepth" value="draft" [(ngModel)]="stage" />
+              <b>Complete content</b
+              ><small>Go straight to copy and a production brief.</small></label
+            >
+          </div>
+        </fieldset>
+        <p>
+          Gemini reviews the selected content against your guide and evidence. Media creation and
+          publishing are separate.
+        </p>
+      } @else {
+
+        <p>Gemini uses your approved guide and checks the copy separately. Nothing is published.</p>
+      }
+      <div class="line generate">
+        <label
+          >Ideas<select [(ngModel)]="count">
+            @for (n of [1, 2, 3, 4]; track n) {
+              <option [ngValue]="n">{{ n }}</option>
+            }
+          </select></label
+        >
+        <button class="primary" (click)="generate()" [disabled]="refined && !goal">
+          {{ actionLabel }}
+        </button>
+      </div>
+    }
+  }
+  @if (tab === 'Saved ideas') {
+    <button (click)="refresh()">Refresh saved ideas</button>
+    @for (run of sets; track run.idea_set_id) {
+      <section>
+        <small
+          >{{ run.platform | uppercase }} · {{ run.created_at | date: 'medium' }} ·
+          {{ run.status }}</small
+        >
+        <p>
+          @if (run.brief?.use_performance) {
+            <p>
+              {{
+                run.brief.history?.length
+                  ? 'Seven-day organic history used'
+                  : 'Insufficient comparable posts · regular brief used'
+              }}
+            </p>
+            @for (group of run.brief.history; track $index) {
+              <p>
+                {{ group.account }} · {{ group.format }} · {{ group.count }} posts · Median
+                {{ group.median | number: '1.0-4' }} {{ group.metric }}
+              </p>
+            }
+          }
+          Style guide version {{ versionNumber(run.profile_version_id) }} · {{ run.prompt_version }}
+        </p>
+        <div class="line">
+          <button (click)="reuse(run)">Use brief again</button>
+          @if (run.brief?.objective) {
+            <span>{{ run.brief.objective }}</span>
+          }
+          @if (run.usage?.calls?.length) {
+            <details class="usage">
+              <summary>
+                {{
+                  run.usage.total == null
+                    ? 'Usage unavailable'
+                    : (run.usage.total | number) + ' tokens'
+                }}
+                · {{ run.usage.calls.length }} calls
+              </summary>
+              @for (call of run.usage.calls; track $index) {
+                <p>
+                  {{ call.phase | titlecase }} {{ call.attempt }} · {{ call.model }} ·
+                  {{ call.input ?? '—' }} input · {{ call.output ?? '—' }} output ·
+                  {{ call.total ?? '—' }} total · {{ call.elapsed_ms }} ms
+                </p>
+              }
+            </details>
+          }
+        </div>
+        @if (run.brief?.omitted) {
+          <p role="status">
+            {{ run.brief.omitted }} could not pass validation. The remaining ideas are saved.
+          </p>
+        }
+        <h3 class="saved-heading" tabindex="-1">
+          {{ run.topic || run.brief?.objective || 'Open brief' }}
+        </h3>
+        @for (i of run.ideas; track i.id) {
+          <aside>
+            <small
+              >{{ formatNames[i.format] || i.format }} · {{ i.pillar }} {{ i.comedic_device }}
+              {{ i.humor_level != null ? '· Humor ' + i.humor_level + '/5' : '' }}</small
+            >
+            <div class="idea-head">
+              <h3>{{ i.title }}</h3>
+              @if (i.quality?.score != null) {
+                <div class="score" [class.strong]="i.quality.score >= 80">
+                  <small>{{ i.outline ? 'Idea' : 'Draft' }} quality</small>
+                  <b>{{ i.quality.score }}<small>/100</small></b>
+                </div>
+              } @else if (refined) {
+                <button (click)="retryScore(i)">
+                  {{ i.quality?.rubric ? 'Retry score' : 'Check quality' }}
+                </button>
+              }
+            </div>
+            @if (run.brief?.version > 1) {
+              <p>
+                Version {{ run.brief.version }} · {{ run.brief.action | titlecase }}
+                @if (run.brief.parent_score != null && i.quality?.score != null) {
+                  · {{ run.brief.parent_score }} → {{ i.quality.score }} / 100
+                }
+              </p>
+            }
+            <p>{{ i.concept }}</p>
+            @if (i.outline) {
+              <div class="draft">
+                <b>{{ i.hook }}</b>
+                <p><b>For</b> {{ i.audience }}</p>
+                <p>{{ i.outline }}</p>
+                <p><b>Next step</b> {{ i.cta }}</p>
+              </div>
+              @if (i.evidence_needed?.length) {
+                <p>{{ i.evidence_needed.join(' ') }}</p>
+              }
+              <details>
+                <summary>Evidence review</summary>
+                @for (c of i.review; track $index) {
+                  <p>{{ c.text }} · {{ c.status }} · {{ c.reason }}</p>
+                }
+              </details>
+            } @else {
+              <div class="draft">
+                <b>{{ i.hook }}</b>
+                <p>{{ i.caption }}</p>
+                {{ i.cta }}
+                <p>{{ i.hashtags.join(' ') }}</p>
+              </div>
+              @if (i.script_or_slides.length) {
+                <details>
+                  <summary>Script and slides</summary>
+                  @for (b of i.script_or_slides; track b.n) {
+                    <p>
+                      <b>{{ b.n }} · {{ b.on_screen_text }}</b
+                      ><br />{{ b.visual }}<br />{{ b.voice_or_action }}
+                    </p>
+                  }
+                </details>
+              }
+              <details>
+                <summary>
+                  Visual direction and brand fit · sections
+                  {{ i.brand_fit.profile_sections_used.join(', ') }}
+                </summary>
+                <p>
+                  {{ i.visual_direction.palette_roles.join(', ') }} ·
+                  {{ i.visual_direction.layout }}
+                </p>
+                <p>
+                  {{ i.visual_direction.imagery }} {{ i.visual_direction.text_overlay }}
+                  {{ i.visual_direction.motion }}
+                </p>
+                <p>{{ i.why_it_works }}</p>
+                <p>{{ i.brand_fit.risks.join(' ') }} {{ i.evidence_needed.join(' ') }}</p>
+                @for (c of i.review; track $index) {
+                  <p>{{ c.text }} · {{ c.status }} · {{ c.reason }} {{ c.quote }}</p>
+                }
+              </details>
+              <div class="line">
+                @for (
+                  f of i.script_or_slides.length
+                    ? ['text', 'caption', 'script', 'visual']
+                    : ['text', 'caption', 'visual'];
+                  track f
+                ) {
+                  <button (click)="copy(i, f)">
+                    {{ i.approved_at ? 'Copy' : 'Approve & copy' }} {{ f }}
+                  </button>
+                }
+              </div>
+            }
+            @if (i.quality?.retry_usage; as retry) {
+              <small
+                >Additional scoring ·
+                {{
+                  retry.total == null ? 'usage unavailable' : (retry.total | number) + ' tokens'
+                }}</small
+              >
+            }
+            @if (i.quality?.score != null) {
+              <details class="breakdown">
+                <summary>How this scored · {{ i.quality.score }}/100</summary>
+                <p>Quality reflects the brief and brand guide. Engagement is not predicted.</p>
+                @if (i.quality.strengths?.length) {
+                  <p><strong>Strengths</strong> · {{ i.quality.strengths.join(' and ') }}</p>
+                }
+                @for (m of i.quality.dimensions; track m.label) {
+                  <div class="dimension">
+                    <strong>{{ m.label }}</strong><b
+                      >{{ m.points | number: '1.0-2' }} / {{ m.weight }}</b
+                    >
+                    <meter [attr.aria-label]="m.label" [value]="m.rating" max="4"></meter>
+                    <p>
+                      {{ m.reason }} <q>{{ m.quote }}</q>
+                    </p>
+                  </div>
+                }
+              </details>
+              <p class="tip"><b>Suggested improvement</b> · {{ i.quality.improvement }}</p>
+            } @else if (i.quality?.rubric) {
+              <p>Score unavailable. You can retry the review independently.</p>
+            }
+            <button
+              (click)="
+                linkedIdea = {
+                  idea_id: i.id,
+                  version_id: run.profile_version_id,
+                  platform: run.platform,
+                  format: i.format,
+                  caption: i.caption || '',
+                  hook: i.hook || '',
+                  cta: i.cta || '',
+                  objective: run.brief?.objective || '',
+                  pillar: i.pillar || '',
+                };
+                tab = 'Our posts'
+              "
+            >
+              Link published post
+            </button>
+            @if (refined && run.profile_version_id === profile.approved) {
+              <div class="line actions">
+                @if (i.outline) {
+                  <button class="primary" (click)="revise(run, i, 'expand')">
+                    Expand into full post
+                  </button>
+                }
+                <button (click)="revise(run, i, 'improve')">Improve</button>
+                <button (click)="revise(run, i, 'another')">Generate another</button>
+                @if (run.brief?.parent_set) {
+                  <button [attr.aria-expanded]="comparing?.id === i.id" (click)="compare(run, i)">
+                    Compare versions
+                  </button>
+                }
+              </div>
+              @if (comparing?.id === i.id) {
+                <section class="comparison">
+                  <h4>Previous version · {{ comparing.item.title }}</h4>
+                  <p>{{ comparing.item.concept }}</p>
+                  <b>{{ comparing.item.hook }}</b>
+                  <p>{{ comparing.item.outline || comparing.item.caption }}</p>
+                  @for (b of comparing.item.script_or_slides || []; track b.n) {
+                    <p>{{ b.n }} · {{ b.visual }} {{ b.on_screen_text }} {{ b.voice_or_action }}</p>
+                  }
+                  <p>{{ comparing.item.cta }} {{ comparing.item.hashtags?.join(' ') }}</p>
+                  <button (click)="revise(comparing.run, comparing.item, 'restore')">
+                    Restore as new version
+                  </button>
+                </section>
+              }
+              <details>
+                <summary>Regenerate a section or change format</summary>
+                <p>Only the chosen section is rewritten. The complete result is reviewed again.</p>
+                <div class="line">
+                  @for (
+                    field of i.outline
+                      ? ['hook', 'cta']
+                      : ['hook', 'caption', 'cta', 'visual_direction', 'hashtags'];
+                    track field
+                  ) {
+                    <button (click)="revise(run, i, 'section', field)">
+                      {{
+                        field === 'cta'
+                          ? 'CTA'
+                          : field === 'visual_direction'
+                            ? 'Visual direction'
+                            : (field | titlecase)
+                      }}
+                    </button>
+                  }
+                  @for (b of i.script_or_slides || []; track b.n) {
+                    <button (click)="revise(run, i, 'section', 'beat', b.n)">
+                      {{ i.format.includes('carousel') ? 'Slide' : 'Scene' }} {{ b.n }}
+                    </button>
+                  }
+                </div>
+                <div class="line">
+                  <label
+                    >New format
+                    <select [(ngModel)]="targets[i.id]">
+                      <option [ngValue]="undefined">Choose a format</option>
+                      @for (f of formats[run.platform]; track f) {
+                        @if (f !== i.format && f !== 'mixed') {
+                          <option [value]="f">{{ formatNames[f] }}</option>
+                        }
+                      }
+                    </select>
+                  </label>
+                  <button [disabled]="!targets[i.id]" (click)="revise(run, i, 'convert')">
+                    Change format
+                  </button>
+                </div>
+              </details>
+            }
+            <div class="line">
+              @for (v of ['useful', 'revise', 'dismiss']; track v) {
+                <button [attr.aria-pressed]="i.feedback === v" (click)="feedback(i, v)">
+                  {{ v }}
+                </button>
+              }
+            </div>
+          </aside>
+        }
+        @if (run.ideas.length && !run.ideas[0].outline) {
+          <div class="line">
+            <button (click)="exportSet(run.idea_set_id, 'md')">Export Markdown</button
+            ><button (click)="exportSet(run.idea_set_id, 'json')">Export JSON</button>
+          </div>
+        }
+      </section>
+    } @empty {
+      <p>No saved ideas yet. Generated ideas will appear here for review.</p>
+      <button (click)="tab = approved ? 'Generate ideas' : 'Company Style Guide'">
+        {{ approved ? 'Generate ideas' : 'Open Company Style Guide' }}
+      </button>
+    }
+    @if (moreSets) {
+      <button (click)="olderIdeas()">Load older ideas</button>
+    }
+  }
+</fieldset>

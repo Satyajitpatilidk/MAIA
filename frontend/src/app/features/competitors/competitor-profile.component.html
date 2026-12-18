@@ -16,6 +16,9 @@
   <section class="misa-glass profile-hero">
     <div class="avatar-box">{{ competitor.name.slice(0, 1).toUpperCase() }}</div>
     <div class="hero-main">
+      @if(competitor.company_context_id){
+        <a class="misa-quiet link-btn" routerLink="/opportunity-intelligence" [queryParams]="{company:competitor.company_context_id,competitor:competitor.id}">Find switching opportunities</a>
+      }
       <div class="badge-row">
         <span class="misa-pill" [ngClass]="(competitor.classification || 'potential').toLowerCase()">
           {{ competitor.classification || 'UNCLASSIFIED' }}
@@ -51,7 +54,7 @@
   <!-- Desktop Horizontal Tabs -->
   <nav class="desktop-tabs" aria-label="Competitor profile sections">
     @for (t of tabs; track t) {
-      <button type="button" [class.current]="activeTab === t" (click)="activeTab = t">{{ t }}</button>
+      <button type="button" [class.current]="activeTab === t" [attr.aria-pressed]="activeTab === t" (click)="activeTab = t">{{ t }}</button>
     }
   </nav>
 
@@ -407,9 +410,9 @@
 
 @if (offeringModalOpen) {
   <div class="misa-modal-backdrop" (click)="offeringModalOpen = false">
-    <section class="misa-dialog" (click)="$event.stopPropagation()">
+    <section aria-labelledby="competitor-profile-offeringModalOpen-title" misaDialog (dismissDialog)="offeringModalOpen=false" class="misa-dialog" (click)="$event.stopPropagation()">
       <p class="misa-eyebrow">{{ editingOfferingId ? 'EDIT OFFERING' : 'ADD OFFERING' }}</p>
-      <h2>{{ offeringForm.offering_type === 'PRODUCT' ? 'Competitor Product' : 'Competitor Service' }}</h2>
+      <h2 id="competitor-profile-offeringModalOpen-title">{{ offeringForm.offering_type === 'PRODUCT' ? 'Competitor Product' : 'Competitor Service' }}</h2>
       <form class="offering-form" (ngSubmit)="saveOffering()">
         <label>
           Type

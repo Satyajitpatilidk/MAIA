@@ -306,3 +306,17 @@
   .agent-action {min-width:40px; min-height:40px}
   .name-link {min-width:8rem}
 }
+
+.filter-toggle { display: none; }
+#directory-options { display: grid; gap: 12px; min-width: 0; }
+.filter-bar .search-input { min-width: 0; flex: 1; }
+.filter-bar .filter-row > *, .sort-group > * { max-width: 100%; min-width: 0; }
+@media(max-width: 1000px) {
+  .filter-toggle { display: inline-block; }
+  #directory-options:not(.expanded) { display: none; }
+  .filter-bar .search-input { flex-basis: 180px; }
+  .filter-bar .filter-row, .sort-group { gap: 8px; }
+  .filter-bar select, .filter-bar input { flex: 1 1 145px; }
+  .mode-switch { flex-wrap: wrap; }
+  .dir-hero { flex-wrap: wrap; }
+}

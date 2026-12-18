@@ -76,3 +76,11 @@
 .link-actions .open-posts {color:white; background:#0a66c2; text-decoration:none}
 .link-editor {flex-basis:100%}
 .link-editor .link-actions {margin-top:9px}
+
+.setup-panel .section-heading:not(:first-child) { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--misa-border); }
+.prompt-options { margin-top: 14px; }
+.prompt-options summary { cursor: pointer; font-weight: 600; color: var(--misa-accent-text); padding-block: 8px; }
+.prompt-options .prompt-area { min-height: 160px; }
+.upload-button:focus-within { outline: 3px solid var(--misa-focus); outline-offset: 3px; }
+.paste-box { background: var(--misa-surface-muted); color: var(--misa-text); padding: 12px; }
+.paste-box span { color: var(--misa-text-secondary); font-size: 12px; }

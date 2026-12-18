@@ -45,6 +45,7 @@ from app.modules.brand_intelligence.service import (
     status,
     audit,
 )
+from app.modules.brand_intelligence import ideas, refinement, evaluation
 from app.modules.companies import evidence, claim_review, post_recommendations as posts
 from app.api.v1.explorer import (
     approved_urls,
@@ -470,6 +471,410 @@ def retry(jid: ID, user: User, db: DB, tasks: BackgroundTasks):
     j.error_message = j.error_code = j.completed_at = None
     j.heartbeat_at = utc_now()
     return enqueue(j, db, tasks)
+
+
+class Generate(Request):
+    use_performance: Literal[False] = False
+    stage: Literal["concept", "draft"] = "draft"
+    format: str = Field("mixed", min_length=1, max_length=40)
+    objective: str = Field("", max_length=240)
+    action: Literal["generate", "expand", "improve", "convert", "another", "restore", "section"] = (
+        "generate"
+    )
+    parent_id: ID | None = None
+    section: Literal["hook", "cta", "hashtags", "caption", "visual_direction", "beat"] | None = None
+    beat: int | None = Field(None, ge=1, le=30)
+    profile_version_id: ID
+    platform: Literal["linkedin", "instagram"]
+    topic: str = Field(default="", max_length=600)
+    count: int = Field(default=3, ge=1, le=4)
+    supporting_source_ids: list[str] = Field(default_factory=list, max_length=80)
+
+
+class Feedback(Body):
+    verdict: Literal["useful", "revise", "dismiss"]
+
+
+class Decision(Body):
+    approve: Literal[True]
+
+
+def selected(db, user, p, ids):
+    if not ids:
+        return {}
+    # Match original recommendations' source permissions and content-addressed IDs.
+    require_context_feature(db, user, "read")
+    require_research_feature(db, user, "read")
+    require_competitor_feature(db, user, "read")
+    ctx = owned(db, CompanyContext, p.company_context_id, user)
+    catalog, _ = evidence.catalog(db, ctx, approved_urls)
+    if not set(ids) <= catalog.keys():
+        raise HTTPException(409, "Evidence changed. Review the selection again.")
+    return {key: catalog[key] for key in ids}
+
+
+def result(db, run, rows=None):
+    meta = refinement.metadata(run)
+    if rows is None:
+        rows = db.scalars(
+            select(BrandIdea)
+            .filter_by(owner_user_id=run.owner_user_id, idea_set_id=run.id)
+            .order_by(BrandIdea.position)
+        )
+    return dict(
+        idea_set_id=run.id,
+        status=run.status,
+        requested_count=run.requested_count,
+        refinement_enabled=get_settings().BRAND_REFINEMENT_ENABLED,
+        brief={k: v for k, v in meta.items() if k != "usage"},
+        usage=meta.get("usage"),
+        platform=run.platform,
+        topic=run.topic,
+        profile_version_id=run.profile_version_id,
+        prompt_version=run.prompt_version,
+        created_at=run.created_at,
+        ideas=[
+            dict(
+                r.idea_json,
+                quality=r.quality_checks_json,
+                approved_at=r.approved_at,
+                feedback=r.feedback,
+                review=r.claim_review_json,
+            )
+            for r in rows
+        ],
+    )
+
+
+@router.get("/brand-profiles/{pid}/idea-sets")
+def runs(pid: ID, user: User, db: DB, offset: Annotated[int, Query(ge=0)] = 0):
+    owned(db, BrandProfile, pid, user)
+    recent = db.scalars(
+        select(BrandSet)
+        .join(BrandVersion, BrandVersion.id == BrandSet.profile_version_id)
+        .where(BrandVersion.brand_profile_id == pid, BrandSet.owner_user_id == user.id)
+        .order_by(BrandSet.created_at.desc(), BrandSet.id.desc())
+        .offset(offset)
+        .limit(20)
+    ).all()
+    groups = {run.id: [] for run in recent}
+    if groups:
+        for item in db.scalars(
+            select(BrandIdea)
+            .where(BrandIdea.idea_set_id.in_(list(groups)), BrandIdea.owner_user_id == user.id)
+            .order_by(BrandIdea.position)
+        ):
+            groups[item.idea_set_id].append(item)
+    return [result(db, run, groups[run.id]) for run in recent]
+
+
+@router.get("/brand-idea-sets/{rid}")
+def show(rid: ID, user: User, db: DB):
+    return result(db, owned(db, BrandSet, rid, user, grant="brand_idea:read"))
+
+
+@router.post("/brand-profiles/{pid}/idea-sets")
+def generate(pid: ID, body: Generate, user: User, db: DB):
+    p = owned(db, BrandProfile, pid, user, "generate")
+    v = get_version(db, p, body.profile_version_id)
+    if v.status != "approved" or p.current_approved_version_id != v.id:
+        raise HTTPException(409, "Select the current approved Brand Profile.")
+    refined = get_settings().BRAND_REFINEMENT_ENABLED
+    if not refined and (
+        body.stage != "draft"
+        or body.format != "mixed"
+        or body.action != "generate"
+        or body.parent_id
+        or body.objective
+    ):
+        raise HTTPException(409, "Format controls are currently disabled.")
+    fingerprint = sha256(body.model_dump_json(exclude=set() if body.use_performance else {
+                         "use_performance"}).encode()).hexdigest()
+    old = db.scalar(select(BrandSet).filter_by(owner_user_id=user.id, request_id=body.request_id))
+    if old:
+        if old.request_fingerprint != fingerprint:
+            raise HTTPException(409, "Request ID already used.")
+        return result(db, old)
+    _, summary, parts = profiles.parse(path(db, v).read_text("utf8"), "approved")
+    sources = selected(db, user, p, body.supporting_source_ids)
+    parent = None
+    tip = None
+    root = None
+    revision_number = 1
+    if body.parent_id:
+        ancestor = owned(db, BrandIdea, body.parent_id, user, "generate")
+        original = owned(db, BrandSet, ancestor.idea_set_id, user, "generate")
+        prior = refinement.metadata(original)
+        if original.profile_version_id != v.id or original.company_context_id != p.company_context_id:
+            raise HTTPException(409, "Guide changed. Use the brief again with the approved guide.")
+        if (
+            body.topic != original.topic
+            or body.objective != prior["objective"]
+            or set(sources) != set(prior["sources"])
+        ):
+            raise HTTPException(
+                409, "Use the saved brief and supporting evidence for this revision.")
+        parent = ancestor.idea_json
+        tip = (ancestor.quality_checks_json or {}).get("improvement")
+        if body.action != "another":
+            root = prior.get("root") or str(ancestor.id)
+            revision_number = prior["version"] + 1
+    try:
+        refinement.check_options(body, parent)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from None
+    recent = runs(pid, user, db)
+    if root:
+        revision_number = max(
+            [revision_number]
+            + [
+                r["brief"]["version"] + 1
+                for r in recent
+                if r["brief"].get("root") == root and r["status"] == "COMPLETED"
+            ]
+        )
+    previous = [
+        i
+        for r in recent
+        if r["platform"] == body.platform
+        for i in r["ideas"]
+        if not root or (r["brief"].get("root") or i["id"]) != root
+    ]
+    if body.action == "another" and not any(i["id"] == str(body.parent_id) for i in previous):
+        previous.insert(0, parent)
+    history = []
+    meta = dict(
+        history=history, use_performance=body.use_performance, cutoff=utc_now().isoformat(),
+        sources=list(sources),
+        stage=body.stage,
+        format=body.format,
+        objective=body.objective,
+        action=body.action,
+        topic=body.topic,
+        version=revision_number,
+        root=root,
+        parent=str(body.parent_id) if body.parent_id else None,
+        section=body.section,
+        beat=body.beat,
+    )
+    if root:
+        meta["parent_set"] = str(original.id)
+        meta["parent_score"] = (
+            (ancestor.quality_checks_json or {}).get("score")
+            if prior["stage"] == body.stage
+            and (ancestor.quality_checks_json or {}).get("rubric") == "v1"
+            else None
+        )
+    adapter = providers.provider()
+    run = BrandSet(
+        owner_user_id=user.id,
+        company_context_id=p.company_context_id,
+        profile_version_id=v.id,
+        profile_content_sha256=v.content_sha256,
+        platform=body.platform,
+        topic=body.topic,
+        requested_count=body.count,
+        source_references_json=meta,
+        request_id=body.request_id,
+        request_fingerprint=fingerprint,
+        provider=adapter.name,
+        model=adapter.model,
+        prompt_version="brand_ideas_v2" if refined else ideas.STRATEGIES[body.platform].template,
+        status="RUNNING",
+    )
+    db.add(run)
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Request already submitted. Refresh saved ideas.") from None
+
+    def refresh():
+        db.expire_all()
+        db.refresh(user)
+        current = owned(db, BrandProfile, pid, user, "generate")
+        if current.current_approved_version_id != body.profile_version_id:
+            raise HTTPException(409, "Profile changed during generation.")
+        selected(db, user, current, body.supporting_source_ids)
+        db.commit()
+
+    records = []
+    token = evaluation.active.set(records)
+    try:
+        if refined:
+            if history:
+                parts = dict(parts)
+                parts[6] = parts.get(6, "")+"\nOrganic 7-day historical medians for editorial context only. Never cite or override the requested format. " + \
+                    json.dumps([{k: x[k] for k in ("format", "count", "median", "metric")}
+                               for x in history[:6]])
+            batch = refinement.generate(adapter, body, summary, parts,
+                                        sources, previous, parent, tip)
+        else:
+            batch = ideas.generate(adapter, body, summary, parts, sources, previous)
+        public_fields = refinement.public if refined else ideas.public
+        copies = [dict(public_fields(i), source_ids=list(sources)) for i in batch]
+        if refined:
+            reviews, grades = evaluation.review(
+                copies,
+                sources,
+                summary.brand_name,
+                refresh,
+                evaluation.material(batch, meta, summary, previous),
+            )
+        else:
+            reviews = claim_review.review(copies, sources, summary.brand_name, refresh)
+            grades = [None] * len(batch)
+        refresh()
+        saved = 0
+        for n, (item, checks, grade) in enumerate(zip(batch, reviews, grades, strict=True)):
+            if any(c["status"] not in ("VERIFIED", "OPINION") for c in checks):
+                continue
+            saved += 1
+            key = uuid.uuid4()
+            item["id"] = str(key)
+            db.add(
+                BrandIdea(
+                    id=key,
+                    owner_user_id=user.id,
+                    idea_set_id=run.id,
+                    position=n,
+                    platform=body.platform,
+                    format=item["format"],
+                    pillar=item["pillar"],
+                    title=item["title"],
+                    idea_json=item,
+                    quality_checks_json=evaluation.assess(item, grade),
+                    claim_review_json=checks,
+                )
+            )
+        if not saved:
+            raise ValueError("Unsupported claim. Add approved evidence or revise the brief.")
+        run.source_references_json = dict(
+            meta, usage=evaluation.usage(records), omitted=body.count - saved
+        )
+        run.status = "COMPLETED"
+        run.completed_at = utc_now()
+        db.commit()
+    except Exception as exc:
+        db.rollback()
+        run.source_references_json = dict(meta, usage=evaluation.usage(records))
+        run.status = "FAILED"
+        run.error_code = type(exc).__name__
+        run.completed_at = utc_now()
+        db.commit()
+        if isinstance(exc, HTTPException):
+            raise
+        if type(exc) == ValueError:
+            raise HTTPException(422, str(exc)) from None
+        raise HTTPException(503, "Could not complete brand recommendations.") from None
+    finally:
+        evaluation.active.reset(token)
+    return result(db, run)
+
+
+@router.post("/brand-ideas/{iid}/score")
+def rescore(iid: ID, user: User, db: DB):
+    row = owned(db, BrandIdea, iid, user, "generate")
+    run = owned(db, BrandSet, row.idea_set_id, user, "generate")
+    meta = refinement.metadata(run)
+    if not get_settings().BRAND_REFINEMENT_ENABLED:
+        raise HTTPException(409, "Scoring is disabled.")
+    if (row.quality_checks_json or {}).get("score") is not None:
+        return row.quality_checks_json
+    v = owned(db, BrandVersion, run.profile_version_id, user, "generate")
+    profile = owned(db, BrandProfile, v.brand_profile_id, user, "generate")
+    if profile.current_approved_version_id != v.id:
+        raise HTTPException(409, "Use the current approved guide.")
+    selected(db, user, profile, meta["sources"])
+    _, summary, _ = profiles.parse(path(db, v).read_text("utf8"), "approved")
+    prior = [
+        item
+        for historic in runs(profile.id, user, db)
+        if historic["platform"] == run.platform and historic["created_at"] < run.created_at
+        for item in historic["ideas"]
+        if (historic["brief"].get("root") or item["id"]) != meta.get("root")
+    ]
+    context = evaluation.material([row.idea_json], dict(meta, topic=run.topic), summary, prior)
+    db.commit()
+    records = []
+    token = evaluation.active.set(records)
+    try:
+        grade = evaluation.retry(context)
+    finally:
+        evaluation.active.reset(token)
+    db.expire_all()
+    row = owned(db, BrandIdea, iid, user, "generate")
+    selected(db, user, profile, meta["sources"])
+    if profile.current_approved_version_id != v.id:
+        raise HTTPException(409, "Profile changed during review.")
+    quality = evaluation.assess(row.idea_json, grade)
+    quality["retry_usage"] = evaluation.usage(
+        ((row.quality_checks_json or {}).get("retry_usage") or {}).get("calls", []) + records
+    )
+    row.quality_checks_json = quality
+    db.commit()
+    return quality
+
+
+@router.post("/brand-ideas/{iid}/feedback")
+def feedback(iid: ID, body: Feedback, user: User, db: DB):
+    row = owned(db, BrandIdea, iid, user, "review")
+    row.feedback = body.verdict
+    db.commit()
+    return body
+
+
+def ready(db, user, row):
+    # Re-resolve proof permissions even for an already approved idea.
+    run = owned(db, BrandSet, row.idea_set_id, user, "export")
+    meta = refinement.metadata(run)
+    if meta["stage"] == "concept":
+        raise HTTPException(409, "Expand this concept into a draft before copying.")
+    sources = selected(db, user, run, meta["sources"])
+    i = row.idea_json
+    copy = dict(
+        (refinement.public(i) if run.prompt_version == "brand_ideas_v2" else ideas.public(i)),
+        source_ids=list(sources),
+        claims=row.claim_review_json,
+    )
+    warning = posts.check_draft(copy, sources)
+    if warning or i["evidence_needed"] or "[DATA NEEDED]" in json.dumps(i):
+        raise HTTPException(409, warning or "Resolve missing evidence first.")
+    return "\n\n".join([i["hook"], i["caption"], i["cta"], " ".join(i["hashtags"])])
+
+
+@router.post("/brand-ideas/{iid}/copy")
+def copy(iid: ID, body: Decision, user: User, db: DB):
+    row = owned(db, BrandIdea, iid, user, "review")
+    text = ready(db, user, row)
+    row.approved_by = user.id
+    row.approved_at = utc_now()
+    audit(db, user, row, "copy")
+    db.commit()
+    return dict(
+        text=text,
+        script=row.idea_json["script_or_slides"],
+        visual=row.idea_json["visual_direction"],
+    )
+
+
+@router.get("/brand-idea-sets/{rid}/export")
+def export(rid: ID, user: User, db: DB, format: Literal["json", "md"] = "json"):
+    run = owned(db, BrandSet, rid, user, "export")
+    rows = db.scalars(
+        select(BrandIdea)
+        .filter_by(idea_set_id=run.id, owner_user_id=user.id)
+        .order_by(BrandIdea.position)
+    ).all()
+    if not rows or any(not r.approved_at for r in rows):
+        raise HTTPException(409, "Approve each idea before exporting.")
+    rendered = []
+    for row in rows:
+        copy_text = ready(db, user, row)
+        rendered.append(ideas.markdown(row.idea_json, copy_text))
+    if format == "json":
+        return [r.idea_json for r in rows]
+    return "\n\n---\n\n".join(rendered)
 
 
 def unique_guide(db, company, user, name, exclude=None):

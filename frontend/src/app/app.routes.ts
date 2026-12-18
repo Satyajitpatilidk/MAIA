@@ -15,6 +15,11 @@ export class CompanyContextsRouteHostComponent {}
 
 export const routes: Routes = [
   {
+    path: 'post-recommendations',
+    loadComponent: () => import('./features/post-recommendations/posts-page.component')
+      .then(module => module.PostsPageComponent)
+  },
+  {
     path: 'opportunity-intelligence',
     loadComponent: () => import('./features/opportunity-intelligence/opportunities.component')
       .then(module => module.OpportunitiesComponent)

@@ -1,3 +1,4 @@
+import { DialogDirective } from '../../shared/dialog.directive';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -8,7 +9,7 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-competitor-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [DialogDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './competitor-profile.component.html',
   styleUrl: './competitor-profile.component.scss',
 })

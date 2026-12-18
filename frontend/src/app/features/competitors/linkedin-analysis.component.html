@@ -62,24 +62,8 @@
       <div class="section-heading">
         <span class="step">1</span>
         <div>
-          <h2>Choose the analysis prompt</h2>
-          <p class="muted">Review and edit the prompt before sending screenshots to Gemini.</p>
-        </div>
-      </div>
-      <label class="field-label" for="prompt-template">Prompt template</label>
-      <select id="prompt-template" class="control" [(ngModel)]="promptTemplate" (ngModelChange)="usePromptTemplate($event)">
-        <option value="recommended">Full post analysis (recommended)</option>
-        <option value="message">Messaging and positioning</option>
-        <option value="creative">Creative and format</option>
-      </select>
-      <label class="field-label prompt-label" for="analysis-prompt">Prompt sent to the model</label>
-      <textarea maxlength="12000" id="analysis-prompt" class="control prompt-area" [(ngModel)]="prompt" rows="18"></textarea>
-
-      <div class="section-heading upload-heading">
-        <span class="step">2</span>
-        <div>
           <h2>Add screenshots for one post</h2>
-          <p class="muted">Use upload or paste. Add up to five images in the order they should be read.</p>
+          <p class="muted">Upload or paste up to five PNG, JPEG or WebP images in reading order. Maximum combined size 12 MB.</p>
         </div>
       </div>
       <div class="paste-box" tabindex="0" (paste)="onPaste($event)" aria-label="Paste a LinkedIn screenshot here">
@@ -107,6 +91,26 @@
         </div>
         <p class="muted limit-note">{{ screenshots.length }} of 5 screenshots · {{ totalScreenshotBytes | number }} of 12 MB</p>
       }
+
+      <div class="section-heading">
+        <span class="step">2</span>
+        <div>
+          <h2>Choose the analysis focus</h2>
+          <p class="muted">Review and edit the prompt before sending screenshots to Gemini.</p>
+        </div>
+      </div>
+      <label class="field-label" for="prompt-template">Prompt template</label>
+      <select id="prompt-template" class="control" [(ngModel)]="promptTemplate" (ngModelChange)="usePromptTemplate($event)">
+        <option value="recommended">Full post analysis (recommended)</option>
+        <option value="message">Messaging and positioning</option>
+        <option value="creative">Creative and format</option>
+      </select>
+      <details class="prompt-options">
+        <summary>Review or edit the Gemini prompt</summary>
+      <label class="field-label prompt-label" for="analysis-prompt">Prompt sent to the model</label>
+      <textarea maxlength="12000" id="analysis-prompt" class="control prompt-area" [(ngModel)]="prompt" rows="10"></textarea>
+      </details>
+      @if (prompt.trim().length < 20) { <p role="alert">Enter at least 20 characters in the analysis prompt.</p> }
 
       <div class="privacy-note">Screenshots are stored privately with this competitor analysis and sent to the workspace’s configured Gemini model.</div>
       <div class="submit-row">

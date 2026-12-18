@@ -25,6 +25,7 @@
         @if (opportunitiesVisible) {
           <button class="nav-item" [class.active]="activeSection==='opportunities'" [attr.aria-current]="activeSection==='opportunities' ? 'page' : null" (click)="navigateTo('opportunities')"><span aria-hidden="true">◎</span> Opportunity Intelligence</button>
         }
+        <button class="nav-item" [class.active]="activeSection==='posts'" [attr.aria-current]="activeSection==='posts' ? 'page' : null" (click)="navigateTo('posts')"><span aria-hidden="true">✎</span> Post Recommendations</button>
       </nav>
       <nav aria-labelledby="nav-library">
         <h2 id="nav-library">LIBRARY</h2>
@@ -161,6 +162,7 @@
           </div>
           <div class="company-tools">
             <button class="quiet" (click)="exploreCompany(selected.id)">Website Intelligence</button>
+            <button class="quiet" (click)="postRecommendations(selected.id)">Post Recommendations</button>
             @if(opportunitiesVisible){<a [href]="'/opportunity-intelligence?company='+selected.id">Find opportunities →</a>}
           </div>
         </section>

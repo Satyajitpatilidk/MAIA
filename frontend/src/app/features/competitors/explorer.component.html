@@ -26,7 +26,7 @@
     @if (!collected.length && tab==='Explorer') {
       <section>
         <h2>Start with one landing page</h2>
-        <p>Review the starting URL. Links found on this page will wait for your approval.</p>
+        <p>Check the URL, approve the landing page and review the collected content. Each additional link needs your approval.</p>
         <div class="line">
           <input class="stretch" aria-label="Landing page" [(ngModel)]="startUrl" placeholder="https://example.com/" />
           @if (s.website) {
@@ -42,14 +42,21 @@
         }
       </section>
     }
-    <nav class="line">
-      @for (mode of modes; track mode) { <button [class.active]="tab===mode" (click)="switchTab(mode)">{{mode}}</button> }
+    <nav class="line" aria-label="Website Intelligence sections">
+      @for (mode of modes; track mode) {
+        @if (mode === 'Post Recommendations') {
+          <a routerLink="/post-recommendations" [queryParams]="{company:id}">{{mode}}</a>
+        } @else { <button [class.active]="tab===mode" [attr.aria-pressed]="tab===mode" (click)="switchTab(mode)">{{mode}}</button> }
+      }
     </nav>
     @if (tab==='Explorer' || tab==='Collected data') {
       <section>
         @if (tab==='Explorer') {
+          <details>
+            <summary>Collection settings{{direct ? ' · Direct HTTP enabled' : ''}}</summary>
           <p>PDFs use direct HTTP. Up to 5 MB and 50 pages of text per document.</p>
           <label><input type="checkbox" [(ngModel)]="direct"/> Use direct HTTP for this batch instead of Firecrawl</label>
+          </details>
           @if (collected.length) {
             <div class="line">
               <input class="stretch" placeholder="Add a full URL from this site" aria-label="Manual URL" [(ngModel)]="manual"/>
@@ -116,7 +123,7 @@
                 }
               }
               @for (v of p.versions; track v.id) {
-                <button [class.active]="version===v.id" (click)="open(p,v.id)">{{v.at*1000 | date:'medium'}} · {{v.provider}}</button>
+                <button [class.active]="version===v.id" [attr.aria-pressed]="version===v.id" (click)="open(p,v.id)">{{v.at*1000 | date:'medium'}} · {{v.provider}}</button>
                 @if (version===v.id && v.delta) {
                   <details open><summary>Changes since previous collection (up to ten lines each)</summary>
                     @for (line of v.delta.added; track $index) { <div class="good">+ {{line}}</div> }

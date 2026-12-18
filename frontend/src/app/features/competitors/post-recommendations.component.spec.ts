@@ -15,6 +15,7 @@ it('sends only selected sources after deliberate generation and renders the cite
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
+  fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
   fixture.componentRef.setInput('company','Us');
   fixture.detectChanges();
@@ -67,6 +68,7 @@ it('respects source choices across reloads and flags unavailable draft reference
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
+  fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
   fixture.componentRef.setInput('company','Us');
   fixture.detectChanges();
@@ -86,6 +88,7 @@ it('recovers an interrupted request without submitting another generation', asyn
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
+  fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
   fixture.componentRef.setInput('company','Us');
   fixture.detectChanges();

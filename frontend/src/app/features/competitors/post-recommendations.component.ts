@@ -1,9 +1,11 @@
-import { ChangeDetectorRef, Component, DestroyRef, Input, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, Input, OnInit, inject, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ApiService } from '../../core/api.service';
+
+import {BrandStudioComponent} from './brand-studio.component';
 
 interface Source {
   group:string; label:string; text:string; own:boolean; private:boolean; url:string;
@@ -30,11 +32,19 @@ interface Run {
 @Component({
   selector: 'app-post-recommendations',
   standalone: true,
-  imports: [FormsModule, DatePipe],
+  imports: [FormsModule, DatePipe, BrandStudioComponent],
   templateUrl: './post-recommendations.component.html',
   styleUrls: ['./explorer.component.scss','./post-recommendations.component.scss']
 })
 export class PostRecommendationsComponent implements OnInit {
+  private readonly studio = viewChild(BrandStudioComponent);
+
+  confirmCompanySwitch(): boolean {
+    return !this.studio()?.dirty ||
+      window.confirm('Discard unsaved company style guide edits and switch companies?');
+  }
+
+  @Input() standalonePage = false;
   @Input({required:true}) contextId!:string;
   @Input({required:true}) company!:string;
   private api = inject(ApiService);
@@ -42,8 +52,12 @@ export class PostRecommendationsComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   private get path() { return '/company-contexts/'+this.contextId+'/website-intelligence/posts'; }
   verdicts = {VERIFIED:'Verified', PARTIAL:'Partially supported', UNSUPPORTED:'Unsupported', OPINION:'Opinion or suggestion'};
+  brandMode = true;
+  studioMounted = false;
   platform = 'LinkedIn';
   goal = 'Teach potential customers how to solve a recurring problem and invite a conversation.';
+  suggestedTopic = '';
+  @Input('goal') set brief(value: string) { this.goal = this.suggestedTopic = value; }
   sources:Record<string,Source> = {};
   groups:{name:string; ids:string[]}[] = [];
   selected = new Set<string>();

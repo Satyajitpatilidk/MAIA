@@ -15,7 +15,8 @@ input,select,button{background:var(--misa-input-bg);color:inherit;border:1px sol
 button{cursor:pointer;font-weight:600}
 button:hover,.active,aside,.rank{background:var(--misa-accent-bg);color:var(--misa-accent-text)}
 button:disabled{opacity:.5;cursor:default}
-.primary,.primary:hover{margin-left:auto;background:#5946c6;color:white}
+.primary,.primary:hover{background:#5946c6;color:white}
+:host:not(app-brand-studio) .primary{margin-left:auto}
 .stretch,article>div{flex:1;min-width:140px}
 .goal,progress{width:100%;box-sizing:border-box;margin-top:7px}
 .rows{max-height:65vh;overflow:auto}
