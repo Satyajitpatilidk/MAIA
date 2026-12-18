@@ -4,6 +4,26 @@
 
 **Workspace:** `C:\Users\sp222\Desktop\marketing-intelligence-saas-phase2`
 
+## Account security and onboarding
+
+Super Admins can create a User or Admin in Administration → Users. MISA generates a single-use password valid for 24 hours by default. The administrator can choose 1, 6, 12 or 48 hours instead. Save the credentials before closing the window. Send a protected PDF and its opening password through separate channels.
+
+### First sign-in
+
+The temporary password works once. The recipient has up to ten minutes to set a personal password before the original expiry. Setup cannot open protected workspace pages. If setup is interrupted, issue new credentials from Account Security → Review → Password. After setup, sign in again and delete the handoff file.
+
+### Account monitoring
+
+Account Security shows setup status, the latest recorded login and active sessions. Existing means MISA has no earlier setup record. Review → Activity shows security events from the last 90 days. A PDF request does not establish receipt. Personal passwords are never displayed.
+
+### Access changes
+
+Revoke one session to sign out a device. Suspend blocks sign-in and ends sessions. Revoke access also invalidates the password. After offboarding, reactivate the account and issue fresh credentials before restoring access. These actions preserve company data. Users can change their own password and end sessions in My Profile.
+
+### Database release
+
+On 18 December 2026 the hosted PostgreSQL database advanced to r13_0020. A private restore rehearsal matched 4,887 rows across 85 tables. The application role can read and write both new tables. Existing users retain their passwords and must sign in again because earlier tokens lack a session ID.
+
 ## Hosted PostgreSQL and Geo Locator
 
 The hosted misa database advanced from r13_0018 to r13_0019 on 18 December 2026. The database doctor reported no pending migrations. The runtime role has SELECT, INSERT, UPDATE and DELETE on all four new tables. Compserv’s approved style guide remained at v2. The only change to previous row counts was one audit entry.

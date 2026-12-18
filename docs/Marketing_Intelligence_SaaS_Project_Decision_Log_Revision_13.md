@@ -3,7 +3,7 @@
 **Purpose:** Running record of project requirements, architectural decisions, agent responsibilities, workflow behavior, open questions, and changes discussed in chat.\
 **Last updated:** 18 December 2026\
 **Current architecture document:** `Marketing_Intelligence_SaaS_Architecture_Documentation_Revision_13.docx`\
-**Current build baseline:** MISA now supports multiple style guides per company and a private library of published posts. The hosted PostgreSQL database is at r13_0019. The original Revision 13 specification remains the design baseline. The implementation record at the end identifies what has shipped and what still needs live validation. See [section 28](#28-implementation-update-for-18-december-2026).
+**Current build baseline:** MISA now supports multiple style guides per company and a private library of published posts. The hosted PostgreSQL database is at r13_0020. Section 29 supersedes the earlier account provisioning and password rules. The original Revision 13 specification remains the design baseline. The implementation record at the end identifies what has shipped and what still needs live validation. See [section 28](#28-implementation-update-for-18-december-2026).
 
 ---
 
@@ -2634,3 +2634,23 @@ Geo Locator arrived in r13_0017. Traffic Intelligence followed in r13_0018. Loca
 The Upload .md file button now stays in place on hover. A shared layout rule had moved it across the card. Browser checks covered pointer and keyboard activation at 90%, 100% and 125% zoom.
 
 The next pilot should compare imported metrics with the original platform export and measure cost per accepted draft. Keep the current guide and default selection unchanged during that check.
+
+## 29. Account security and onboarding
+
+Super Admins can create a User or Admin in Administration → Users. MISA generates a single-use password valid for 24 hours by default. The administrator can choose 1, 6, 12 or 48 hours instead. Save the credentials before closing the window. Send a protected PDF and its opening password through separate channels.
+
+### First sign-in
+
+The temporary password works once. The recipient has up to ten minutes to set a personal password before the original expiry. Setup cannot open protected workspace pages. If setup is interrupted, issue new credentials from Account Security → Review → Password. After setup, sign in again and delete the handoff file.
+
+### Account monitoring
+
+Account Security shows setup status, the latest recorded login and active sessions. Existing means MISA has no earlier setup record. Review → Activity shows security events from the last 90 days. A PDF request does not establish receipt. Personal passwords are never displayed.
+
+### Access changes
+
+Revoke one session to sign out a device. Suspend blocks sign-in and ends sessions. Revoke access also invalidates the password. After offboarding, reactivate the account and issue fresh credentials before restoring access. These actions preserve company data. Users can change their own password and end sessions in My Profile.
+
+### Database release
+
+On 18 December 2026 the hosted PostgreSQL database advanced to r13_0020. A private restore rehearsal matched 4,887 rows across 85 tables. The application role can read and write both new tables. Existing users retain their passwords and must sign in again because earlier tokens lack a session ID.
