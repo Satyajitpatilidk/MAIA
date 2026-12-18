@@ -1,0 +1,601 @@
+<section aria-label="Published content">
+  <header>
+    <h3>{{ performance ? 'Performance' : 'Our posts' }} · {{ filtered.length }}</h3>
+    @if (panel) {
+      <button (click)="start(''); clearLink.emit()">Back to library</button>
+    } @else {
+      <button (click)="refresh()">Refresh</button>
+      <button (click)="connections()">Accounts</button
+      ><button (click)="openImport()">Import</button>
+      <button class="action" (click)="edit()">+ Add post</button>
+    }
+  </header>
+  @if (error) {
+    <p role="alert">{{ error }}</p>
+  }
+  @if (busy || message) {
+    <p role="status">{{ busy ? 'Updating library…' : message }}</p>
+  }
+  <fieldset [disabled]="busy">
+    @if (panel === 'Edit') {
+      <h4>{{ current ? 'Edit published post' : 'Record a published post' }}</h4>
+      <form (ngSubmit)="save()" ngNativeValidate>
+        <div class="controls">
+          <label
+            >Platform<select
+              name="platform"
+              [(ngModel)]="form.platform"
+              (ngModelChange)="form.format = 'static'"
+              [disabled]="!!form.idea_id || !!current"
+            >
+              @for (k of ['linkedin', 'instagram']; track k) {
+                <option>{{ k }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Account<input
+              required
+              name="account"
+              [readonly]="!!current"
+              maxlength="150"
+              [(ngModel)]="form.account"
+          /></label>
+          <label
+            >Format<select name="format" [(ngModel)]="form.format">
+              @for (k of formats[form.platform]; track k) {
+                <option [value]="k">{{ k === 'static' ? 'Photo' : k }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Published · local time<input
+              type="datetime-local"
+              step="1"
+              required
+              name="date"
+              [(ngModel)]="form.published_at"
+          /></label>
+          <label
+            >Style guide version<select
+              name="version"
+              [(ngModel)]="form.version_id"
+              [disabled]="!!form.idea_id"
+            >
+              <option [ngValue]="null">Unlinked</option>
+              @for (v of versions; track v.id) {
+                <option [ngValue]="v.id">{{ v.name }} v{{ v.version_number }}</option>
+              }
+            </select></label
+          >
+        </div>
+        @if (form.idea_id) {
+          <p>Linked to the original recommendation. Enter the copy that went live.</p>
+        }
+        <p>
+          Enter a platform post ID or HTTPS permalink. Use the same account spelling on every
+          import.
+        </p>
+        <div class="controls">
+          @for (k of content; track k) {
+            <label [class.full]="k === 'caption'"
+              >{{ k === 'external_id' ? 'Platform post ID' : (k | titlecase) }}
+              @if (k === 'caption') {
+                <textarea rows="5" name="caption" [(ngModel)]="form.caption"></textarea>
+              } @else {
+                <input [name]="k" [(ngModel)]="form[k]" />
+              }
+            </label>
+          }
+        </div>
+        <button class="action">Save post</button>
+      </form>
+    } @else if (panel === 'Detail' && current) {
+      <h4>
+        {{ current.account }} · {{ current.published_at | date: 'medium' }} · Revision
+        {{ current.revision }}
+      </h4>
+      <div class="bar">
+        @if (!current.archived) {
+          <button (click)="edit(current)">Edit post</button
+          ><button class="action" (click)="observation(current)">Add snapshot</button>
+        }
+        <button (click)="archive(current)">{{ current.archived ? 'Restore' : 'Archive' }}</button>
+        @if (current.url) {
+          <a [href]="current.url" target="_blank" rel="noopener noreferrer">Open original</a>
+        }
+      </div>
+      @for (k of content; track k) {
+        @if (current[k]) {
+          <p>
+            <strong>{{ k | titlecase }}</strong> · {{ current[k] }}
+          </p>
+        }
+      }
+      <p>
+        {{ current.guide || 'Unlinked' }} {{ current.version ? 'v' + current.version : '' }}
+        {{ current.idea_title }}
+        {{ current.score != null ? ' · Quality ' + current.score + '/100' : '' }}
+      </p>
+      <div class="cards">
+        @for (a of current.assets; track a.id) {
+          <article>
+            @if (images[a.id]) {
+              @if (a.kind === 'image') {
+                <img [src]="images[a.id]" [alt]="a.alt" />
+              } @else {
+                <video controls [src]="images[a.id]"></video>
+              }
+            } @else {
+              <button (click)="show(a)">View {{ a.kind }} {{ $index + 1 }}</button>
+            }
+            <p>{{ a.alt }} {{ a.width ? a.width + ' × ' + a.height : '' }}</p>
+            <p>{{ a.transcript }}</p>
+          </article>
+        }
+      </div>
+      @if (!current.archived) {
+        <details>
+          <summary>Add images or videos</summary>
+          <label>Description<input [(ngModel)]="alt" /></label
+          ><label>Transcript<textarea [(ngModel)]="transcript"></textarea></label>
+          <label
+            >Upload in display order<input
+              #files
+              type="file"
+              multiple
+              accept="image/*,video/*"
+              (change)="upload(files)"
+          /></label>
+        </details>
+      }
+      <h4>Measurement history</h4>
+      @for (s of current.snapshots; track s.id) {
+        <article>
+          {{ s.observed_at | date: 'medium' }} · {{ s.scope }} · {{ s.source }}
+          <div class="bar">
+            @for (k of metrics; track k) {
+              @if (s.metrics[k] != null) {
+                <span
+                  >{{ k }} <b>{{ s.metrics[k] }}</b></span
+                >
+              }
+            }
+          </div>
+          @if (!current.archived) {
+            <button (click)="observation(current, s)">Correct</button>
+          }
+        </article>
+      } @empty {
+        <p>No measurements recorded.</p>
+      }
+      @for (v of history; track $index) {
+        <details>
+          <summary>Before {{ v.at | date: 'medium' }}</summary>
+          <pre>{{ v.details | json }}</pre>
+        </details>
+      }
+    } @else if (panel === 'Snapshot') {
+      <h4>Cumulative metrics · {{ current.account }}</h4>
+      <p>
+        Leave unavailable values blank. Record totals since publication. Use seconds for average
+        watch time and 0–100 for completion.
+      </p>
+      <details>
+        <summary>Read an insights screenshot</summary>
+        <p>Choosing an image sends it to Gemini for extraction. Check the results before saving.</p>
+        <input
+          #shot
+          type="file"
+          aria-label="Insights screenshot"
+          accept="image/*"
+          (change)="upload(shot, true)"
+        />
+      </details>
+      <form (ngSubmit)="saveSnapshot()" ngNativeValidate>
+        <div class="controls">
+          <label
+            >Measured · local time<input
+              name="observed"
+              type="datetime-local"
+              step="1"
+              required
+              [(ngModel)]="snap.observed_at"
+          /></label>
+          <label
+            >Distribution<select name="scope" [(ngModel)]="snap.scope">
+              @for (k of scopes; track k) {
+                <option>{{ k }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Currency<input
+              name="currency"
+              pattern="[A-Z]{3}"
+              placeholder="INR"
+              [(ngModel)]="snap.currency"
+          /></label>
+          @for (k of metrics; track k) {
+            <label
+              >{{ k | titlecase
+              }}<input
+                type="number"
+                min="0"
+                [attr.max]="k === 'completion' ? 100 : null"
+                [step]="['seconds', 'completion', 'spend', 'revenue'].includes(k) ? 'any' : 1"
+                [name]="k"
+                [(ngModel)]="snap.metrics[k]"
+            /></label>
+          }
+        </div>
+        <button class="action">Save measurement</button>
+      </form>
+    } @else if (panel === 'Connections') {
+      <h4>Read-only accounts</h4>
+      <p>
+        Sync one page of published posts and available metrics per request. Private media files can
+        be added separately.
+      </p>
+      @for (a of accounts; track a.key) {
+        <article>
+          <strong>{{ a.platform }} · {{ a.account }}</strong
+          >Last sync {{ (a.last | date: 'medium') || '—' }}
+          @if (a.connected) {
+            <button (click)="connect(a.key, 'sync')">Sync latest</button>
+            @if (a.more) {
+              <button (click)="connect(a.key, 'next')">Fetch older</button>
+            }
+            <button (click)="connect(a.key, 'disconnect')">Disconnect</button>
+          } @else {
+            <button (click)="connect(a.key, 'connect')">Connect read-only</button>
+          }
+        </article>
+      } @empty {
+        <p>No read-only grants configured. Use Import for CSV or Excel.</p>
+      }
+    } @else if (panel === 'Import') {
+      <h4>Import published posts</h4>
+      <button (click)="template()">Download CSV template</button>
+      <button (click)="importResearch()">Review company Instagram research</button>
+      <p>
+        Up to 500 rows. Use ISO dates, decimal points, cumulative metrics and a measurement time.
+        Map columns and preview before saving. No formulas.
+      </p>
+      <div class="controls">
+        <label
+          >UTC offset for dates without a zone<input [(ngModel)]="zone" (change)="inspect()"
+        /></label>
+        <label
+          >CSV or XLSX<input
+            type="file"
+            #csv
+            accept=".csv,.xlsx"
+            (change)="inspect(csv.files?.[0])"
+        /></label>
+      </div>
+      @if (preview) {
+        @if (preview.headers.length) {
+          <details>
+            <summary>Map columns</summary>
+            <div class="controls">
+              @for (k of preview.headers; track k) {
+                <label
+                  >{{ k
+                  }}<select [(ngModel)]="mapping[k]" (ngModelChange)="preview.rows = []">
+                    <option value="">Ignore</option>
+                    @for (field of preview.columns; track field) {
+                      <option>{{ field }}</option>
+                    }
+                  </select></label
+                >
+              }
+            </div>
+            <button (click)="inspect()">Refresh preview</button>
+          </details>
+        }
+        <div class="scroll">
+          @for (row of preview.rows; track row.row) {
+            <label
+              ><input
+                type="checkbox"
+                [(ngModel)]="row.checked"
+                [disabled]="!['create', 'append', 'retry', 'review'].includes(row.action)"
+              />
+              Row {{ row.row }} · {{ row.action }} · {{ row.entry?.account }}
+              {{ row.entry?.external_id }} {{ row.entry?.published_at }}
+              {{ row.entry?.caption | slice: 0 : 90 }} {{ row.error }}</label
+            >
+          }
+        </div>
+        <button class="action" (click)="importNow()">Import selected rows</button>
+      }
+      @if (result) {
+        <p>
+          {{ result.created }} created · {{ result.added }} snapshots appended ·
+          {{ result.errors.length }} errors
+        </p>
+      }
+      <details>
+        <summary>Recent imports</summary>
+        @for (b of batches; track b.batch) {
+          <p>
+            {{ b.at | date: 'medium' }} · {{ b.created }} posts · {{ b.added }} snapshots
+            <button [disabled]="b.reversed" (click)="reverse(b.batch)">
+              {{ b.reversed ? 'Reversed' : 'Reverse batch' }}
+            </button>
+          </p>
+        }
+      </details>
+    } @else {
+      <div class="controls">
+        <label
+          >Search<input
+            type="search"
+            [(ngModel)]="filter.q"
+            (input)="apply()"
+            placeholder="Caption, account or ID"
+        /></label>
+        @for (k of ['platform', 'format', 'account']; track k) {
+          <label
+            >{{ k | titlecase
+            }}<select [(ngModel)]="filter[k]" (change)="apply()">
+              <option value="">All</option>
+              @for (v of options(k); track v) {
+                <option [value]="v">{{ v === 'static' ? 'Photo' : v }}</option>
+              }
+            </select></label
+          >
+        }
+        <label
+          >Measurement age<select [(ngModel)]="hours" (ngModelChange)="apply()">
+            <option [ngValue]="0">Latest</option>
+            @for (n of [24, 48, 168, 720]; track n) {
+              <option [ngValue]="n">{{ n < 72 ? n + ' hours' : n / 24 + ' days' }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Distribution<select [(ngModel)]="distribution" (change)="apply()">
+            <option value="">All</option>
+            @for (k of scopes; track k) {
+              <option>{{ k }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Metric<select [(ngModel)]="metric" (change)="apply()">
+            @for (k of measures; track k) {
+              <option>{{ k }}</option>
+            }
+          </select></label
+        >
+      </div>
+      <details>
+        <summary>More filters and sorting</summary>
+        <div class="controls">
+          @for (k of ['campaign', 'pillar', 'objective']; track k) {
+            <label
+              >{{ k | titlecase
+              }}<select [(ngModel)]="filter[k]" (change)="apply()">
+                <option value="">All</option>
+                @for (v of options(k); track v) {
+                  <option>{{ v }}</option>
+                }
+              </select></label
+            >
+          }
+          <label
+            >Style guide<select [(ngModel)]="filter.guide_id" (change)="apply()">
+              <option value="">All</option>
+              @for (g of guides; track g.id) {
+                <option [value]="g.id">{{ g.name }}</option>
+              }
+            </select></label
+          >
+          <label>From<input type="date" [(ngModel)]="filter.from" (change)="apply()" /></label
+          ><label>Through<input type="date" [(ngModel)]="filter.to" (change)="apply()" /></label>
+          <label
+            ><input type="checkbox" [(ngModel)]="showMissing" (change)="apply()" />Missing
+            metric</label
+          >
+          <label
+            ><input type="checkbox" [(ngModel)]="oldest" (change)="apply()" />Oldest first</label
+          >
+          <label
+            ><input type="checkbox" [(ngModel)]="archived" (change)="refresh()" />Archived
+            only</label
+          >
+        </div>
+      </details>
+      @if (performance) {
+        <label
+          >Group by<select [(ngModel)]="group" (change)="apply()">
+            @for (
+              k of ['format', 'style', 'version', 'pillar', 'campaign', 'day', 'hour'];
+              track k
+            ) {
+              <option>{{ k }}</option>
+            }
+          </select></label
+        >
+        <p>
+          Median and range · {{ metric }}. Under 10 observations is descriptive only. Missing values
+          are excluded. Checkpoints accept up to 10% earlier. Latest measurements may have different
+          ages.
+        </p>
+        <details>
+          <summary>How rates are calculated</summary>
+          <p>
+            Interaction % = 100 · (reactions + comments + shares) / impressions. Save % uses saves /
+            reach. Lead % uses leads / clicks. Missing inputs or zero denominators have no rate.
+          </p>
+        </details>
+        <div class="cards">
+          @for (s of stats; track s.name) {
+            <article>
+              {{ s.name }}
+              @if (s.median != null) {
+                <progress
+                  [attr.aria-label]="metric + ' median'"
+                  [value]="s.median"
+                  [max]="peak"
+                ></progress>
+              }
+              <h3>{{ (s.median | number: '1.0-2') ?? '—' }}</h3>
+              {{ s.n }} of {{ s.total }} measured · {{ s.min ?? '—' }} to {{ s.max ?? '—' }}
+              @if (s.n < 10) {
+                <p>Small sample</p>
+              }
+            </article>
+          }
+        </div>
+      }
+      <div class="bar">
+        @for (m of ['Grid', 'Table', 'Calendar']; track m) {
+          <button [attr.aria-pressed]="mode === m" (click)="mode = m">{{ m }}</button>
+        }
+      </div>
+      @if (selected.length) {
+        <div class="bar">
+          <b>{{ selected.length }} selected</b><button (click)="selected = []">Clear</button>
+          @if (guide && !guide.archived && !archived) {
+            <label><input type="checkbox" [(ngModel)]="includeMedia" />Include media</label
+            ><button (click)="source()">Review for style research · {{ guide.name }}</button>
+          }
+        </div>
+        @if (selected.length >= 2 && selected.length <= 4) {
+          <h4>Compare selected posts</h4>
+          @if (!compatible) {
+            <p>
+              Different or incomplete conditions. Match account, platform, objective, distribution
+              and checkpoint before drawing conclusions.
+            </p>
+          }
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Metric</th>
+                  @for (p of selected; track p.id) {
+                    <th>
+                      {{ p.account }} · {{ p.external_id || p.url }} · {{ p.format }} ·
+                      {{ p.guide || 'Unlinked' }} {{ p.version }}
+                    </th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th>Published</th>
+                  @for (p of selected; track p.id) {
+                    <td>{{ p.published_at | date: 'medium' }} · {{ p.objective }}</td>
+                  }
+                </tr>
+                <tr>
+                  <th>Measured</th>
+                  @for (p of selected; track p.id) {
+                    <td>
+                      {{ sample(p)?.observed_at | date: 'medium' }} {{ sample(p)?.scope }}
+                      {{ sample(p)?.currency }}
+                    </td>
+                  }
+                </tr>
+                <tr>
+                  <th>Creative</th>
+                  @for (p of selected; track p.id) {
+                    <td>
+                      @if (p.assets[0]; as a) {
+                        @if (images[a.id] && a.kind === 'image') {
+                          <img [src]="images[a.id]" [alt]="a.alt" />
+                        } @else {
+                          <button (click)="detail(p)">Inspect media</button>
+                        }
+                      }
+                    </td>
+                  }
+                </tr>
+                <tr>
+                  <th>Idea quality</th>
+                  @for (p of selected; track p.id) {
+                    <td>{{ p.score ?? '—' }}</td>
+                  }
+                </tr>
+                <tr>
+                  <th>Hook</th>
+                  @for (p of selected; track p.id) {
+                    <td>{{ p.hook || p.caption | slice: 0 : 120 }}</td>
+                  }
+                </tr>
+                @for (k of measures; track k) {
+                  <tr>
+                    <th>{{ k }}</th>
+                    @for (p of selected; track p.id) {
+                      <td>{{ (value(p, k) | number: '1.0-2') ?? '—' }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else if (selected.length > 4) {
+          <p>Choose 2–4 posts to compare or up to 20 for research.</p>
+        }
+      }
+      <div [class.cards]="mode === 'Grid'">
+        @for (p of visible; track p.id) {
+          @if (
+            mode === 'Calendar' &&
+            (!$index || (visible[$index - 1].published_at | date) !== (p.published_at | date))
+          ) {
+            <h4>{{ p.published_at | date: 'fullDate' }}</h4>
+          }
+          <article [class.row]="mode !== 'Grid'">
+            <label
+              ><input
+                type="checkbox"
+                [checked]="selected.includes(p)"
+                [disabled]="selected.length >= 20 && !selected.includes(p)"
+                (change)="toggle(p)"
+              />
+              {{ p.account }} · {{ p.platform }}</label
+            >
+            @if (mode === 'Grid' && p.assets[0]; as a) {
+              @if (images[a.id]) {
+                @if (a.kind === 'image') {
+                  <img [src]="images[a.id]" [alt]="a.alt" />
+                } @else {
+                  <video controls [src]="images[a.id]"></video>
+                }
+              } @else {
+                <button (postPreview)="a.kind === 'image' && show(a)" (click)="show(a)">
+                  Preview {{ a.kind }}
+                </button>
+              }
+            }
+            <small
+              >{{ p.published_at | date: 'medium' }} ·
+              {{ p.format === 'static' ? 'Photo' : p.format }}</small
+            >
+            <p>{{ p.caption || p.external_id || p.url | slice: 0 : 110 }}</p>
+            <strong>{{ metric }} · {{ (value(p) | number: '1.0-2') ?? '—' }}</strong>
+            <button (click)="detail(p)">Details</button>
+          </article>
+        } @empty {
+          <p>No posts match these filters. Add a post or import a spreadsheet.</p>
+        }
+      </div>
+      @if (pages > 1) {
+        <nav class="bar" aria-label="Publication pages">
+          <button [disabled]="page === 1" (click)="page = page - 1">Previous</button>
+          @for (n of numbers; track n) {
+            <button [attr.aria-current]="page === n ? 'page' : null" (click)="page = n">
+              {{ n }}
+            </button>
+          }
+          <button [disabled]="page >= pages" (click)="page = page + 1">Next</button>
+        </nav>
+      }
+    }
+  </fieldset>
+</section>

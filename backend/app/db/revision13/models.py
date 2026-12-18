@@ -2118,3 +2118,14 @@ from .geo_v17 import define as define_geo_tables
 from .traffic_v18 import define as define_traffic_table
 geo_runs, geo_results, geo_visits, geo_overrides, geo_predictions = define_geo_tables(Revision13Base.metadata)
 geo_traffic = define_traffic_table(Revision13Base.metadata)
+
+from .publications_v19 import define as define_publications
+_publications=define_publications(Revision13Base.metadata)
+class Publication(Revision13Base):
+    __table__=_publications[0]
+class PostObservation(Revision13Base):
+    __table__=_publications[1]
+class PostMedia(Revision13Base):
+    __table__=_publications[2]
+class PostRecord(Revision13Base):
+    __table__=_publications[3]

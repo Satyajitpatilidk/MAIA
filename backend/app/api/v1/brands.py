@@ -474,7 +474,7 @@ def retry(jid: ID, user: User, db: DB, tasks: BackgroundTasks):
 
 
 class Generate(Request):
-    use_performance: Literal[False] = False
+    use_performance: bool = False
     stage: Literal["concept", "draft"] = "draft"
     format: str = Field("mixed", min_length=1, max_length=40)
     objective: str = Field("", max_length=240)
@@ -643,6 +643,9 @@ def generate(pid: ID, body: Generate, user: User, db: DB):
     if body.action == "another" and not any(i["id"] == str(body.parent_id) for i in previous):
         previous.insert(0, parent)
     history = []
+    if body.use_performance and refined:
+        from .publications import performance
+        history = performance(db, p.company_context_id, user, p, body.platform, body.objective)
     meta = dict(
         history=history, use_performance=body.use_performance, cutoff=utc_now().isoformat(),
         sources=list(sources),

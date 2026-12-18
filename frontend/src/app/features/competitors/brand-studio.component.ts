@@ -10,12 +10,13 @@ import {
 import { FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { firstValueFrom } from 'rxjs';
+import { OurPostsComponent } from './our-posts.component';
 import { ApiService } from '../../core/api.service';
 
 @Component({
   selector: 'app-brand-studio',
   standalone: true,
-  imports: [FormsModule, CommonModule],
+  imports: [FormsModule, CommonModule, OurPostsComponent],
   templateUrl: './brand-studio.component.html',
   styleUrls: [
     './explorer.component.scss',

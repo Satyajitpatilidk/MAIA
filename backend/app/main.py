@@ -123,6 +123,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     from app.api.v1 import geo
     application.include_router(geo.router)
     application.include_router(brands.router)
+    from app.api.v1 import publications
+    application.include_router(publications.router)
     application.include_router(opportunities.router)
 
     return application

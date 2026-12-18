@@ -1,7 +1,7 @@
 <fieldset [disabled]="busy">
   <nav class="views" aria-label="Post recommendations views">
     @for (
-      t of ['Generate ideas', 'Company Style Guide', 'Saved ideas'];
+      t of ['Generate ideas', 'Company Style Guide', 'Our posts', 'Performance', 'Saved ideas'];
       track t
     ) {
       <button [class.active]="tab === t" [attr.aria-pressed]="tab === t" (click)="tab = t">
@@ -513,6 +513,17 @@
       <pre class="scroll">{{ inventory | json }}</pre>
     }
   }
+  @if (tab === 'Our posts' || tab === 'Performance') {
+    <app-our-posts
+      [company]="contextId"
+      [guides]="brands"
+      [guide]="profile"
+      [performance]="tab === 'Performance'"
+      [linked]="linkedIdea"
+      (clearLink)="linkedIdea = null"
+      (research)="researchPosts($event)"
+    />
+  }
   @if (tab === 'Generate ideas') {
     @if (!approved) {
       <h4>Approve your company style before generating ideas</h4>
@@ -626,7 +637,11 @@
           publishing are separate.
         </p>
       } @else {
-
+        <label><input type="checkbox" [(ngModel)]="usePerformance" /> Use past performance</label>
+        <p>
+          Optional · organic seven-day results, at least 10 matching posts per account and format.
+          Otherwise only the current brief is used.
+        </p>
         <p>Gemini uses your approved guide and checks the copy separately. Nothing is published.</p>
       }
       <div class="line generate">
