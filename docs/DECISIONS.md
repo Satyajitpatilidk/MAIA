@@ -1,5 +1,13 @@
 # Revision 13 Project Decisions
 
+## Geo Locator · 17 December 2026
+
+Geo Locator will use database-neutral SQLAlchemy models and the active Revision 13 Alembic chain targeting PostgreSQL, with SQLite for isolated tests. Project-wide database migration and changes to existing database compatibility remain separate work. Geo Locator introduces no SQL Server-specific dependencies.
+
+## Opportunity Intelligence · 15 December 2026
+
+Use the [implementation plan](OPPORTUNITY-INTELLIGENCE.md) as the delivery checklist. Keep opportunity discovery separate from competitor discovery. The first increment uses one versioned configuration per owned company and one lead per provider content ID within that company. Use the authenticated API, opt-in read-only providers and explicit coverage warnings. AI source suggestions require user action. Keep the lexical baseline when optional evidence-checked AI analysis is disabled. Store campaign snapshots and run checkpoints separately in r13_0015. Bind approval to the sender, lead, message and evidence. Publishing and recurring deployment are disabled until configured. Run reports aggregate discovery data independently because the existing research report schema requires a real research job and iteration.
+
 ## Confirmed
 
 - Product name: **MISA**
@@ -61,3 +69,15 @@
 ## Website Intelligence Explorer plan
 
 13 December 2026. Start with one approved landing page. Save discovered links locally and require explicit selection and approval for each deeper batch. Use PostgreSQL for account, competitor and permission checks. Keep page history in local SQLite. Review Gemini suggestions against source quotes before updating a profile. See the [crawler plan](WEB-CRAWLER-REFINEMENT.md).
+
+## Brand Intelligence · 16 December 2026
+
+Extend Post Recommendations with a separate approved-profile mode and preserve evidence-only drafts. Store multiple private brands per Company Context. Keep customer Markdown and media in local private storage with owner-scoped metadata in the main application database. Approval creates a snapshot. Only the current approved version can drive new ideas. Editing creates a draft. Generation records the reference version and hash.
+
+Use separate versioned analyzer, LinkedIn and Instagram prompts. Treat uploads and profiles as data. Full visuals supply captions and engagement. Quantize only a user-confirmed content region. Use FFmpeg for probing and sampling. Exclude audio. Keep claim verification and current customer proof permissions independent of profile approval. Require human review before public-copy export. See [Brand Intelligence](BRAND-INTELLIGENCE.md).
+
+## Post Recommendations workspace, 16 December 2026
+
+Post Recommendations has its own sidebar entry below Opportunity Intelligence and a dedicated /post-recommendations route. The Company Context and Web Crawler shortcuts pass the company ID. Resolve it against the signed-in account’s companies and keep drafts and evidence separate when switching.
+
+Use the label Company Style Guide. Use the selected company name automatically on the first save or upload. Opening the page must never create a record. Retain existing guides and the older source-based workflow under Other drafts and source tools. Keep LinkedIn and Instagram as separate creative choices.

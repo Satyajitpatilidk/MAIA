@@ -1,14 +1,44 @@
 # Codex handoff — MISA
 
-**Updated:** 14 December 2026
+**Updated:** 18 December 2026
 
 **Workspace:** `C:\Users\sp222\Desktop\marketing-intelligence-saas-phase2`
+
+## Hosted PostgreSQL and Geo Locator
+
+The hosted misa database advanced from r13_0018 to r13_0019 on 18 December 2026. The database doctor reported no pending migrations. The runtime role has SELECT, INSERT, UPDATE and DELETE on all four new tables. Compserv’s approved style guide remained at v2. The only change to previous row counts was one audit entry.
+
+An isolated PostgreSQL restore using PGlite matched all 4,883 rows across 81 tables. The rehearsal applied, rolled back and reapplied the new schema. The logical backup excludes server roles and grants. See docs/hostinger-postgresql-operations.md for the verification record and restore precautions.
+
+Geo Locator arrived in r13_0017. Traffic Intelligence followed in r13_0018. Location confidence and traffic classification answer different questions. A high-confidence location does not establish that a visitor is human. The reference log produced 886 location results and 3,140 estimated sessions. Of those sessions, 1,520 remained unknown.
+
+## Style Guides and recommendations
+
+Open Post Recommendations and choose Style Guides. Use New style guide for a separate style within the same company. To revise an existing style, select it first. Start the questionnaire, upload Markdown or analyze selected posts. Review the draft and approve it before generation. A new draft leaves the approved version active.
+
+In Generate ideas, choose the approved style, platform, format, objective and one to four concepts or full drafts. Expand a concept or revise one section in Saved ideas. MISA scores editorial quality out of 100 and checks factual claims separately. A high score cannot override claim review or approval before copying and export.
+
+The Upload .md file button now stays in place on hover. A shared layout rule had moved it across the card. Browser checks covered pointer and keyboard activation at 90%, 100% and 125% zoom.
+
+## Our posts and Performance
+
+After publishing, use Link published post in Saved ideas or Add post in Our posts. Enter the actual caption, account, platform ID or permalink and publication time. Attach ordered media in Details. For bulk entry, preview CSV or XLSX rows or review an existing company Instagram collection. Correct conflicts before importing.
+
+Record cumulative metrics with their measurement time and distribution. Leave unavailable fields blank. Performance compares two to four posts and shows group medians, ranges and sample sizes. Use comparable accounts, objectives, distribution and post ages. The 24-hour, 48-hour, 7-day and 30-day views accept observations up to 10% earlier than the target, never later.
+
+Use past performance is optional. MISA checks up to 500 recent active posts on the platform and uses organic seven-day observations for the same approved version and objective. Each account and format needs at least ten qualifying observations. If none qualify, generation uses the regular brief. These comparisons do not establish causation.
+
+## Integration limits and checks
+
+Manual entry and spreadsheet imports work without social credentials. Accounts uses separately provisioned read-only grants for Instagram and LinkedIn. Sync retrieves a page of posts and available metrics. Attach original media separately. No refresh schedule is installed automatically. See docs/BRAND-INTELLIGENCE-OPERATIONS.md for configuration and revocation.
+
+The frontend suite passed 141 tests. The focused backend run passed 118 tests with 15 skips. A later run passed all nine publication tests, including both provider fixtures. The production build passed with three size warnings. Chrome and Brave checks used simulated API responses. Live account permissions, sync coverage and predictive value remain unverified.
 
 ## Temporary LinkedIn storage (14 December 2026)
 
 Temporary LinkedIn storage is active by default on this backend. A local SQLite sidecar stores analysis metadata and results; screenshots stay in private local storage. Records and screenshots expire after seven days, with cleanup at startup and hourly while the API runs. PostgreSQL still verifies the signed-in owner and approved competitor. The local files belong to this backend only. See [storage, cleanup and migration](hostinger-postgresql-operations.md#temporary-linkedin-storage-14-december-2026) before changing storage modes or planning migration.
 
-## Current task status
+## Social research and competitor discovery
 
 Instagram collection and Social Post Analyst are implemented. Users can fetch recent posts, review suggested post types, select the posts they want, and run analysis on that exact saved selection. The new report separates caption evidence, buyer interpretation, and experiments.
 
@@ -48,13 +78,13 @@ Visible engagement is summarized only for groups with at least two posts of the 
 
 - **Competitor account discovery.** Full frontend suite: 60 passed; final agent-focused suite: 14 passed. Relevant backend suites: 49 passed, with 5 focused tests passing after an audit-log follow-up. Production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB). No live Exa search or Meta collection was performed.
 
-- **Latest post analysis checks.** 51 backend tests and 3 frontend tests passed. The frontend build passed with the existing `app.scss` budget warning. Tests covered evidence reuse, fabricated quotes, unsupported patterns, engagement grouping, and report rendering.
-- **Latest live checks.** The local API and frontend responded after restart. PostgreSQL on port `15432` was not listening at that time, so the database health check timed out. Gemini returned HTTP 503 on the synthetic prompt checks. A complete live report run remains unverified.
+- **Earlier post analysis checks.** 51 backend tests and 3 frontend tests passed. The frontend build passed with the existing `app.scss` budget warning. Tests covered evidence reuse, fabricated quotes, unsupported patterns, engagement grouping, and report rendering.
+- **Earlier connection checks.** The local API and frontend responded after restart. PostgreSQL on port `15432` was not listening at that time, so the database health check timed out. Gemini returned HTTP 503 on the synthetic prompt checks. A complete live report run remains unverified.
 - **Earlier checks.** The Graph API token screen passed 27 Instagram integration tests and 6 admin UI tests. An earlier full backend run had 181 passes, 18 skips, and one report export failure because Windows Application Control blocked `lxml`.
 
 ## Next useful steps
 
-1. Check the local database listener and API health, then rerun a small analysis when Gemini responds.
+1. With a test company, generate a concept, expand it, link a published post and record two observations. Reimport the same rows and verify that the post and snapshots are not duplicated.
 2. Fetch posts for an eligible professional account, select a few citable demos or customer proof posts, and confirm the report links only to the selected posts and proposes a measurable BWays content test.
 3. Verify a fresh Facebook Login callback if that connection path is needed. Keep credentials in ignored environment files. Check whether the previously exposed Gemini key has been rotated.
 4. When Exa is available, review suggestions for a known competitor and confirm the result links support the account before approval. Meta collection remains a separate, inactive step.
@@ -68,17 +98,21 @@ Visible engagement is summarized only for groups with at least two posts of the 
 - `backend/app/modules/competitors/discovery_provider.py` and `backend/app/api/v1/competitors.py` — public account search and owner-scoped suggestions endpoint.
 - `frontend/src/app/features/agents/agents.component.ts` and `competitor-directory.component.ts` — account review, manual fallback, and competitor-specific agent entry points.
 
+Guide and post routes live in backend/app/api/v1/brands.py and publications.py. The Angular components are brand-studio and our-posts under frontend/src/app/features/competitors. See docs/BRAND-INTELLIGENCE.md for the guide workflow.
+
 ## Run focused checks
 
 From `backend`:
 
 ```powershell
+.\venv\Scripts\python.exe -m pytest tests/test_brand.py tests/test_publications.py -q
 .\venv\Scripts\python.exe -m pytest tests/test_instagram_integration.py tests/test_research_orchestration.py tests/test_research_findings.py -q
 ```
 
 From `frontend`:
 
 ```powershell
+npm test -- --watch=false
 npm test -- --watch=false --include=src/app/features/research/post-analysis-report.component.spec.ts --include=src/app/features/research/instagram-review.component.spec.ts
 npm run build
 ```

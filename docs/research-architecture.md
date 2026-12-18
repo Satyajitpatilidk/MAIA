@@ -2,7 +2,9 @@
 
 ## Scope
 
-The Research Center creates owner-scoped research jobs from approved Company Context, competitors, sources and geographic/focus selections. It uses registered agent definitions and a LangGraph graph to execute persisted tasks.
+The Research Center creates private research jobs from approved company profiles, competitors, website sources, geographic scope and focus areas. Its four editable templates cover competitor comparisons, buyer research, pricing and content strategy. Templates set an objective and available focus areas. Users choose their own sources and confirm the plan before execution.
+
+The history cards filter jobs by status. Search matches the objective, current agent or provider. The discovery notice reports the configured provider mode. Review individual results for simulation labels and evidence.
 
 The standalone Agents page provides a direct run for a supported independent agent. Direct runs use the normal owner and scope checks and open in Research Details after dispatch.
 
@@ -78,7 +80,9 @@ Agent findings carry source references and evidence excerpts. Evidence is rechec
 
 ## Persistence
 
-Jobs, iterations, tasks, agent runs, findings, approvals and tool executions are application records. Graph state is stored separately through `RESEARCH_CHECKPOINT_URL`.
+Jobs, iterations, tasks, agent runs, findings, approvals and tool executions are application records. LangGraph stores graph state separately through `RESEARCH_CHECKPOINT_URL`.
+
+When LangGraph or its serializer cannot load in background mode, the local runner executes the same registered tasks sequentially. It uses committed task rows to resume work and writes progress snapshots to the existing research checkpoint table. Execution events identify the runner. A local iteration stays on that runner when resumed after an approval or pause. Celery requires the LangGraph dependencies. Neither runner changes discovery provider configuration or grants access to additional sources.
 
 The implemented checkpoint adapter is SQLite. In-memory checkpoints are rejected in production. The checkpoint file and application database are separate files/resources and must be included in operational backup planning.
 

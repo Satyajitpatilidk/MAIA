@@ -1,5 +1,19 @@
 # Hostinger PostgreSQL Operations
 
+## Published content upgrade (18 December 2026)
+
+The authorised r13_0019 migration added four tables. Private backup misa-pre-0019-20261218T051526Z.sql.gz contains logical application schema and data, with a separate verification JSON. Windows application control blocked the native clients. Restore verification used isolated PostgreSQL via PGlite, compared row digests for all 4,883 records in 81 tables, and exercised the new DDL forward, backward and forward. The logical archive excludes server roles and grants. Restore only in an empty isolated database and reapply deployment grants separately. The hosted doctor subsequently reported up_to_date. All four runtime privilege checks passed on each new table. Existing counts changed only for one audit event. The approved guide remained v2.
+
+## Traffic Intelligence upgrade (17 December 2026)
+
+The guarded upgrade from r13_0017 to r13_0018 completed on hosted PostgreSQL. The native archive and verification record in the private .misa-backups directory share the reference misa-hostinger-20261217T114029Z-61463638f1. The isolated restore matched the source revision and table counts. Upgrade, rollback and re-upgrade passed on the restored copy. The runtime role has SELECT, INSERT, UPDATE and DELETE privileges on misa_geo_traffic. The doctor reported up_to_date with no missing tables or pending migrations.
+
+## Geo Locator upgrade (17 December 2026)
+
+The authorized migration from r13_0016 to r13_0017 completed on hosted PostgreSQL 14.25. The doctor reported up_to_date with no pending revisions. The runtime role has SELECT, INSERT, UPDATE and DELETE on all five new Geo Locator tables. The only change to the previous 75 table counts was one additional audit event.
+
+The PostgreSQL 14.25 native dump and verification record are in the private .misa-backups directory under misa-pre-0017-20261217T081410Z. Windows Application Control blocked local PostgreSQL 14.25 initialization. An isolated PostgreSQL 18.6 restore of the original archive matched the source revision and all 75 counts. The five-table schema rehearsal was rolled back. The temporary database was dropped, its server stopped and the rehearsal folder moved to the Recycle Bin.
+
 ## Verified connection (12 December 2026)
 
 The development workstation is connected to the Hostinger cloud PostgreSQL server through an SSH local forward:
@@ -15,11 +29,23 @@ The live server reported PostgreSQL `14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)`. The
 
 This check used the configured connection and a read-only query for `current_database()`, server address, port, and version. It did not print or record connection credentials.
 
-## Current schema state
+## Verified schema state (16 December 2026)
 
-At the time of verification, `misa_alembic_version` contained `r13_0012`. Migration `r13_0013` adds the owner-private competitor LinkedIn screenshot-analysis records and index. The database doctor reported this table as missing and `r13_0013` as pending.
+The guarded migration upgraded the hosted misa database from r13_0015 to r13_0016. PostgreSQL remains at 14.25. The post-upgrade doctor reported no pending revisions. All seven new brand tables were readable by the runtime role and had SELECT, INSERT, UPDATE and DELETE privileges. The existing 68 table counts were unchanged except for one added audit event.
 
-The migration has **not** been applied. Applying it will change the Hostinger database reached through the SSH tunnel.
+The native pre-upgrade dump and its verification record are in the private .misa-backups directory. Restore rehearsal used an isolated PostgreSQL 18.6 instance. Its restore SQL omitted 46 unsupported pg_attver column settings. The original dump was preserved. All 68 restored table counts and the source revision matched, and the new schema was rehearsed in a rolled-back transaction. This was a cross-version rehearsal. The temporary database was dropped and the instance stopped.
+
+### Test database cleanup
+
+The hosted server listed no MISA test databases. The local restore database was dropped and the temporary server stopped. The rehearsal directory and 68 disposable SQLite files from pytest run 288 were moved to the Windows Recycle Bin. A follow-up scan found zero database files under the pytest directory. The original backup and its verification record remain in `.misa-backups/`.
+
+Keep `backend/local.db`, `research_checkpoints.sqlite3` and the website and LinkedIn stores under `backend/storage_data/`. These files contain legacy application records or retained working data.
+
+## Verified schema state (15 December 2026)
+
+The hosted `misa` database was upgraded from `r13_0012` to `r13_0015` in one transaction under the migration lock. The operator explicitly requested a direct upgrade without backup or restore rehearsal. The audit log records `database.direct_upgrade`. This exception did not change the standard migration procedure.
+
+Post-commit checks confirmed no pending revisions, the expected application schema, runtime data permissions on all five new tables, unchanged user/company/competitor counts, and a healthy API. The upgrade did not change the LinkedIn storage setting or transfer temporary screenshots.
 
 ## Temporary LinkedIn storage (14 December 2026)
 
@@ -27,7 +53,7 @@ Temporary LinkedIn storage is active by default on this backend. Screenshots sta
 
 Records disappear from history, image access and new recommendation briefs seven days after creation. Cleanup runs at startup and hourly while the API runs. The files survive API restarts and belong to this backend only. The retention period applies to LinkedIn analysis records and their screenshots. Separately saved drafts and provider-side data have their own lifecycles.
 
-For permanent storage, first verify the backup and isolated restore, apply `r13_0013`, and transfer and verify any still-needed records and image references. Handle the private screenshot files separately. Switch `LINKEDIN_STORAGE` from `temporary` to `database` only after verification. Switching modes does not transfer records or expire the retired local store automatically.
+For permanent storage, confirm the destination schema includes `r13_0013` or later, then transfer and verify any still-needed records and image references. Handle the private screenshot files separately. Switch `LINKEDIN_STORAGE` from `temporary` to `database` only after verification. Switching modes does not transfer records or expire the retired local store automatically.
 
 ## Required backup and restore verification
 
@@ -53,17 +79,8 @@ The repository migration workflow requires a native backup and a successful rest
    .\venv\Scripts\python.exe -m app.cli db doctor
    ```
 
-The final doctor should report revision `r13_0013` and no missing expected application tables. The migration command validates the MISA database target, uses a migration lock, and records the supplied backup/restore verification in the audit log. Keep the SSH tunnel active for the entire doctor and migration sequence. See [MISA setup](../README-MISA.md) and [database operations](local-phase1-databases.md) for the general deployment workflow.
+The final doctor should report revision `r13_0019` and no missing expected application tables. The migration command validates the MISA database target, uses a migration lock, and records the supplied backup/restore verification in the audit log. Keep the SSH tunnel active for the entire doctor and migration sequence. See [MISA setup](../README-MISA.md) and [database operations](local-phase1-databases.md) for the general deployment workflow.
 
-### One-off native backup and restore helper
+### Compatibility of the historical backup helper
 
-The repository includes [hostinger_migration_backup_check.py](../backend/scripts/hostinger_migration_backup_check.py) for an operator who has PostgreSQL client tools and a separate empty restore-test database. It takes a custom-format `pg_dump` archive, checks the archive, restores it into the test database without dropping objects, and verifies the restored schema revision. It does not create the restore database, access the Hostinger panel, or migrate the live database.
-
-The current `misa_migrator` role does not have `CREATEDB`, so create the separate test database through an authorized Hostinger/PostgreSQL administration path first. Install PostgreSQL client tools providing `pg_dump` and `pg_restore`. From `backend`, set the restore-test connection URL without printing it, then run:
-
-```powershell
-$env:MISA_RESTORE_TEST_DATABASE_URL = "<connection URL for empty misa_restore_test database>"
-.\venv\Scripts\python.exe .\scripts\hostinger_migration_backup_check.py --verified-by "<verifier name>"
-```
-
-By default the helper stores the backup and verification record under the operating system's temporary directory. Keep the archive private and retain it in the approved backup location before cleanup. On success, it prints the four non-secret migration evidence assignments; set those in the same PowerShell session before running `db migrate`. The current workstation did not have `pg_dump`/`pg_restore`, and a new SSH shell login was not available when this note was written, so this helper has not yet been executed against Hostinger.
+The [backup helper](../backend/scripts/hostinger_migration_backup_check.py) compares the restored revision and MISA table counts with the same PostgreSQL snapshot used by pg_dump. The migration account lacks `CREATEDB`, so use a separately provisioned, isolated restore target.
