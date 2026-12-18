@@ -54,3 +54,8 @@ node_modules/
 dist/
 build/
 .angular/
+*.[mM][mM][dD][bB]
+
+# Local browser captures and server logs
+/docs/ux-audit/
+/backend/uvicorn-test.*.log
