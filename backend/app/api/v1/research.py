@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from typing import Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
+import httpx
+from cryptography.fernet import InvalidToken
+from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query, Response, status
+from redis import RedisError
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import CurrentUserAccount
-from app.db.revision13.models import ResearchIteration, ResearchJob
+from app.core.config import get_settings
+from app.db.revision13.models import ResearchIteration, ResearchJob, ResearchTask
 from app.db.session import get_db
+from app.modules.research import reddit
 from app.modules.research.registry import AgentRegistry
 from app.modules.research.schemas import (
     BulkFindingReviewApplyRequest,
@@ -20,6 +26,7 @@ from app.modules.research.schemas import (
     CreateResearchRequest,
     FindingReviewRequest,
     InstagramAnalysisRequest,
+    RedditSelection,
     ReviewRequest,
     SetAgentAvailabilityRequest,
     TaskApprovalRequest,
@@ -58,6 +65,68 @@ router = APIRouter(prefix="/api/v1/research", tags=["Research Orchestration"])
 
 def _registry(db: Session) -> AgentRegistry:
     return AgentRegistry(db=db)
+
+
+def _preview_scope(db, actor, job_id, iteration_id):
+    job = load_research_job(db, job_id, actor)
+    raw = (job.context_snapshot or {}).get("reddit")
+    if not raw or not db.scalar(select(ResearchTask.id).join(
+        ResearchIteration, ResearchTask.iteration_id == ResearchIteration.id
+    ).where(ResearchIteration.research_job_id == job.id, ResearchTask.iteration_id == iteration_id,
+            ResearchTask.owner_user_id == actor.id, ResearchTask.agent_name == "reddit",
+            ResearchTask.status == "COMPLETED")):
+        raise HTTPException(404, "No completed Reddit collection for this iteration.")
+    return job, RedditSelection.model_validate(raw), reddit.preview_key(job, iteration_id)
+
+
+@router.post("/jobs/{job_id}/iterations/{iteration_id}/reddit", response_model=reddit.Preview)
+def preview_reddit(job_id: uuid.UUID, iteration_id: uuid.UUID, actor: CurrentUserAccount,
+                   response: Response, db: Session = Depends(get_db),
+                   post: str | None = Body(None, embed=True, pattern="^t3_[a-z0-9]{1,20}$")):
+    response.headers["Cache-Control"] = "private, no-store"
+    job, selection, key = _preview_scope(db, actor, job_id, iteration_id)
+    settings = get_settings()
+    try:
+        def active():
+            reddit.authorize(db, actor, job, selection, settings)
+        active()
+        cache = reddit.volatile(settings)
+        raw = cache.get(key)
+        if not raw:
+            raise HTTPException(410, "Reddit preview expired or cleared. Start a new iteration.")
+        preview = reddit.Preview.model_validate_json(reddit.cipher(settings, key).decrypt(raw.encode(), ttl=reddit.TTL))
+        if preview.provider != selection.provider or preview.expires <= time.time():
+            raise HTTPException(410, "Reddit preview expired.")
+        if not post:
+            return preview
+        # A click can only expand a post in this owner's active native sample.
+        selected = next((item for item in preview.items if item.ref == post), None)
+        if not selected or selection.provider != "native":
+            raise HTTPException(404, "Post unavailable in this native sample.")
+        try:
+            thread = reddit.collect(selection, settings, cache, active, selected)
+        except reddit.Removed as exc:
+            cache.delete(key)
+            raise HTTPException(410, str(exc)) from None
+        if not cache.exists(key) or preview.expires <= time.time():
+            raise HTTPException(410, "Reddit preview expired or cleared.")
+        thread.expires = preview.expires
+        return thread
+    except reddit.PreviewError as exc:
+        raise HTTPException(429 if str(exc) == reddit.LIMITED else 503, str(exc)) from None
+    except (RedisError, InvalidToken, httpx.HTTPError, ValueError, KeyError, TypeError, IndexError,
+            AttributeError, OverflowError, OSError):
+        raise HTTPException(503, reddit.UNAVAILABLE) from None
+
+
+@router.delete("/jobs/{job_id}/iterations/{iteration_id}/reddit", status_code=204)
+def clear_reddit(job_id: uuid.UUID, iteration_id: uuid.UUID, actor: CurrentUserAccount,
+                 db: Session = Depends(get_db)):
+    _, _, key = _preview_scope(db, actor, job_id, iteration_id)
+    try:
+        reddit.volatile(get_settings()).delete(key)
+    except (RedisError, reddit.PreviewError):
+        raise HTTPException(503, reddit.UNAVAILABLE) from None
 
 
 @router.get("/options")

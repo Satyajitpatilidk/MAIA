@@ -93,7 +93,22 @@ class CompanySnapshot(StrictModel):
         return products
 
 
+class RedditSelection(StrictModel):
+    provider: Literal["native", "exa"]
+    query: str = Field(default="", max_length=512)
+    subreddit: str = Field(default="", pattern=r"^(?:[a-zA-Z0-9_]{2,21})?$")
+    only: bool = False
+
+    @model_validator(mode="after")
+    def validate_search(self):
+        self.query = self.query.strip()
+        if not self.query and not self.subreddit:
+            raise ValueError("Enter a search phrase or subreddit")
+        return self
+
+
 class CreateResearchRequest(StrictModel):
+    reddit: RedditSelection | None = None
     objective: str = Field(min_length=8, max_length=2000)
     company_context_id: uuid.UUID | None = None
     company_snapshot: CompanySnapshot | None = None
@@ -153,6 +168,11 @@ class CreateResearchRequest(StrictModel):
             or self.source_ids
         ):
             raise ValueError("Select a Company Context, approved competitor, or approved source")
+        if self.reddit:
+            if not self.company_context_id:
+                raise ValueError("Reddit requires a Company Context")
+            if self.reddit.only and (self.source_ids or self.competitor_ids or self.instagram_username):
+                raise ValueError("Reddit-only research cannot include other sources")
         if self.source_ids and self.company_context_id is None:
             raise ValueError("Select a Company Context before adding its approved website sources")
         if len(self.competitor_ids) + len(self.source_ids) > 8:

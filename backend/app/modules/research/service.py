@@ -47,6 +47,7 @@ from app.modules.competitors.discovery_provider import (
 from app.modules.research.execution import ResearchExecutionError, prepare_research_dispatch, queue_research_graph
 from app.modules.research.planner import PlannerError, plan_research
 from app.modules.research.registry import AgentDefinition, AgentRegistry
+from app.modules.research.reddit import permitted as reddit_permitted, providers as reddit_providers
 from app.modules.research.schemas import (
     CreateResearchRequest,
     FindingReviewRequest,
@@ -64,6 +65,7 @@ _INSTAGRAM_AGENT_RUNNERS = {"instagram", POST_ANALYST}
 _INDEPENDENT_AGENT_RUNNERS = {"reader", "crawler", "discover", *_INSTAGRAM_AGENT_RUNNERS}
 _INDEPENDENT_AGENT_BLOCKED_REASONS = {
     "synthesizer": "Synthesis requires findings from a research workflow.",
+    "reddit": "Select a provider and search scope in Research Center.",
 }
 
 
@@ -172,6 +174,21 @@ def create_research_job(
         db=db,
     )
     agent_status = registry.status(db)
+    if request.reddit:
+        if independent_agent_name is not None:
+            raise HTTPException(422, "Select Reddit in Research Center.")
+        if not reddit_permitted(db, actor):
+            raise HTTPException(403, "Reddit requires research and opportunity discovery permissions.")
+        state = next(p for p in reddit_providers(settings, db, actor) if p["key"] == request.reddit.provider)
+        ref = "reddit:" + request.reddit.provider
+        reddit_task = PlanTask(
+            task_id="reddit-preview", selected_agent="reddit", objective="Review temporary Reddit discussions",
+            input_requirements=[ref], permitted_source_refs=[ref], focus_areas=request.research_focus,
+            availability_status="AVAILABLE" if state["available"] else "SKIPPED",
+            availability_reason=state["reason"], user_approval_required=request.require_approval,
+            execution_priority=80, parallel_execution_possible=False,
+            explanation=state["label"] + " previews expire after three minutes and are excluded from synthesis.",
+        )
     if independent_agent_name is not None:
         if independent_agent_name not in _INDEPENDENT_AGENT_RUNNERS:
             raise HTTPException(
@@ -292,6 +309,10 @@ def create_research_job(
             tasks=tasks,
             explanation=f"Independent execution of the {independent_agent_name} agent.",
         )
+    elif request.reddit and request.reddit.only:
+        # Direct mode never calls a chat planner or activates other agents.
+        provider_name, model_name, provider_mode = "registered_agent", "reddit", "DIRECT_AGENT"
+        plan = ResearchPlan(tasks=[reddit_task], explanation=reddit_task.explanation)
     else:
         provider_name, model_name, api_key = chat_provider_configuration(settings)
         try:
@@ -360,6 +381,11 @@ def create_research_job(
                 detail="The configured research planning provider is unavailable.",
             ) from exc
 
+    if request.reddit and not request.reddit.only:
+        if len(plan.tasks) >= 24:
+            raise HTTPException(422, "Reduce research scope to include Reddit.")
+        # No dependency on Reddit for synthesis. A provider outage cannot block other sources.
+        plan.tasks.append(reddit_task)
     now = utc_now()
     iteration_id = uuid.uuid4()
     if request.company_snapshot is not None:
@@ -381,6 +407,8 @@ def create_research_job(
         }
     else:
         context_snapshot = None
+    if request.reddit:
+        context_snapshot = {**context_snapshot, "reddit": request.reddit.model_dump()}
     if request.instagram_username:
         context_snapshot = {**(context_snapshot or {}), "instagram_username": request.instagram_username}
     if reviewed_instagram is not None:
@@ -1264,6 +1292,7 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
         "discovery_provider": get_provider_availability(),
         "finding_categories": get_finding_category_catalog(),
         "agents": list_agent_availability(db, registry),
+        "reddit_providers": reddit_providers(get_settings(), db, actor),
     }
 
 

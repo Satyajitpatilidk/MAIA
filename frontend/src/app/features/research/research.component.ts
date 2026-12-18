@@ -12,15 +12,16 @@ import {
   ResearchJob,
   ResearchReviewStatus,
 } from '../../core/api.service';
+import { RedditPreviewComponent } from './reddit-preview.component';
 import { InstagramReviewComponent, InstagramReviewSnapshot } from './instagram-review.component';
 import { PostAnalysisReport, PostAnalysisReportComponent } from './post-analysis-report.component';
 
 @Component({
   selector: 'app-research',
   standalone: true,
-  imports: [CommonModule, FormsModule, InstagramReviewComponent, PostAnalysisReportComponent],
+  imports: [CommonModule, FormsModule, RedditPreviewComponent, InstagramReviewComponent, PostAnalysisReportComponent],
   templateUrl: './research.component.html',
-  styleUrl: './research.component.scss',
+  styleUrls: ['./research.component.scss', './research-workflow.scss'],
 })
 export class ResearchComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
@@ -73,13 +74,94 @@ export class ResearchComponent implements OnInit, OnDestroy {
   comparisonLoading = false;
   comparisonError = '';
 
+  readonly templates = [
+    {
+      label: 'Competitor comparison',
+      objective: 'Compare the selected competitors’ products, positioning and strengths. Identify gaps in the evidence.',
+      focus: ['Products and Services', 'Market positioning', 'Strengths and weaknesses'],
+    },
+    {
+      label: 'Buyer research',
+      objective: 'Identify likely buyers, the problems they face and which offerings address them. Separate evidence from assumptions.',
+      focus: ['Target audience', 'Products and Services', 'Business model'],
+    },
+    {
+      label: 'Pricing review',
+      objective: 'Compare published prices, packages and offers. Flag missing prices and differences in billing periods.',
+      focus: ['Pricing and Offers', 'Products and Services', 'Business model'],
+    },
+    {
+      label: 'Content strategy',
+      objective: 'Identify recurring content themes, audiences and channels. Suggest three topics to test using the available evidence.',
+      focus: ['Content patterns', 'Marketing strategy', 'Target audience'],
+    },
+  ];
+  historySearch = '';
+  historyStatus = '';
+  historyGroup = 0;
+  readonly historyGroups = [
+    { label: 'All jobs', statuses: [] },
+    { label: 'In progress', statuses: ['QUEUED', 'RUNNING'] },
+    { label: 'Needs action', statuses: ['PLANNED', 'WAITING_APPROVAL', 'PAUSED', 'FAILED', 'PARTIAL'] },
+    { label: 'Completed', statuses: ['COMPLETED'] },
+  ];
+
+  get filteredJobs(): ResearchJob[] {
+    const term = this.historySearch.trim().toLowerCase();
+    const group = this.historyGroups[this.historyGroup].statuses;
+    return this.jobs.filter(item =>
+      (!group.length || group.includes(item.status)) &&
+      (!this.historyStatus || item.status === this.historyStatus) &&
+      [item.objective, item.current_agent, item.provider_name].some(value => value?.toLowerCase().includes(term))
+    );
+  }
+
+  get jobStatuses(): string[] {
+    return [...new Set(this.jobs.map(item => item.status))].sort();
+  }
+
+  countJobs(statuses: string[]): number {
+    return statuses.length ? this.jobs.filter(job => statuses.includes(job.status)).length : this.jobs.length;
+  }
+
+  get sourceCount(): number {
+    return this.selectedCompetitorIds.size + this.selectedSourceIds.size;
+  }
+
+  applyTemplate(template: (typeof this.templates)[number]): void {
+    const allowed = new Set(this.options.research_focus.map((item: {key: string}) => item.key));
+    const focus = template.focus.filter(key => allowed.has(key));
+    if (!focus.length) {
+      this.error = 'This template requires focus areas that are unavailable. Choose another template.';
+      return;
+    }
+    this.error = '';
+    this.objective = template.objective;
+    this.selectedFocus = new Set(focus);
+  }
+
   objective = '';
   instagramUsername = '';
+  redditProvider = '';
+  redditQuery = '';
+  subreddit = '';
+  redditOnly = false;
+
+  resetReddit(): void {
+    this.redditProvider = '';
+    this.redditQuery = '';
+    this.subreddit = '';
+    this.redditOnly = false;
+  }
+
+  get redditChoices(): Array<{key: string; label: string; reason: string; available: boolean}> {
+    return this.options.reddit_providers || [];
+  }
   companyContextId = '';
   selectedCompetitorIds = new Set<string>();
   selectedSourceIds = new Set<string>();
   selectedFocus = new Set<string>(['Company overview', 'Market positioning']);
-  geographicTier: 'LOCAL' | 'CITY' | 'STATE' | 'NATIONAL' = 'NATIONAL';
+  geographicTier: 'LOCAL' | 'CITY' | 'STATE' | 'NATIONAL' | 'GLOBAL' = 'NATIONAL';
   country = '';
   state = '';
   city = '';
@@ -392,6 +474,9 @@ export class ResearchComponent implements OnInit, OnDestroy {
         this.options = options || this.options;
         this.findingCategories = options?.finding_categories || this.findingCategories;
         this.jobs = jobs || [];
+        if (!this.jobStatuses.includes(this.historyStatus)) this.historyStatus = '';
+        const focusKeys = new Set(this.options.research_focus.map((item: {key: string}) => item.key));
+        this.selectedFocus = new Set([...this.selectedFocus].filter(key => focusKeys.has(key)));
         this.loading = false;
         this.cdr.detectChanges();
       },
@@ -440,6 +525,15 @@ export class ResearchComponent implements OnInit, OnDestroy {
       this.error = 'Select a Company Context or at least one approved competitor.';
       return;
     }
+    if (this.sourceCount > 8) {
+      this.error = 'Choose up to eight competitors and website sources in total.';
+      return;
+    }
+    const constraints = this.constraintsText.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (constraints.length > 20 || constraints.some(line => line.length > 500)) {
+      this.error = 'Use up to 20 constraints, each with 500 characters or fewer.';
+      return;
+    }
     if (this.selectedFocus.size === 0) {
       this.error = 'Select at least one approved research focus.';
       return;
@@ -449,7 +543,24 @@ export class ResearchComponent implements OnInit, OnDestroy {
       this.error = 'Enter an Instagram username such as @brand_name.';
       return;
     }
+    const query = this.redditQuery.trim();
+    const subreddit = this.subreddit.trim().replace(/^r\//i, '');
+    if (this.redditProvider) {
+      if (!this.companyContextId || !this.redditChoices.some(p => p.available && p.key === this.redditProvider)) {
+        this.error = 'Select a Company Context and an available Reddit provider.';
+        return;
+      }
+      if ((!query && !subreddit) || (subreddit && !/^[a-z0-9_]{2,21}$/i.test(subreddit)) || query.length > 512) {
+        this.error = 'Enter a phrase or valid subreddit name (2 to 21 letters, digits or underscores).';
+        return;
+      }
+      if (this.redditOnly && (username || competitorIds.length || sourceIds.length)) {
+        this.error = 'Clear other source selections or turn off Reddit-only mode.';
+        return;
+      }
+    }
     const payload = {
+      ...(this.redditProvider ? { reddit: {provider: this.redditProvider, query, subreddit, only: this.redditOnly} } : {}),
       objective,
       instagram_username: username || undefined,
       company_context_id: this.companyContextId || null,
@@ -462,16 +573,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
         city: this.city.trim() || null,
       },
       research_focus: Array.from(this.selectedFocus),
-      user_constraints: this.constraintsText
-        .split(/\r?\n/)
-        .map((item) => item.trim())
-        .filter(Boolean),
+      user_constraints: constraints,
       require_approval: this.requireApproval,
     };
     this.submitting = true;
     this.api.createResearchJob(payload).subscribe({
       next: (job) => {
         this.submitting = false;
+        this.resetReddit();
         this.job = job;
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
         this.selectedIterationId = job.current_iteration_detail?.id || '';

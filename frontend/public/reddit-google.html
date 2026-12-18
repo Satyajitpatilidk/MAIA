@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Reddit discussions on Google</title>
+</head>
+<body>
+  <div id="status" role="status">Loading Google results…</div>
+  <div class="gcse-searchresults-only" data-as_sitesearch="reddit.com" data-linkTarget="_blank" data-enableHistory="false"></div>
+  <script>
+    const params = new URLSearchParams(location.search);
+    const cx = params.get('cx');
+    const statusLine = document.getElementById('status');
+    function failed() {
+      statusLine.textContent = 'Google results could not load. Use the direct Google link above.';
+    }
+    function day(date) {
+      return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+    }
+    function validRange() {
+      const period = params.get('period');
+      if (period === 'all') return !params.has('start') && !params.has('end');
+      if (!['week','month','year','thisMonth','custom'].includes(period)) return false;
+      const start = params.get('start'), end = params.get('end');
+      for (const value of [start,end]) {
+        if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(value) || day(new Date(value+'T12:00:00')) !== value) return false;
+      }
+      if (end < start || end > day(new Date())) return false;
+      const previous = new Date(start+'T12:00:00');
+      previous.setDate(previous.getDate()-1);
+      const next = new Date(end+'T12:00:00');
+      next.setDate(next.getDate()+1);
+      return params.get('q').endsWith(' after:'+day(previous)+' before:'+day(next));
+    }
+    if (cx && /^[a-zA-Z0-9:_-]{5,100}$/.test(cx) && params.get('q') && validRange()) {
+      const script = document.createElement('script');
+      script.src = 'https://cse.google.com/cse.js?cx=' + encodeURIComponent(cx);
+      script.async = true;
+      script.onerror = failed;
+      script.onload = () => { statusLine.textContent = ''; };
+      document.head.append(script);
+    } else failed();
+  </script>
+</body>
+</html>

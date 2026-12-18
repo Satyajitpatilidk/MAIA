@@ -1,30 +1,39 @@
-"""Job lifecycle and durable LangGraph execution entry point."""
+"""Job lifecycle and durable research execution entry point."""
 
 from __future__ import annotations
 
 import uuid
 from typing import Any
 
-from langgraph.types import Command
 from sqlalchemy import select, update
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import Settings, get_settings
 from app.db.revision13.base import utc_now
-from app.db.revision13.models import ResearchAgentRun, ResearchEvent, ResearchIteration, ResearchJob, ResearchTask
+from app.db.revision13.models import ResearchAgentRun, ResearchCheckpoint, ResearchEvent, ResearchIteration, ResearchJob, ResearchTask
 from app.db.session import get_sessionmaker, session_scope
 from app.modules.research.agents import AgentUnavailable
-from app.modules.research.checkpoint import (
-    CheckpointConfigurationError,
-    ResearchCheckpointManager,
-)
-from app.modules.research.graph import build_research_graph
 from app.modules.research.registry import AgentRegistry
 from app.modules.research.tools import ResearchToolRegistry
 
 
 class ResearchExecutionError(RuntimeError):
     pass
+
+
+def _graph_runtime():
+    """Only the process executing research needs LangGraph and its native serializer."""
+    try:
+        from langgraph.types import Command
+        from app.modules.research.checkpoint import ResearchCheckpointManager
+        from app.modules.research.graph import build_research_graph
+    except ImportError as exc:
+        if get_settings().RESEARCH_TASK_MODE == "background":
+            return None
+        raise ResearchExecutionError(
+            "Research runtime unavailable. Check LangGraph and its serializer dependencies."
+        ) from exc
+    return Command, ResearchCheckpointManager, build_research_graph
 
 
 def prepare_research_dispatch(job: ResearchJob, payload: dict[str, Any] | None = None) -> None:
@@ -41,6 +50,7 @@ def run_research_graph(
     dispatch_id: str,
 ) -> None:
     """Claim and run one durable command for the current iteration."""
+    runtime = _graph_runtime()
     settings = get_settings()
     sessionmaker = get_sessionmaker()
     job_uuid = uuid.UUID(job_id)
@@ -70,6 +80,12 @@ def run_research_graph(
             return
         job = db.get(ResearchJob, job_uuid)
         resume_payload = job.dispatch_payload
+        if resume_payload and db.scalar(select(ResearchCheckpoint.id).where(
+            ResearchCheckpoint.iteration_id == iteration_uuid,
+            ResearchCheckpoint.owner_user_id == owner_uuid,
+            ResearchCheckpoint.checkpoint_id.like("local-%"),
+        ).limit(1)):
+            runtime = None
         iteration.status = "RUNNING"
         iteration.started_at = iteration.started_at or utc_now()
         db.add(
@@ -79,7 +95,7 @@ def run_research_graph(
                 iteration_id=iteration_uuid,
                 event_type="execution.resumed" if resume_payload is not None else "execution.started",
                 message="Research execution resumed." if resume_payload is not None else "Research execution started.",
-                data={"iteration": iteration.iteration_number},
+                data={"iteration": iteration.iteration_number, "runner": "langgraph" if runtime else "local"},
                 created_at=utc_now(),
             )
         )
@@ -92,9 +108,21 @@ def run_research_graph(
             db=db,
         )
     tools = ResearchToolRegistry(timeout_seconds=settings.CHAT_TOOL_TIMEOUT_SECONDS)
-    manager = ResearchCheckpointManager(settings)
-    config = manager.graph_config(str(iteration_uuid))
     try:
+        if runtime is None:
+            from app.modules.research.graph import run_local_research
+
+            kind = run_local_research(
+                sessionmaker=sessionmaker, registry=registry, tools=tools, resume=resume_payload,
+                state={"job_id": job_id, "owner_user_id": owner_user_id, "iteration_id": iteration_id},
+            )
+            if kind:
+                _apply_graph_outcome(sessionmaker=sessionmaker, job_id=job_uuid, owner_id=owner_uuid,
+                                     iteration_id=iteration_uuid, kind=kind)
+            return
+        Command, ResearchCheckpointManager, build_research_graph = runtime
+        manager = ResearchCheckpointManager(settings)
+        config = manager.graph_config(str(iteration_uuid))
         with manager.open() as checkpointer:
             graph = build_research_graph(
                 sessionmaker=sessionmaker,
@@ -125,11 +153,10 @@ def run_research_graph(
             job_id=job_uuid,
             owner_id=owner_uuid,
             iteration_id=iteration_uuid,
-            interrupts=result.get("__interrupt__", []),
+            kind=result["__interrupt__"][0].value["kind"] if result.get("__interrupt__") else None,
         )
     except (
         AgentUnavailable,
-        CheckpointConfigurationError,
         ResearchExecutionError,
         SQLAlchemyError,
         ValueError,
@@ -151,7 +178,7 @@ def _apply_graph_outcome(
     job_id: uuid.UUID,
     owner_id: uuid.UUID,
     iteration_id: uuid.UUID,
-    interrupts: list[Any],
+    kind: str | None,
 ) -> None:
     with session_scope(sessionmaker) as db:
         job = db.scalar(
@@ -169,10 +196,13 @@ def _apply_graph_outcome(
         )
         if job is None or iteration is None:
             raise ResearchExecutionError("The authorized research job disappeared during execution.")
-        if not interrupts:
+        if kind is None:
             return
-        interrupt_value = interrupts[0].value
-        kind = interrupt_value.get("kind") if isinstance(interrupt_value, dict) else None
+        if job.stop_requested:
+            from app.modules.research.graph import _stop_job
+
+            _stop_job(db, job, iteration)
+            return
         if kind == "pause":
             job.status = "PAUSED"
             iteration.status = "PAUSED"
@@ -291,6 +321,7 @@ def queue_research_graph(
         return
     if background_tasks is None:
         raise ResearchExecutionError("FastAPI BackgroundTasks is required in local task mode.")
+    # The background worker selects its runtime when it claims the dispatch.
     background_tasks.add_task(
         run_research_graph,
         str(job_id),

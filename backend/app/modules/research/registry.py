@@ -18,6 +18,7 @@ from app.modules.integrations.instagram import (
     instagram_connection_required_message,
 )
 from app.modules.research.social_posts import POST_ANALYST, InstagramReviewSnapshot, PostAnalysisReport
+from app.modules.research.reddit import providers as reddit_providers
 
 
 class AgentInput(BaseModel):
@@ -124,6 +125,7 @@ class AgentRegistry:
         discover_configured = (
             discovery_settings.DISCOVERY_PROVIDER != "exa" or exa_configured
         )
+        reddit_ready = any(item["available"] for item in reddit_providers(instagram_settings))
         self._definitions = {
             definition.name: definition
             for definition in (
@@ -192,6 +194,11 @@ class AgentRegistry:
                     ("instagram",),
                     timeout_seconds,
                     max_retries,
+                ),
+                AgentDefinition(
+                    "reddit", "Retrieve temporary read-only discussion previews selected in Research Center.",
+                    AgentInput, AgentOutput, reddit_ready, True, (), timeout_seconds, 0,
+                    None if reddit_ready else "No authorized Reddit research provider is configured.",
                 ),
                 AgentDefinition(
                     "synthesizer",

@@ -48,7 +48,7 @@ def plan_research(
             request=request,
             provider=provider,
             settings=settings,
-            agents=agent_status,
+            agents=[item for item in agent_status if item["name"] != "reddit"],
             allowed_source_refs=allowed_refs,
             company_context=company_context,
         )
@@ -354,6 +354,9 @@ def _validate_scope(
 ) -> None:
     by_id = {task.task_id: task for task in plan.tasks}
     for task in plan.tasks:
+        # Only the server can append a Reddit task after validating explicit consent.
+        if task.selected_agent == "reddit" or task.task_id == "reddit-preview":
+            raise PlannerError("RESEARCH_SCOPE_VIOLATION", "Reddit requires explicit source selection.")
         definition = registry.get(task.selected_agent)
         if definition is None:
             raise PlannerError("UNREGISTERED_AGENT", "The Planner selected an agent that is not registered.")

@@ -72,6 +72,11 @@
     </label>
     <div class="controls">
       <button class="misa-quiet" type="button" (click)="objective = example">Use example objective</button>
+      <span role="status" class="misa-muted">
+        @if (!chosen.size) { Select at least one post to analyze. }
+        @else if (objective.trim().length < 8) { Enter an objective of at least 8 characters. }
+        @else { {{ chosen.size }} selected for analysis. }
+      </span>
       <button class="misa-primary" type="button" [disabled]="busy || !chosen.size || objective.trim().length < 8" (click)="analyze()">{{ busy ? 'Starting…' : 'Analyze ' + chosen.size + ' selected posts' }}</button>
     </div>
     <p class="misa-muted">With a language model configured, it receives the selected captions and post metadata.</p>

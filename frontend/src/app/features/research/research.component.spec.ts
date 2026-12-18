@@ -3,6 +3,7 @@ import { provideRouter, Routes } from '@angular/router';
 import { of } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
+import { RedditPreviewComponent } from './reddit-preview.component';
 import { ResearchComponent } from './research.component';
 
 describe('ResearchComponent', () => {
@@ -106,12 +107,17 @@ describe('ResearchComponent', () => {
   const reviewResearchConflict = vi.fn().mockReturnValue(of({}));
   const api = {
     getResearchOptions: () => of({
+      discovery_provider: { active_discovery_mode: 'MOCK', is_simulated_default: true, notice: 'Simulated discovery is selected.' },
       company_contexts: [{ id: 'context-1', name: 'Acme' }],
       sources: [],
       competitors: [{ id: 'competitor-1', name: 'Northwind' }],
       research_focus: [{ key: 'Market positioning', label: 'Market positioning', description: 'Positioning' }],
       finding_categories: [{ key: 'pricing_offers', label: 'Pricing and Offers' }],
       agents: [],
+      reddit_providers: [
+        {key: 'native', label: 'Reddit Data API', available: true},
+        {key: 'exa', label: 'Exa indexed', available: false, reason: 'Awaiting authorization'},
+      ],
     }),
     listResearchJobs: () => of([]),
     createResearchJob: (payload: any) => {
@@ -153,6 +159,64 @@ describe('ResearchComponent', () => {
     }).compileComponents();
   });
 
+  it.each(['only', 'mixed', 'off'])('keeps Reddit optional in %s plans', mode => {
+    const fixture = TestBed.createComponent(ResearchComponent);
+    fixture.detectChanges();
+    const view = fixture.componentInstance;
+    const root = fixture.nativeElement as HTMLElement;
+    const company = root.querySelector('option[value="context-1"]')!.parentElement as HTMLSelectElement;
+    company.value = 'context-1';
+    company.dispatchEvent(new Event('change'));
+    view.objective = 'Compare products and pricing';
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Approved website sources');
+    expect(root.textContent).toContain('Instagram username');
+    expect(root.textContent).toContain('Awaiting authorization');
+    const select = root.querySelector('option[value="native"]')!.parentElement as HTMLSelectElement;
+    expect(select.querySelector('option[value="exa"]')).toBeNull();
+    expect(view.redditProvider).toBe('');
+    select.value = 'native';
+    select.dispatchEvent(new Event('change'));
+    view.redditQuery = 'ERP';
+    view.subreddit = 'r/manufacturing';
+    view.redditOnly = mode === 'only';
+    if (mode === 'mixed') view.selectedCompetitorIds.add('competitor-1');
+    if (mode === 'off') {
+      select.value = '';
+      select.dispatchEvent(new Event('change'));
+    }
+    view.createPlan();
+    expect(submittedPayload.reddit).toEqual(mode === 'off' ? undefined :
+      {provider: 'native', query: 'ERP', subreddit: 'manufacturing', only: mode === 'only'});
+    expect(submittedPayload.competitor_ids).toEqual(mode === 'mixed' ? ['competitor-1'] : []);
+  });
+
+  it('renders a temporary discussion link and clears the sample and replies', () => {
+    const clear = vi.fn(() => of(undefined));
+    const item = {ref: 't3_a', title: 'Product discussion', url: 'https://www.reddit.com/comments/a/'};
+    Object.assign(api, {
+      redditPreview: (_job: string, _iteration: string, post?: string) => of({
+        expires: Date.now() / 1000 + 60, provider: 'native', coverage: 'Partial sample',
+        items: post ? [{...item, ref: 't1_b', parent: post, body: 'Reply text'}] : [item],
+      }),
+      clearRedditPreview: clear,
+    });
+    const fixture = TestBed.createComponent(RedditPreviewComponent);
+    fixture.componentRef.setInput('job', 'job');
+    fixture.componentRef.setInput('iteration', 'iteration');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    expect(root.querySelector('a')?.href).toBe(item.url);
+    fixture.componentInstance.load(item.ref);
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Reply text');
+    fixture.componentInstance.clear();
+    fixture.detectChanges();
+    expect(clear).toHaveBeenCalledWith('job', 'iteration');
+    expect(root.textContent).not.toContain('Reply text');
+    expect(root.querySelector('a')).toBeNull();
+  });
+
   it('loads the Research Center and labels deterministic mode', async () => {
     const fixture = TestBed.createComponent(ResearchComponent);
     fixture.detectChanges();
@@ -162,7 +226,37 @@ describe('ResearchComponent', () => {
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain('Research Center');
     expect(element.textContent).toContain('Generate research plan');
-    expect(element.textContent).toContain('Deterministic mock research mode');
+    expect(element.textContent).toContain('Simulated discovery is selected.');
+  });
+
+  it('uses only approved focus keys and preserves the selected company when applying a template', () => {
+    const fixture = TestBed.createComponent(ResearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.companyContextId = 'context-1';
+    component.applyTemplate(component.templates[0]);
+    expect([...component.selectedFocus]).toEqual(['Market positioning']);
+    expect(component.objective).toContain('competitors');
+    expect(component.companyContextId).toBe('context-1');
+    expect(submittedPayload).toBeNull();
+  });
+
+  it('combines history filters and blocks oversized scopes', () => {
+    const fixture = TestBed.createComponent(ResearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.jobs = [plannedJob, {...plannedJob, id: 'job-2', status: 'RUNNING'}];
+    component.historyGroup = 2;
+    component.historySearch = 'COMPETITOR';
+    expect(component.filteredJobs).toEqual([plannedJob]);
+    component.historyGroup = 0;
+    component.historyStatus = 'RUNNING';
+    expect(component.filteredJobs[0].id).toBe('job-2');
+    component.objective = plannedJob.objective;
+    component.selectedCompetitorIds = new Set(Array.from({length: 9}, (_, i) => String(i)));
+    component.createPlan();
+    expect(component.error).toContain('eight');
+    expect(submittedPayload).toBeNull();
   });
 
   it('labels simulated standalone agent output even when it bypasses the planner', () => {

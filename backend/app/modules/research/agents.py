@@ -104,7 +104,9 @@ def execute_registered_agent(
     context: AgentExecutionContext,
     db_sessionmaker,
 ) -> AgentResult:
+    from app.modules.research.reddit import run as reddit_run
     handlers = {
+        "reddit": reddit_run,
         "reader": _reader,
         "crawler": _crawler,
         "discover": _discover,

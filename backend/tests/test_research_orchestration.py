@@ -754,6 +754,33 @@ def test_research_planner_receives_only_selected_company_context(
     }
 
 
+def test_local_runner_requires_a_separate_decision_for_each_reader(client, db_session, monkeypatch, tmp_path):
+    _configure_research(monkeypatch, tmp_path)
+    monkeypatch.setattr(research_execution, "_graph_runtime", lambda: None)
+    owner, headers = _user(db_session, "local-approvals")
+    context = CompanyContext(owner_user_id=owner.id, name="Company", version=1)
+    db_session.add(context)
+    db_session.commit()
+    competitor = _competitor(db_session, owner.id)
+    created = _create_job(client, headers, competitor, context_id=context.id, require_approval=True)
+    assert created.status_code == 201, created.text
+    path = f"/api/v1/research/jobs/{created.json()['id']}"
+    assert client.post(f"{path}/start", headers=headers).status_code == 200
+    decisions = set()
+    for _ in range(2):
+        job = client.get(path, headers=headers).json()
+        assert job["status"] == "WAITING_APPROVAL"
+        detail = job["current_iteration_detail"]
+        waiting = [t["id"] for t in detail["tasks"] if t["status"] == "WAITING_APPROVAL"]
+        assert len(waiting) == 1 and waiting[0] not in decisions
+        decisions.add(waiting[0])
+        response = client.post(f"{path}/tasks/{waiting[0]}/approval", headers=headers, json={"approved": True})
+        assert response.status_code == 200, response.text
+    finished = client.get(path, headers=headers).json()
+    assert finished["status"] == "COMPLETED"
+    assert sum(r["agent"] == "reader" for r in finished["current_iteration_detail"]["agent_runs"]) == 2
+
+
 def test_parallel_readers_and_new_iteration_are_persisted(client, db_session, monkeypatch, tmp_path):
     _configure_research(monkeypatch, tmp_path)
     owner, headers = _user(db_session, "research-parallel-owner")

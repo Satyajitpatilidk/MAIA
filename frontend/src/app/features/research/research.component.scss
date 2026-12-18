@@ -19,7 +19,23 @@
 .choice small{color:var(--misa-text-secondary);margin-top:4px;font-size:10px;line-height:1.4}
 .approval-choice{display:flex;align-items:center;gap:8px;margin:16px 0;color:var(--misa-text-secondary);font-size:11px}
 .form-footer{border-top:1px solid var(--misa-border);padding-top:16px;margin-top:18px}
-.history-column{position:sticky;top:82px}
+.history-column{min-width:0}
+.job-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:18px}
+.job-overview button{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:15px 18px;font-size:12px;font-weight:600;color:var(--misa-text);cursor:pointer}
+.job-overview strong{font-size:22px;letter-spacing:-.04em}
+.job-overview button[aria-pressed=true],.choice:has(input:checked){border-color:#7964d9;background:color-mix(in srgb,#7964d9 10%,var(--misa-surface))}
+.choice:has(input:disabled){opacity:.58}
+.templates,.scope-count,.discovery-note{font-size:12px;line-height:1.5;margin-bottom:14px}
+.templates .badges{margin-top:9px;gap:6px}
+.scope-count strong{margin-right:5px}
+.history-filters{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:5px}
+.history-filters input{width:100%;min-width:0}
+.history-filters select{flex:1;min-width:0}
+.history-list{max-height:52vh;overflow:auto}
+.history-main strong,.history-row .misa-pill{overflow-wrap:anywhere;white-space:normal}
+.history-row{cursor:pointer}
+.history-row:hover,.job-overview button:hover{background:color-mix(in srgb,#7964d9 6%,var(--misa-surface))}
+@media(max-width:700px){.job-overview{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.job-overview button{padding:10px;font-size:11px}.job-overview strong{font-size:18px}.history-list{max-height:32vh}}
 .history-panel{padding:17px}
 .history-row{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border:0;border-bottom:1px solid var(--misa-border);background:transparent;text-align:left;color:var(--misa-text)}
 .history-main,.history-main strong,.history-main small{display:block;min-width:0}

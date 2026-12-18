@@ -1,4 +1,4 @@
-"""LangGraph dynamic scheduler for owner-scoped research tasks."""
+"""Shared scheduling and task execution for LangGraph and local research."""
 
 from __future__ import annotations
 
@@ -7,8 +7,6 @@ from operator import add
 from typing import Annotated, Any, NotRequired, TypedDict
 import uuid
 
-from langgraph.graph import END, START, StateGraph
-from langgraph.types import Send, interrupt
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
@@ -16,6 +14,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
     ResearchAgentRun,
+    ResearchCheckpoint,
     ResearchEvent,
     ResearchFinding,
     ResearchIteration,
@@ -61,13 +60,7 @@ class ApprovalResume(BaseModel):
     reviewer_user_id: uuid.UUID
 
 
-def build_research_graph(
-    *,
-    sessionmaker,
-    registry: AgentRegistry,
-    tools: ResearchToolRegistry,
-    checkpointer,
-):
+def _research_nodes(*, sessionmaker, registry: AgentRegistry, tools: ResearchToolRegistry, interrupt):
     def dispatch(state: ResearchState) -> dict[str, Any]:
         job_id = uuid.UUID(state["job_id"])
         owner_id = uuid.UUID(state["owner_user_id"])
@@ -196,8 +189,7 @@ def build_research_graph(
             )
             if approval_task is not None:
                 approval_task.status = "WAITING_APPROVAL"
-                job.status = "WAITING_APPROVAL"
-                iteration.status = "WAITING_APPROVAL"
+                # Publish the job's approval state only after the runner saves its checkpoint.
                 job.current_agent = approval_task.agent_name
                 _event(
                     db,
@@ -320,7 +312,10 @@ def build_research_graph(
             ):
                 if definition.optional:
                     task.status = "SKIPPED"
-                    task.error_message = "Agent was disabled by Super Admin after planning."
+                    task.error_message = (
+                        "Reddit access was disabled or is no longer configured."
+                        if task.agent_name == "reddit" else "Agent was disabled by Super Admin after planning."
+                    )
                     task.completed_at = utc_now()
                     _event(db, job, iteration, "agent.skipped", task.error_message, task=task)
                     db.commit()
@@ -362,9 +357,9 @@ def build_research_graph(
                     "permitted_source_refs": task.permitted_sources,
                     "focus_areas": task.focus_areas,
                 },
-                provider_name=job.provider_name,
-                model_name=job.model_name,
-                provider_mode=job.provider_mode,
+                provider_name=task.permitted_sources[0] if task.agent_name == "reddit" else job.provider_name,
+                model_name=None if task.agent_name == "reddit" else job.model_name,
+                provider_mode="DIRECT_AGENT" if task.agent_name == "reddit" else job.provider_mode,
                 token_usage={},
                 started_at=utc_now(),
             )
@@ -447,6 +442,73 @@ def build_research_graph(
             )
             return {"completed_task_ids": []}
 
+    return dispatch, approval_gate, execute_task
+
+
+def run_local_research(*, sessionmaker, registry, tools, state: ResearchState, resume) -> str | None:
+    """Run ready tasks serially. Committed task rows are the resume cursor."""
+    owner = uuid.UUID(state["owner_user_id"])
+    iteration = uuid.UUID(state["iteration_id"])
+    job = uuid.UUID(state["job_id"])
+
+    class PauseRequested(Exception):
+        pass
+
+    def interrupt(value, **kwargs):
+        if value["kind"] == "pause":
+            raise PauseRequested
+        return resume
+
+    dispatch, approve, execute = _research_nodes(
+        sessionmaker=sessionmaker, registry=registry, tools=tools, interrupt=interrupt
+    )
+    with session_scope(sessionmaker) as db:
+        _owned_iteration(db, iteration, job, owner)
+        tasks = db.execute(select(ResearchTask.id, ResearchTask.status, ResearchTask.task_key).where(
+            ResearchTask.owner_user_id == owner, ResearchTask.iteration_id == iteration,
+        )).all()
+    waiting = [str(t.id) for t in tasks if t.status == "WAITING_APPROVAL"]
+    if waiting:
+        if len(waiting) != 1 or not resume or "approved" not in resume:
+            raise RuntimeError("Missing or ambiguous research approval.")
+        approve({**state, "pending_task_ids": waiting})
+
+    completed = [t.task_key for t in tasks if t.status == "COMPLETED"]
+    while True:
+        try:
+            step = dispatch(state)
+        except PauseRequested:
+            step = {"route": "PAUSE", "pending_task_ids": []}
+        route = step["route"]
+        node = {"EXECUTE": "execute_task", "APPROVAL": "approval_gate", "PAUSE": "dispatch",
+                "DISPATCH": "dispatch"}.get(route)
+        with session_scope(sessionmaker) as db:
+            db.add(ResearchCheckpoint(
+                owner_user_id=owner, research_job_id=job, iteration_id=iteration,
+                checkpoint_id=f"local-{uuid.uuid4()}", checkpoint_node=node,
+                next_nodes=[node] if node else [],
+                state_summary={**step, "completed_task_ids": completed},
+                created_at=utc_now(),
+            ))
+            db.commit()
+        if route == "DONE":
+            return None
+        if route == "PAUSE":
+            return "pause"
+        if route == "APPROVAL":
+            return "task_approval"
+        for task_id in step["pending_task_ids"]:
+            result = execute({**state, "pending_task_ids": [task_id]})
+            completed.extend(result["completed_task_ids"])
+
+
+def build_research_graph(*, sessionmaker, registry, tools, checkpointer):
+    from langgraph.graph import START, StateGraph
+    from langgraph.types import interrupt
+
+    dispatch, approval_gate, execute_task = _research_nodes(
+        sessionmaker=sessionmaker, registry=registry, tools=tools, interrupt=interrupt
+    )
     graph_builder = StateGraph(ResearchState)
     graph_builder.add_node("dispatch", dispatch)
     graph_builder.add_node("approval_gate", approval_gate)
@@ -459,6 +521,8 @@ def build_research_graph(
 
 
 def _route(state: ResearchState):
+    from langgraph.graph import END
+    from langgraph.types import Send
     route = state.get("route", "DONE")
     if route == "EXECUTE":
         return [
@@ -498,7 +562,7 @@ def _route(state: ResearchState):
 def _pending_task_id(state: ResearchState) -> uuid.UUID:
     pending = state.get("pending_task_ids", [])
     if not pending:
-        raise RuntimeError("The LangGraph node received no pending task.")
+        raise RuntimeError("The research runner received no pending task.")
     return uuid.UUID(pending[0])
 
 
@@ -626,6 +690,8 @@ def _fail_task_without_run(
 
 
 def _validate_agent_output(task: ResearchTask, output: AgentResult) -> None:
+    if task.agent_name == "reddit" and (output.findings or output.instagram_snapshot or output.post_analysis_report):
+        raise ValueError("Reddit previews cannot be persisted or analyzed.")
     allowed = set(task.permitted_sources or [])
     for finding in output.findings:
         for reference in finding.source_refs:

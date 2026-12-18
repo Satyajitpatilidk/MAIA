@@ -1,9 +1,9 @@
 <section class="research-hero">
   <div>
-    <p class="misa-eyebrow">LANGGRAPH-BASED RESEARCH WORKFLOWS</p>
+    <p class="misa-eyebrow">MARKET INTELLIGENCE</p>
     <h1>{{ job ? 'Research Details' : 'Research Center' }}</h1>
     <p class="misa-muted">
-      Plan research within your approved sources and scope, then follow each registered agent through execution.
+      Choose a question and the sources to use. Review the plan before starting, then check the evidence behind each finding.
     </p>
   </div>
   @if (job) {
@@ -18,20 +18,51 @@
 @if (loading) {
   <section class="misa-glass loading-card" aria-live="polite">Loading private research data…</section>
 } @else if (!job) {
+      @if (options.discovery_provider; as discovery) {
+        <section class="misa-banner discovery-note" [class.mock-banner]="discovery.is_simulated_default">
+          <strong>{{ discovery.is_simulated_default ? 'Simulated discovery' : 'Live discovery selected' }}</strong>
+          <p>{{ discovery.notice }}</p>
+        </section>
+      }
+  <div class="badges research-jump">
+    <button class="misa-primary" (click)="objectiveInput.focus()">New research</button>
+    <button class="misa-quiet" (click)="historySearchInput.focus()">Research history</button>
+  </div>
+  <nav class="job-overview" aria-label="Filter research history">
+    @for (group of historyGroups; track group.label; let i = $index) {
+      <button type="button" class="misa-glass" [attr.aria-pressed]="historyGroup === i && !historyStatus"
+              (click)="historyGroup = i; historyStatus = ''; historySearch = ''">
+        <span>{{ group.label }}</span><strong>{{ countJobs(group.statuses) }}</strong>
+      </button>
+    }
+  </nav>
   <div class="center-grid">
     <section class="misa-glass form-panel">
+      <ol class="plan-steps" aria-label="Research workflow">
+        <li>Set scope</li><li>Review plan</li><li>Run research</li><li>Check findings</li>
+      </ol>
       <div class="panel-heading">
         <div>
           <p class="misa-eyebrow">NEW RESEARCH</p>
-          <h2>Define the approved scope</h2>
+          <h2>Define your research question</h2>
         </div>
       </div>
 
+      <div class="templates">
+        <span class="misa-muted">Start with a template or write your own question. Selecting a template replaces the objective and focus areas.</span>
+        <div class="badges">
+          @for (template of templates; track template.label) {
+            <button type="button" class="misa-quiet misa-small" (click)="applyTemplate(template)">
+              {{ template.label }}
+            </button>
+          }
+        </div>
+      </div>
       <label class="field-label">
         Research objective *
         <textarea
           class="misa-textarea"
-          rows="3"
+          #objectiveInput rows="3" maxlength="2000"
           [(ngModel)]="objective"
           placeholder="Compare the positioning of selected competitors in our target market"
         ></textarea>
@@ -45,7 +76,7 @@
         </label>
         <label class="field-label">
           Company Context
-          <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="selectedSourceIds.clear()">
+          <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="selectedSourceIds.clear(); resetReddit()">
             <option value="">No Company Context</option>
             @for (context of options.company_contexts; track context.id) {
               <option [value]="context.id">{{ context.name }}</option>
@@ -59,6 +90,7 @@
             <option value="CITY">City</option>
             <option value="STATE">State</option>
             <option value="NATIONAL">National</option>
+            <option value="GLOBAL">Global</option>
           </select>
         </label>
         <label class="field-label">Country <input class="misa-input" [(ngModel)]="country" /></label>
@@ -67,6 +99,9 @@
       </div>
 
       <div class="selection-block">
+        <div class="scope-count" aria-live="polite">
+          <strong>{{ sourceCount }} / 8</strong> competitors and website sources selected
+        </div>
         <h3>Approved competitors</h3>
         <div class="choice-list">
           @for (competitor of options.competitors; track competitor.id) {
@@ -74,6 +109,7 @@
               <input
                 type="checkbox"
                 [checked]="selectedCompetitorIds.has(competitor.id)"
+                [disabled]="sourceCount >= 8 && !selectedCompetitorIds.has(competitor.id)"
                 (change)="toggleSelection(selectedCompetitorIds, competitor.id)"
               />
               <span><strong>{{ competitor.name }}</strong><small>{{ competitor.industry || competitor.classification || 'Approved profile' }}</small></span>
@@ -93,6 +129,7 @@
                 <input
                   type="checkbox"
                   [checked]="selectedSourceIds.has(source.id)"
+                  [disabled]="sourceCount >= 8 && !selectedSourceIds.has(source.id)"
                   (change)="toggleSelection(selectedSourceIds, source.id)"
                 />
                 <span><strong>{{ source.url }}</strong><small>{{ source.status }}</small></span>
@@ -105,7 +142,44 @@
       }
 
       <div class="selection-block">
-        <h3>Approved research focus</h3>
+        <h3>Reddit discussions <small class="misa-muted">Optional</small></h3>
+        <label class="field-label">
+          Reddit source
+          <select class="misa-select" [(ngModel)]="redditProvider" [disabled]="!companyContextId"
+                  (ngModelChange)="redditOnly = false">
+            <option value="">Do not search Reddit</option>
+            @for (provider of redditChoices; track provider.key) {
+              @if (provider.available) { <option [value]="provider.key">{{ provider.label }}</option> }
+            }
+          </select>
+        </label>
+        @if (!companyContextId) { <small class="misa-muted">Choose a Company Context to enable available sources.</small> }
+        @for (provider of redditChoices; track provider.key) {
+          <p class="misa-muted">{{ provider.label }} &middot; {{ provider.reason || 'Configured and authorized' }}</p>
+        } @empty { <p class="misa-muted">Provider status unavailable.</p> }
+        @if (redditProvider) {
+          <div class="selection-grid">
+            <label class="field-label">Brand, product or search phrase
+              <input class="misa-input" [(ngModel)]="redditQuery" maxlength="512" autocomplete="off" />
+            </label>
+            <label class="field-label">Subreddit
+              <input class="misa-input" [(ngModel)]="subreddit" maxlength="23" placeholder="r/manufacturing" autocomplete="off" />
+            </label>
+          </div>
+          <p class="misa-muted">Enter either field or both. Only these search terms go to the provider.
+            @if (redditProvider === 'exa') { Indexed posts only. Exa credits apply. }
+            @else { Leave the phrase blank for recent community posts. Open selected threads for replies. }
+            Up to 10 posts, with limited coverage. Previews expire in three minutes and stay out of AI, findings and exports.
+          </p>
+          <label class="choice">
+            <input type="checkbox" [(ngModel)]="redditOnly" />
+            <span>Reddit only<small>Skip other agents and AI planning. Clear any other source selections first.</small></span>
+          </label>
+        }
+      </div>
+
+      <div class="selection-block">
+        <h3>Research focus ({{ selectedFocus.size }} selected)</h3>
         <div class="focus-grid">
           @for (focus of options.research_focus; track focus.key) {
             <label class="choice">
@@ -138,23 +212,37 @@
     </section>
 
     <aside class="history-column">
-      <section class="misa-banner mock-banner">
-        <strong>Deterministic mock research mode</strong>
-        <p>Current research adapters are simulated or read only. Results will be clearly labeled and are not live-provider findings.</p>
-      </section>
       <section class="misa-glass history-panel">
         <div class="panel-heading">
-          <div><p class="misa-eyebrow">PERSISTED HISTORY</p><h2>Recent research</h2></div>
+          <div><p class="misa-eyebrow">RESEARCH HISTORY</p><h2>Recent research</h2></div>
           <button class="misa-quiet misa-small" type="button" (click)="loadCenter()">Refresh</button>
         </div>
-        @for (item of jobs; track item.id) {
+        <div class="history-filters">
+          <input type="search" class="misa-input" #historySearchInput aria-label="Search research history" placeholder="Search objectives, agents or providers" [(ngModel)]="historySearch" />
+          <select class="misa-select" aria-label="Filter by job status" [(ngModel)]="historyStatus" (ngModelChange)="historyGroup = 0">
+            <option value="">{{ historyGroups[historyGroup].label }}</option>
+            @for (status of jobStatuses; track status) {
+              <option [value]="status">{{ status.replaceAll('_', ' ') | titlecase }}</option>
+            }
+          </select>
+          @if (historyGroup || historyStatus || historySearch) {
+            <button class="misa-quiet misa-small" type="button" (click)="historyGroup = 0; historyStatus = ''; historySearch = ''">Clear filters</button>
+          }
+        </div>
+        <div class="history-list">
+        @for (item of filteredJobs; track item.id) {
           <button class="history-row" type="button" (click)="openJob(item.id)">
-            <span class="history-main"><strong>{{ item.objective }}</strong><small>{{ item.created_at | date: 'medium' }}</small></span>
+            <span class="history-main">
+              <strong>{{ item.objective }}</strong>
+              <small>{{ item.created_at | date: 'mediumDate' }} · Iteration {{ item.current_iteration }}</small>
+              <small>{{ item.progress_percent }}% complete {{ item.current_agent || '' }}</small>
+            </span>
             <span class="misa-pill" [class.pending]="item.status === 'RUNNING' || item.status === 'QUEUED'">{{ item.status }}</span>
           </button>
         } @empty {
-          <p class="misa-muted">Your research jobs will appear here.</p>
+          <p class="misa-muted">{{ jobs.length ? 'No jobs match these filters.' : 'Your research jobs will appear here.' }}</p>
         }
+        </div>
       </section>
     </aside>
   </div>
@@ -171,6 +259,9 @@
     </div>
     <div class="job-actions">
       @if (job.status === 'PLANNED') {
+        <span class="misa-muted">Review the plan before starting research.</span>
+      }
+      @if (job.status === 'PLANNED') {
         <button class="misa-primary" type="button" [disabled]="busy" (click)="confirmPlan()">Confirm plan & start</button>
       }
       @if (canPause) { <button class="misa-quiet" type="button" [disabled]="busy" (click)="pause()">Pause</button> }
@@ -180,7 +271,7 @@
         <button class="misa-quiet" type="button" [disabled]="busy" (click)="reanalyze()">Reanalyze as new iteration</button>
       }
     </div>
-    <div class="progress-track" role="progressbar" [attr.aria-valuenow]="job.progress_percent" aria-valuemin="0" aria-valuemax="100">
+    <div class="progress-track" aria-label="Research progress" role="progressbar" [attr.aria-valuenow]="job.progress_percent" aria-valuemin="0" aria-valuemax="100">
       <span [style.width.%]="job.progress_percent"></span>
     </div>
     <div class="progress-caption"><span>{{ job.progress_percent }}% complete</span><span>{{ job.current_agent || 'No agent currently running' }}</span></div>
@@ -189,7 +280,9 @@
   @if (isSimulated) {
     <section class="misa-banner mock-banner" role="status">
       <strong>Simulated result</strong>
-      <span>This iteration used deterministic/mock research adapters. No live LLM or external research findings are claimed.</span>
+      <span>This iteration used deterministic/mock research adapters. No live LLM or external research findings are claimed.
+        @if (job.context_snapshot?.reddit) { Reddit previews use the selected external provider separately. }
+      </span>
     </section>
   }
 
@@ -210,6 +303,22 @@
       <button class="misa-quiet" type="button" (click)="openInstagramCollection(collection.job_id)">
         Back to the Instagram collection
       </button>
+    }
+    @if (job.context_snapshot?.reddit; as selection) {
+      <section class="misa-glass detail-panel">
+        <p class="misa-eyebrow">{{ selection.provider === 'native' ? 'REDDIT DATA API' : 'EXA INDEXED REDDIT' }}</p>
+        <h2>{{ selection.query || 'Recent posts' }} {{ selection.subreddit ? 'in r/' + selection.subreddit : '' }}</h2>
+        <p class="misa-muted">Read-only sample. Excluded from synthesis, findings and reports.</p>
+        @for (task of iteration.tasks; track task.id) {
+          @if (task.agent === 'reddit') {
+            @if (task.status === 'COMPLETED') {
+              <app-reddit-preview [job]="job.id" [iteration]="iteration.id" />
+            } @else {
+              <p role="status">{{ task.error_message || (task.status === 'RUNNING' ? 'Searching discussions...' : task.status) }}</p>
+            }
+          }
+        }
+      </section>
     }
     @if (instagramReview; as snapshot) {
       <app-instagram-review [collectionId]="job.id" [iterationId]="iteration.id" [snapshot]="snapshot" />
@@ -244,7 +353,7 @@
               </div>
               @if (task.error_message) { <p class="task-error">{{ task.error_message }}</p> }
               <div class="task-actions">
-                @if (task.status === 'WAITING_APPROVAL') {
+                @if (job.status === 'WAITING_APPROVAL' && task.status === 'WAITING_APPROVAL' && currentIteration.id === job.current_iteration_detail?.id) {
                   <button class="misa-primary misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, true)">Approve task</button>
                   <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, false)">Reject</button>
                 }

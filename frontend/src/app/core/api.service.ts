@@ -23,6 +23,16 @@ export interface ChatSseEvent {
   data: any;
 }
 
+export interface RedditPreview {
+  provider: 'native' | 'exa';
+  expires: number;
+  coverage: string;
+  items: Array<{
+    ref: string; url: string; title: string; body: string; subreddit: string;
+    published: string | null; score: number | null; comment_count: number | null; parent: string | null;
+  }>;
+}
+
 export interface ResearchJob {
   id: string;
   objective: string;
@@ -34,7 +44,9 @@ export interface ResearchJob {
   provider_name?: string | null;
   model_name?: string | null;
   provider_mode?: string | null;
-  context_snapshot?: { instagram_collection?: { job_id: string; iteration_id: string } } | null;
+  context_snapshot?: {
+    reddit?: { provider: 'native' | 'exa'; query: string; subreddit: string; only: boolean };
+    instagram_collection?: { job_id: string; iteration_id: string } } | null;
   current_iteration: number;
   current_iteration_detail?: any;
   iterations: any[];
@@ -187,6 +199,14 @@ export class ApiService {
       body,
       params: httpParams,
     });
+  }
+
+  privateMedia(path:string){
+    return this.http.get(this.api+path,{headers:this.headers(),responseType:'blob'});
+  }
+
+  geoExport(id:string, format:string, params: Record<string, string | number | boolean> = {}, traffic=false) {
+    return this.http.get(this.api+(id?'/geo/runs/'+id+(traffic?'/traffic':'')+'/export?format='+format:'/geo/template'), {headers:this.headers(), params, responseType:'blob'});
   }
 
   // Company Contexts
@@ -382,6 +402,14 @@ export class ApiService {
 
   createResearchJob(payload: any): Observable<ResearchJob> {
     return this.request('POST', '/research/jobs', payload);
+  }
+
+  redditPreview(job: string, iteration: string, post?: string): Observable<RedditPreview> {
+    return this.request('POST', '/research/jobs/' + job + '/iterations/' + iteration + '/reddit', { post });
+  }
+
+  clearRedditPreview(job: string, iteration: string): Observable<void> {
+    return this.request('DELETE', '/research/jobs/' + job + '/iterations/' + iteration + '/reddit');
   }
 
   getResearchJob(id: string): Observable<ResearchJob> {

@@ -1,0 +1,21 @@
+.plan-steps {
+  display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 20px;
+  padding: 0 0 16px; border-bottom: 1px solid var(--misa-border);
+  list-style: none; counter-reset: step;
+  li { font-size: var(--misa-type-small); font-weight: 600; color: var(--misa-text-secondary); }
+  li::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center;
+    width: 24px; height: 24px; border-radius: 50%; margin-right: 5px;
+    background: var(--misa-accent-bg); color: var(--misa-accent-text); }
+}
+.research-jump { display: none; }
+.form-panel, .history-column, .form-panel input, .form-panel select { min-width: 0; }
+.form-panel .field-label, .history-main, .form-panel textarea { font-size: var(--misa-type-body); }
+.form-panel textarea, .history-filters input { scroll-margin-block: 100px; }
+@media (max-width: 1000px) {
+  .research-jump { display: flex; flex-wrap: wrap; margin-bottom: 14px; }
+  .research-jump button { flex: auto; }
+  .center-grid { grid-template-columns: minmax(0,1fr); }
+  .research-hero, .job-actions, .history-filters { flex-wrap: wrap; }
+  .plan-steps { display: grid; grid-template-columns: 1fr 1fr; }
+  .form-panel, .history-panel { padding: 14px; }
+}
