@@ -19,6 +19,7 @@ from app.db.revision13.base import (
 VERSION_TABLE = ALEMBIC_VERSION_TABLE
 TABLE_PREFIX = APPLICATION_TABLE_PREFIX
 BASELINE_TABLES = set(Revision13Base.metadata.tables) - {
+    *(name for name in Revision13Base.metadata.tables if name.startswith(("misa_brand_", "misa_geo_"))),
     "misa_system_state",
     # r13_0001 is an immutable adoption boundary. Phase 2 and Phase 3 additions are
     # created by r13_0003/r13_0004 and must not become implicit requirements for old baselines.
@@ -71,6 +72,10 @@ BASELINE_TABLES = set(Revision13Base.metadata.tables) - {
     # LinkedIn screenshot analyses were added in r13_0013, after the r13_0001
     # adoption boundary, so legacy unversioned schemas must not require this table.
     "misa_competitor_linkedin_analyses",
+    "misa_opportunity_workspaces",
+    "misa_opportunity_leads",
+    "misa_opportunity_campaigns",
+    "misa_opportunity_runs",
 }
 _BASELINE_METADATA = MetaData(naming_convention=Revision13Base.metadata.naming_convention)
 for _table in Revision13Base.metadata.sorted_tables:

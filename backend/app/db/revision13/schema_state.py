@@ -61,6 +61,10 @@ def _expected_columns(revisions) -> dict[str, set[str]]:
     # Use literal DDL declarations from upgrade functions without running a migration.
     result: dict[str, set[str]] = {}
     for revision in revisions:
+        # r13_0016 uses a frozen SQLAlchemy table factory, including during preflight.
+        if revision.revision in {"r13_0016", "r13_0017", "r13_0018", "r13_0019"}:
+            result.update({t.name: set(t.columns.keys()) for t in revision.module.tables()})
+            continue
         tree = ast.parse(getsource(revision.module.upgrade))
         for node in ast.walk(tree):
             op = _operation(node, "op")
@@ -148,8 +152,16 @@ def inspect_schema_state(
         discrepancies.append("missing tables: " + ", ".join(missing))
     if unexpected:
         discrepancies.append("unexpected tables: " + ", ".join(unexpected))
-    for name in sorted(expected.keys() & app_tables):
-        actual_columns = {entry["name"] for entry in inspector.get_columns(name, schema=schema)}
+    # Avoid one network round trip per table on the hosted PostgreSQL tunnel.
+    common = sorted(expected.keys() & app_tables)
+    reflected = (
+        inspector.get_multi_columns(schema=schema, filter_names=common)
+        if common and connection.dialect.name == "postgresql" else None
+    )
+    for name in common:
+        columns = (reflected.get((schema, name), []) if reflected is not None
+                   else inspector.get_columns(name, schema=schema))
+        actual_columns = {entry["name"] for entry in columns}
         missing_columns = sorted(expected[name] - actual_columns)
         extra_columns = sorted(actual_columns - expected[name])
         if missing_columns:

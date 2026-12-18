@@ -12,6 +12,7 @@ for name in (
 ):
     os.environ[name] = ""
 os.environ["APP_SIGNING_SECRET"] = "test-secret-key-test-secret-key-1234567890"
+os.environ["GEO_CRAWLER_FEEDS"] = "false"
 os.environ["REDIS_URL"] = ""
 os.environ["RESEARCH_TASK_MODE"] = "background"
 os.environ["DISCOVERY_PROVIDER"] = "mock"

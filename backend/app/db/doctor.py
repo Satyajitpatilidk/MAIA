@@ -65,8 +65,22 @@ def inspect_database(
             inspector = inspect(connection)
             table_names = sorted(inspector.get_table_names())
             tables: dict[str, Any] = {}
+            # Batch metadata reads across remote PostgreSQL connections.
+            dialect = engine.dialect.name
+            bulk = {}
+            if dialect == "postgresql" and table_names:
+                for kind in ("columns", "pk_constraint", "indexes", "foreign_keys", "unique_constraints", "check_constraints"):
+                    bulk[kind] = getattr(inspector, "get_multi_" + kind)(filter_names=table_names)
+            def reflect(kind, name):
+                if (None, name) in bulk.get(kind, {}):
+                    return bulk[kind][None, name]
+                if kind == "unique_constraints":
+                    return _unique_constraints(connection, inspector, name, dialect)
+                if kind == "check_constraints":
+                    return _check_constraints(connection, inspector, name, dialect)
+                return getattr(inspector, "get_" + kind)(name)
             for table_name in table_names:
-                columns = inspector.get_columns(table_name)
+                columns = reflect("columns", table_name)
                 tables[table_name] = {
                     "columns": [
                         {
@@ -77,15 +91,11 @@ def inspect_database(
                         }
                         for column in columns
                     ],
-                    "primary_key": inspector.get_pk_constraint(table_name),
-                    "indexes": inspector.get_indexes(table_name),
-                    "foreign_keys": inspector.get_foreign_keys(table_name),
-                    "unique_constraints": _unique_constraints(
-                        connection, inspector, table_name, engine.dialect.name
-                    ),
-                    "check_constraints": _check_constraints(
-                        connection, inspector, table_name, engine.dialect.name
-                    ),
+                    "primary_key": reflect("pk_constraint", table_name),
+                    "indexes": reflect("indexes", table_name),
+                    "foreign_keys": reflect("foreign_keys", table_name),
+                    "unique_constraints": reflect("unique_constraints", table_name),
+                    "check_constraints": reflect("check_constraints", table_name),
                 }
 
             detected_revisions: dict[str, list[str]] = {}

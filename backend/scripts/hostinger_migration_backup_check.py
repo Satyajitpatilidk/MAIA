@@ -73,7 +73,7 @@ def _run(command: list[str], *, environment: dict[str, str], action: str) -> Non
         raise RuntimeError(f"{action} failed (exit code {result.returncode}); inspect the local PostgreSQL client log.")
 
 
-def run(*, verified_by: str, backup_dir: Path | None = None) -> dict[str, str]:
+def run(*, verified_by: str, backup_dir: Path | None = None) -> dict:
     pg_dump = shutil.which("pg_dump")
     pg_restore = shutil.which("pg_restore")
     if not pg_dump or not pg_restore:
@@ -115,14 +115,27 @@ def run(*, verified_by: str, backup_dir: Path | None = None) -> dict[str, str]:
     run_id = uuid.uuid4().hex[:10]
     archive = destination / f"misa-hostinger-{stamp}-{run_id}.dump"
     metadata = destination / f"misa-hostinger-{stamp}-{run_id}.verification.json"
+    def snapshot(connection):
+        names = sorted(t for t in inspect(connection).get_table_names(schema="public") if t.startswith("misa_"))
+        quote = connection.dialect.identifier_preparer.quote
+        version = connection.exec_driver_sql("SELECT version_num FROM public.misa_alembic_version").scalar_one()
+        counts = {name: connection.exec_driver_sql(f"SELECT count(*) FROM public.{quote(name)}").scalar_one() for name in names}
+        return version, counts
+
     source_env = _pg_environment(source)
     target_env = _pg_environment(target)
 
-    _run(
-        [pg_dump, *source_args, "--format=custom", "--no-owner", "--no-privileges", "--file", str(archive)],
-        environment=source_env,
-        action="Native PostgreSQL backup",
-    )
+    source_engine = create_engine(source, isolation_level="REPEATABLE READ")
+    try:
+        with source_engine.connect() as connection:
+            token = connection.exec_driver_sql("SELECT pg_export_snapshot()").scalar_one()
+            source_revision, counts = snapshot(connection)
+            _run(
+                [pg_dump, *source_args, "--snapshot", token, "--format=custom", "--no-owner", "--no-privileges", "--file", str(archive)],
+                environment=source_env, action="Native PostgreSQL backup",
+            )
+    finally:
+        source_engine.dispose()
     if not archive.is_file() or archive.stat().st_size == 0:
         raise RuntimeError("pg_dump did not produce a non-empty backup archive.")
     _run([pg_restore, "--list", str(archive)], environment=source_env, action="Backup archive verification")
@@ -138,11 +151,8 @@ def run(*, verified_by: str, backup_dir: Path | None = None) -> dict[str, str]:
             restored_tables = inspect(connection).get_table_names(schema="public")
             if not restored_tables:
                 raise RuntimeError("Restore completed but no public tables were found in the test database.")
-            revision = connection.exec_driver_sql(
-                "SELECT version_num FROM public.misa_alembic_version LIMIT 1"
-            ).scalar_one_or_none()
-            if revision != "r13_0012":
-                raise RuntimeError("Restore completed, but the test database does not report source revision r13_0012.")
+            if snapshot(connection) != (source_revision, counts):
+                raise RuntimeError("Restored revision or MISA table counts differ from the backup snapshot.")
     finally:
         target_engine.dispose()
 
@@ -152,7 +162,8 @@ def run(*, verified_by: str, backup_dir: Path | None = None) -> dict[str, str]:
         "restore_test_reference": f"restore-tested-{run_id}",
         "verified_by": verifier,
         "verified_at": verified_at,
-        "source_revision": "r13_0012",
+        "source_revision": source_revision,
+        "counts": counts,
         "restored_table_count": str(len(restored_tables)),
         "backup_path": str(archive.resolve()),
     }
@@ -174,7 +185,7 @@ def main() -> int:
     print(json.dumps(result, indent=2))
     print("\nPowerShell migration evidence variables:")
     for name in ("backup_reference", "restore_test_reference", "verified_by", "verified_at"):
-        env_name = "MISA_" + name.upper()
+        env_name = ("MISA_BACKUP_" if name.startswith("verified_") else "MISA_") + name.upper()
         print(f'$env:{env_name} = "{result[name]}"')
     return 0
 
