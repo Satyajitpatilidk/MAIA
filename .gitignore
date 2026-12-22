@@ -59,3 +59,8 @@ build/
 # Local browser captures and server logs
 /docs/ux-audit/
 /backend/uvicorn-test.*.log
+
+# Local QA reports, evidence and handoffs
+/outputs/misa-qa-*/
+/outputs/antigravity-qa-*/
+/outputs/deepseek-handoff/
