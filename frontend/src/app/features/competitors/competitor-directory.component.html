@@ -8,7 +8,7 @@
   </div>
   <div class="hero-btns">
     <a class="misa-quiet link-btn" routerLink="/competitor-discovery">Discover Competitors</a>
-    <button class="misa-primary" type="button" (click)="openCreateModal()">＋ Add Competitor</button>
+    <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:create')" class="misa-primary" type="button" (click)="openCreateModal()">＋ Add Competitor</button>
   </div>
 </section>
 
@@ -122,7 +122,7 @@
     </p>
     <div class="empty-actions">
       <a class="misa-quiet link-btn" routerLink="/competitor-discovery">Open Competitor Discovery</a>
-      <button class="misa-primary" type="button" (click)="openCreateModal()">Add Competitor</button>
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:create')" class="misa-primary" type="button" (click)="openCreateModal()">Add Competitor</button>
     </div>
   </div>
 } @else {
@@ -187,7 +187,7 @@
               </td>
               <td class="actions-cell">
                 <div class="primary-actions">
-                  <button class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
                   <button class="misa-primary misa-small" type="button" (click)="openProfile(item.id)">Profile →</button>
                 </div>
                 <div class="agent-actions" aria-label="Competitor agents">
@@ -236,7 +236,7 @@
           </p>
           <div class="card-foot">
             <div class="primary-actions">
-              <button class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
               <button class="misa-primary misa-small" type="button" (click)="openProfile(item.id)">View Profile →</button>
             </div>
             <div class="agent-actions" aria-label="Competitor agents">

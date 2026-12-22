@@ -303,10 +303,10 @@
     </div>
 
     <div class="config-footer">
-      <button class="misa-quiet" type="button" [disabled]="submitting" (click)="createSession(false)">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.create')" class="misa-quiet" type="button" [disabled]="submitting" (click)="createSession(false)">
         Save Configuration
       </button>
-      <button class="misa-primary" type="button" [disabled]="submitting" (click)="createSession(true)">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.create')" class="misa-primary" type="button" [disabled]="submitting" (click)="createSession(true)">
         {{ submitting ? 'Running Discovery…' : 'Create & Run Discovery' }}
       </button>
     </div>

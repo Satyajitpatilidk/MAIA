@@ -12,6 +12,47 @@ describe('App', () => {
       .compileComponents();
   });
 
+  it('shows Apply decisions immediately when the reader preview returns', async () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'test-session';
+    app.selected = { id: 'demo', version: 3, name: 'Example' };
+    app.tab = 'Reader Insights';
+    app.suggestions = [{ id: 'suggestion', status: 'PENDING', field_path: 'profile.mission' }];
+    app.bulkReview();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const button = (label: string) => Array.from(
+      fixture.nativeElement.querySelectorAll('.bulk-row ~ .dialog-actions button') as NodeListOf<HTMLButtonElement>,
+    ).find(item => item.textContent.trim() === label);
+    button('Preview decisions')!.click();
+    await fixture.whenStable();
+    const http = TestBed.inject(HttpTestingController);
+    const preview = http.expectOne(app.api + '/company-contexts/demo/reader-suggestions/bulk-preview');
+    expect(preview.request.body.decisions).toEqual([
+      { suggestion_id: 'suggestion', decision: 'ACCEPT', replace_existing: false },
+    ]);
+    preview.flush({ conflicts: [], duplicate_targets: [] });
+    await fixture.whenStable();
+    expect(button('Apply decisions')?.disabled).toBe(false);
+    expect(button('Preview decisions')).toBeUndefined();
+    http.verify();
+  });
+
+  it('ignores a late reader preview if the user changed a decision', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.selected = { id: 'demo', version: 3 };
+    app.suggestions = [{ id: 'suggestion', status: 'PENDING' }];
+    app.bulkReview();
+    app.previewBulk();
+    app.bulkItems[0].decision = 'REJECT';
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(app.api + '/company-contexts/demo/reader-suggestions/bulk-preview')
+      .flush({ conflicts: [], duplicate_targets: [] });
+    expect(app.bulkPreview).toBeNull();
+    http.verify();
+  });
+
   it('labels visible groups and preserves restricted navigation and the account actions', () => {
     const fixture = TestBed.createComponent(App);
     const app = fixture.componentInstance;
@@ -33,6 +74,51 @@ describe('App', () => {
     for (const nav of sidebar.querySelectorAll('nav')) {
       expect(nav.getAttribute('aria-label') || nav.getAttribute('aria-labelledby')).toBeTruthy();
       expect(nav.querySelector('button')).toBeTruthy();
+    }
+  });
+
+  it('recovers role navigation after one temporary database failure', async () => {
+    vi.useFakeTimers();
+    try {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'test-session';
+      fixture.detectChanges();
+      app.loadAccountShell();
+      http.expectOne(app.api + '/opportunities/access').flush({read: false});
+      http.expectOne(app.api + '/notifications/unread-count').flush({unread_count: 0});
+      const profile = app.api + '/me/profile';
+      http.expectOne(profile).flush({}, {status: 503, statusText: 'Unavailable'});
+      expect(app.currentRole).toBe('');
+      await vi.advanceTimersByTimeAsync(750);
+      http.expectOne(profile).flush({user_role: 'SUPER_ADMIN'});
+      expect(fixture.nativeElement.querySelector('#workspace-nav').textContent).toContain('Administration');
+      expect(app.error).toBe('');
+      http.verify();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('discards old role responses and cancels delayed reads when the login changes', async () => {
+    vi.useFakeTimers();
+    try {
+      const app = TestBed.createComponent(App).componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'old-session';
+      app.loadAccountShell();
+      const profile = http.expectOne(app.api + '/me/profile');
+      http.expectOne(app.api + '/opportunities/access').flush({}, {status: 503, statusText: 'Unavailable'});
+      http.expectOne(app.api + '/notifications/unread-count').flush({unread_count: 0});
+      app.token = 'new-session';
+      profile.flush({user_role: 'SUPER_ADMIN'});
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(app.currentRole).toBe('');
+      expect(app.opportunitiesVisible).toBe(false);
+      http.verify();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

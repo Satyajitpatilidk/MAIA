@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, DestroyRef, Input, OnInit, inject, viewChild } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { DatePipe } from '@angular/common';
@@ -37,6 +39,7 @@ interface Run {
   styleUrls: ['./explorer.component.scss','./post-recommendations.component.scss']
 })
 export class PostRecommendationsComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly studio = viewChild(BrandStudioComponent);
 
   confirmCompanySwitch(): boolean {

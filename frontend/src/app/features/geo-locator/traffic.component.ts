@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import {
   Component,
   Input,
@@ -82,6 +84,7 @@ type Report = {
   styleUrl: './traffic.component.scss',
 })
 export class TrafficComponent implements OnChanges, OnDestroy {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @ViewChild('records') records?: ElementRef<HTMLElement>;
   @Input({ required: true }) runId!: string;
   @Input({ required: true }) summary!: any;

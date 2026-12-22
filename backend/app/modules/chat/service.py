@@ -203,7 +203,7 @@ def _persist_citations(
     return stored
 
 
-def _is_cancelled(message_id: uuid.UUID, owner_user_id: uuid.UUID) -> bool:
+def _is_cancelled(message_id: uuid.UUID, owner_user_id: uuid.UUID, action: str) -> bool:
     with get_sessionmaker()() as db:
         message = db.scalar(
             select(ChatMessage).where(
@@ -211,7 +211,10 @@ def _is_cancelled(message_id: uuid.UUID, owner_user_id: uuid.UUID) -> bool:
                 ChatMessage.owner_user_id == owner_user_id,
             )
         )
-        if message is None or not message.cancel_requested:
+        if message is None:
+            return True
+        from app.api.v1.deps import worker_allowed
+        if not message.cancel_requested and worker_allowed(db, owner_user_id, "chat", "read", action):
             return False
         message.status = "CANCELLED"
         message.completed_at = utc_now()
@@ -311,6 +314,7 @@ def stream_generation(
     request_timeout_seconds: int,
     max_output_tokens: int,
     max_tool_rounds: int,
+    action: str = "send",
 ) -> Iterator[str]:
     started = time.monotonic()
     owner_id = conversation.owner_user_id
@@ -368,7 +372,7 @@ def stream_generation(
         while not completed:
             if time.monotonic() - started > request_timeout_seconds:
                 raise TimeoutError("Chat request exceeded the configured execution time.")
-            if _is_cancelled(assistant_message_id, owner_id):
+            if _is_cancelled(assistant_message_id, owner_id, action):
                 yield _encode_event("cancelled", {"message_id": str(assistant_message_id)})
                 return
 
@@ -384,7 +388,7 @@ def stream_generation(
             for event in provider.stream_chat(request):
                 if time.monotonic() - started > request_timeout_seconds:
                     raise TimeoutError("Chat request exceeded the configured execution time.")
-                if _is_cancelled(assistant_message_id, owner_id):
+                if _is_cancelled(assistant_message_id, owner_id, action):
                     yield _encode_event("cancelled", {"message_id": str(assistant_message_id)})
                     return
 
@@ -409,6 +413,9 @@ def stream_generation(
                             owner_user_id=owner_id,
                             context_id=conversation.company_context_id,
                         )
+                        if _is_cancelled(assistant_message_id, owner_id, action):
+                            yield _encode_event("cancelled", {"message_id": str(assistant_message_id)})
+                            return
                         save_tool_execution(
                             owner_user_id=owner_id,
                             conversation_id=conversation.id,
@@ -438,6 +445,9 @@ def stream_generation(
                         if citation_events:
                             yield _encode_event("citations", {"message_id": str(assistant_message_id), "items": citation_events})
                     except ToolFailure as exc:
+                        if _is_cancelled(assistant_message_id, owner_id, action):
+                            yield _encode_event("cancelled", {"message_id": str(assistant_message_id)})
+                            return
                         save_tool_execution(
                             owner_user_id=owner_id,
                             conversation_id=conversation.id,
@@ -466,6 +476,9 @@ def stream_generation(
             if not received_tool:
                 completed = True
 
+        if _is_cancelled(assistant_message_id, owner_id, action):
+            yield _encode_event("cancelled", {"message_id": str(assistant_message_id)})
+            return
         final = _finish_message(
             assistant_message_id,
             owner_id,

@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -14,6 +16,7 @@ import { ApiService } from '../../core/api.service';
   styleUrl: './competitor-profile.component.scss',
 })
 export class CompetitorProfileComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);

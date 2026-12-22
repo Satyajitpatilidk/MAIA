@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 from sqlalchemy import select
 
+from app.modules.identity.keyring import runtime_keys
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import CompetitorLinkedInAnalysis
 from app.db.session import get_sessionmaker, session_scope
@@ -43,7 +44,7 @@ def _gemini_model_id(model_name: str) -> str:
 
 
 def configured_gemini_model() -> str | None:
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     gemini_key = settings.GEMINI_API_KEY.get_secret_value().strip()
     shared_key = settings.LLM_PROVIDER_API_KEY.get_secret_value().strip()
     provider = settings.DEFAULT_LLM_PROVIDER.strip() or settings.LLM_PROVIDER.strip()
@@ -126,6 +127,7 @@ def serialize_analysis(row: CompetitorLinkedInAnalysis) -> dict[str, Any]:
 
 
 def run_analysis_background(analysis_id: uuid.UUID) -> None:
+    from app.api.v1.deps import worker_allowed
     factory = get_sessionmaker()
     with session_scope(factory) as main, linkedin_store.history(main) as db:
         row = db.scalar(linkedin_store.visible().where(CompetitorLinkedInAnalysis.id == analysis_id))
@@ -150,6 +152,8 @@ def run_analysis_background(analysis_id: uuid.UUID) -> None:
             ))
             if competitor is None or competitor.approval_status != "APPROVED":
                 raise ValueError("Competitor approval is no longer available.")
+            if not worker_allowed(db, owner_id, "competitors", "read", "manage", "linkedin.analyze"):
+                raise ValueError("Access changed.")
             competitor_name = competitor.name
         result = analyze_screenshots(provider, model, prompt, competitor_name, images)
         error_message = None
@@ -164,6 +168,10 @@ def run_analysis_background(analysis_id: uuid.UUID) -> None:
         row = db.scalar(linkedin_store.visible().where(CompetitorLinkedInAnalysis.id == analysis_id))
         if row is None:
             return
+        if row.owner_user_id != owner_id or row.competitor_id != competitor_id or row.status != "RUNNING":
+            return
+        if not worker_allowed(main, owner_id, "competitors", "read", "manage", "linkedin.analyze"):
+            final_status, result, error_message = "FAILED", None, "Access changed."
         row.status = final_status
         row.result = result
         row.error_message = error_message
@@ -174,7 +182,7 @@ def run_analysis_background(analysis_id: uuid.UUID) -> None:
 def analyze_screenshots(
     provider: str, model: str, prompt: str, competitor_name: str, images: list[dict[str, Any]],
 ) -> str:
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     text = f"Competitor company: {competitor_name}\n\nUser-selected analysis prompt:\n{prompt}"
     parts = [{"type": "text", "text": text}]
     image_payloads = []

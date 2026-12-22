@@ -15,6 +15,9 @@ describe('ProfileComponent', () => {
     const fixture = TestBed.createComponent(ProfileComponent);
     const http = TestBed.inject(HttpTestingController);
     fixture.detectChanges();
+    http.expectOne('http://localhost:8000/api/v1/me/usage').flush({
+      research_jobs: 2, research_tokens: null, recommendation_tokens: 42, instagram_status: 'Unavailable',
+    });
     http.expectOne('http://localhost:8000/api/v1/me/profile').flush({
       user_id: 'u1',
       display_name: 'MISA User',
@@ -38,6 +41,8 @@ describe('ProfileComponent', () => {
     http.expectOne('http://localhost:8000/api/v1/auth/me').flush({id:'u1',login_id:'misa-user'});
     http.expectOne('http://localhost:8000/api/v1/accounts/u1/sessions').flush([]);
     expect(fixture.nativeElement.textContent).toContain('Active sessions');
+    expect(fixture.nativeElement.textContent).toContain('Recorded recommendation tokens 42');
+    expect(fixture.nativeElement.textContent).toContain('Instagram research Unavailable');
     http.verify();
   });
 });

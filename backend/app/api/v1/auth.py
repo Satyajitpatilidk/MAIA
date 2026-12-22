@@ -11,10 +11,19 @@ from app.api.v1.deps import CurrentUserAccount
 from app.api.v1.schemas import AccountDTO, LoginRequest
 from app.core.security import decode_access_token, hash_password, verify_password
 from app.db.revision13.base import utc_now
-from app.db.revision13.models import UserAccount
+from app.db.revision13.models import UserAccount, AuditEvent
 from app.db.session import get_db
 from app.modules.identity.access import normalize_login_id
-from app.modules.identity.sessions import check_session, event, guard, lock, password, revoke, start
+from app.modules.identity.sessions import (
+    check_session,
+    event,
+    guard,
+    lock,
+    password,
+    revoke,
+    start,
+    verification_key,
+)
 
 router = APIRouter(prefix="/api/v1/auth", tags=["Revision 13 authentication"])
 _DUMMY_HASH = hash_password("not-a-real-account-password")
@@ -123,6 +132,46 @@ def change(body: Change, actor: CurrentUserAccount, request: Request, db: Sessio
         db.commit()
         raise HTTPException(403, "Current password is incorrect.")
     return finish(db, user, state, body)
+
+
+class Reauthenticate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=1, max_length=256, repr=False)
+
+
+@router.post("/reauthenticate")
+def reauthenticate(
+    body: Reauthenticate, actor: CurrentUserAccount, request: Request, db: Session = Depends(get_db)
+):
+    if actor.user_role != "SUPER_ADMIN":
+        from app.api.v1.deps import capabilities, DELEGATED
+        active = set(capabilities(db, actor))
+        if actor.user_role != "ADMIN" or not any(
+            f"{feature}:{action}" in active for feature, action in DELEGATED if feature != "admin.security"
+        ):
+            raise HTTPException(403, "Delegated management permission required")
+    sid = actor.current_session_id
+    failures = guard(db, actor.login_id, request)
+    user, state = lock(db, actor.id)
+    check_session(db, user, sid)
+    candidate = unicodedata.normalize("NFC", body.password) if state.changed_at else body.password
+    if not verify_password(candidate, user.password_hash):
+        db.add_all(failures)
+        event(db, user, "password_verification_failed", user)
+        db.commit()
+        raise HTTPException(403, "Incorrect password. Try again.")
+    db.add(
+        AuditEvent(
+            actor_user_id=user.id,
+            subject_owner_id=user.id,
+            entity_type="user_account",
+            entity_id=user.id,
+            action="account.identity_confirmed",
+            request_id=verification_key(sid),
+        )
+    )
+    db.commit()
+    return {"verified": True}
 
 
 @router.post("/logout")

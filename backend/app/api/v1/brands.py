@@ -190,8 +190,12 @@ def read(pid: ID, vid: ID, user: User, db: DB):
 
 @router.get("/brand-profiles/{pid}/versions/{vid}/download")
 def download(pid: ID, vid: ID, user: User, db: DB):
+    from app.api.v1.deps import has_feature_permission
+    profile = owned(db, BrandProfile, pid, user)
+    if not all(has_feature_permission(db, user, "files", action) for action in ("read", "download")):
+        raise HTTPException(403, "File download permission required.")
     return Response(
-        read(pid, vid, user, db)["markdown"],
+        path(db, get_version(db, profile, vid)).read_text("utf8"),
         media_type="text/markdown",
         headers={"Content-Disposition": 'attachment; filename="brand.md"'},
     )
@@ -575,6 +579,8 @@ def show(rid: ID, user: User, db: DB):
 
 @router.post("/brand-profiles/{pid}/idea-sets")
 def generate(pid: ID, body: Generate, user: User, db: DB):
+    from .deps import require_operation
+    require_operation(db, user, "brand_ideas", "generation." + body.action)
     p = owned(db, BrandProfile, pid, user, "generate")
     v = get_version(db, p, body.profile_version_id)
     if v.status != "approved" or p.current_approved_version_id != v.id:
@@ -900,6 +906,8 @@ def change_guide(pid: ID, body: GuideChange, user: User, db: DB):
     permission(db, user, "manage")
     p = owned(db, BrandProfile, pid, user)
     db.refresh(p, with_for_update=True)
+    from .deps import require_operation
+    require_operation(db, user, "brand_profiles", "guide." + body.action)
     action = body.action
     if p.lock_version != body.expected_version or bool(p.archived_at) != (action == "restore"):
         raise HTTPException(409, "Guide changed. Reload and try again.")

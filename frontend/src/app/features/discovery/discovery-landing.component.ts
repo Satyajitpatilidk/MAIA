@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -15,6 +17,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
   styleUrl: './discovery-landing.component.scss',
 })
 export class DiscoveryLandingComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
   private router = inject(Router);

@@ -1,0 +1,486 @@
+<section>
+  <header>
+    <h2>{{ queue ? 'Active research jobs' : 'Roles & permissions' }}</h2>
+    <button (click)="load()" [disabled]="busy">Refresh</button>
+  </header>
+  @if (!pending && error) {
+    <p role="alert">{{ error }}</p>
+  }
+  <p role="status">{{ busy ? 'Loading...' : notice }}</p>
+  @if (queue) {
+    @for (job of jobs; track job.id) {
+      <article>
+        <code>{{ job.id }}</code> {{ job.status }} &middot; {{ job.updated | date: 'medium' }}
+        @if (canStop) {
+          <button
+            (click)="
+              review(
+                'Stop job ' + job.id + ' at its next checkpoint?',
+                '/admin/active-jobs/' + job.id + '/stop',
+                {}
+              )
+            "
+          >
+            Request stop
+          </button>
+        }
+      </article>
+    } @empty {
+      <p>No active jobs in scope.</p>
+    }
+  } @else if (catalog) {
+    <nav class="tools" aria-label="Access management">
+      @for (
+        name of ['Permissions', 'Compare roles', 'Risk monitor', 'History', 'Temporary access'];
+        track name
+      ) {
+        <button
+          type="button"
+          [disabled]="busy"
+          [attr.aria-pressed]="panel === name"
+          (click)="selectPanel(name)"
+        >
+          {{ name }}
+        </button>
+      }
+    </nav>
+    @if (panel === 'Compare roles') {
+      <h3>Differences between role defaults</h3>
+      <p>
+        Individual exceptions and temporary access are excluded. Role changes, permission policies,
+        API keys and global configuration remain restricted to Super Admin.
+      </p>
+      @for (row of comparison; track row.id) {
+        <article>
+          <span
+            >{{ label(row.id) | titlecase }}
+            <small [attr.data-risk]="row.rule.risk"
+              >{{ row.rule.risk }} {{ row.rule.score }}/10</small
+            ></span
+          >
+          <button (click)="inspect('', 'ADMIN'); search = row.id">
+            Admin {{ row.effective ? 'allowed' : 'denied' }}
+          </button>
+          @if (row.user !== undefined) {
+            <button (click)="inspect('', 'USER'); search = row.id">
+              User {{ row.user ? 'allowed' : 'denied' }}
+            </button>
+          } @else {
+            <span>User restricted</span>
+          }
+        </article>
+      } @empty {
+        <p>No role differences.</p>
+      }
+    } @else if (panel === 'Risk monitor') {
+      <h3>Active Admin and User accounts</h3>
+      <div class="tools">
+        <label>Find account or permission<input type="search" [(ngModel)]="monitorSearch" /></label>
+        <label
+          >Granted risk<select [(ngModel)]="monitorRisk">
+            <option value="">All levels</option>
+            @for (level of ['Critical', 'High', 'Medium', 'Low']; track level) {
+              <option>{{ level }}</option>
+            }
+          </select></label
+        >
+        <button [attr.aria-pressed]="exceptionsOnly" (click)="exceptionsOnly = !exceptionsOnly">
+          Individual exceptions only
+        </button>
+      </div>
+      <p>
+        Activity shows detailed permission checks allowed on this API process since
+        {{ grants.observed_since | date: 'medium' }}. A check can precede a failed operation.
+        Missing activity does not prove a permission is unused.
+      </p>
+      @let exposureView = exposure;
+      <div class="metrics">
+        <div>
+          Matching accounts<b>{{ exposureView.items.length }}</b>
+        </div>
+        <div>
+          With critical access<b>{{ exposureView.critical }}</b>
+        </div>
+        <div>
+          With combinations<b>{{ exposureView.warnings }}</b>
+        </div>
+        <div>
+          With exceptions<b>{{ exposureView.exceptions }}</b>
+        </div>
+      </div>
+      @for (item of exposureView.items; track item.id) {
+        <details class="module">
+          <summary>
+            {{ item.name }} &middot; {{ item.role }} &middot; {{ item.critical }} critical,
+            {{ item.high }} high &middot; {{ item.exceptions }} exceptions
+          </summary>
+          <button (click)="inspect(item.id, item.role)">Review permissions</button>
+          @for (note of item.warnings; track note) {
+            <p class="warning">{{ note }}</p>
+          }
+          <p>{{ item.unseen.length }} matching tracked actions have no recorded checks.</p>
+          @for (match of item.matches; track match.key) {
+            <article>
+              <span>{{ label(match.key) | titlecase }}</span><small [attr.data-risk]="match.risk">{{
+                match.risk
+              }}</small>
+              @if (match.time) {
+                <time>{{ match.time | date: 'medium' }}</time>
+              }
+            </article>
+          }
+        </details>
+      } @empty {
+        <p>No matching active accounts.</p>
+      }
+    } @else if (panel === 'History') {
+      <h3>Permission change history</h3>
+      <p>
+        Restore submits the previous settings for review. A conflicting current value blocks the
+        entire change.
+      </p>
+      @for (entry of history; track entry.id) {
+        <details class="module">
+          <summary>
+            #{{ entry.id }} &middot; {{ entry.time | date: 'medium' }} &middot;
+            {{ entry.account ? name(entry.account) : entry.role }} &middot;
+            {{ entry.changes.length }} actions
+          </summary>
+          <p>
+            Changed by {{ name(entry.actor) }} &middot; {{ entry.reason || 'No recorded reason' }}
+          </p>
+          @for (item of entry.changes; track $index) {
+            <article>
+              <span>{{ label(item.feature + ' ' + item.action) | titlecase }}</span>{{
+                setting(item.expected)
+              }}
+              &rarr; {{ setting(item.enabled) }}
+            </article>
+          }
+          @if (entry.role) {
+            <button [disabled]="busy" (click)="restore(entry)">Review restoration</button>
+          } @else {
+            <p>
+              Historical record without a verified role. Inspect the account before changing access.
+            </p>
+          }
+        </details>
+      } @empty {
+        @if (!busy) {
+          <p>No recorded permission changes.</p>
+        }
+      }
+      @if (cursor) {
+        <button [disabled]="busy" (click)="loadHistory(true)">Earlier changes</button>
+      }
+    } @else if (panel === 'Permissions') {
+      <p>
+        Role defaults apply to all accounts of that role. Choose an account to inspect its effective
+        access or delegate support duties.
+      </p>
+      <div class="tools">
+        <label
+          >Role<select [(ngModel)]="role" (ngModelChange)="uid = ''; search = ''">
+            <option value="ADMIN">Admin</option>
+            <option value="USER">User</option>
+          </select></label
+        >
+        <label
+          >Apply to<select [(ngModel)]="uid">
+            <option value="">Role defaults</option>
+            @for (u of eligible; track u.id) {
+              <option [value]="u.id">{{ u.username }} &middot; {{ u.login_id }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Filter actions<input
+            type="search"
+            [(ngModel)]="search"
+            placeholder="Search features or actions"
+        /></label>
+        <label
+          >Risk<select [(ngModel)]="risk">
+            <option value="">All levels</option>
+            @for (level of ['Critical', 'High', 'Medium', 'Low']; track level) {
+              <option>{{ level }}</option>
+            }
+          </select></label
+        >
+        <label
+          >Access<select [(ngModel)]="status">
+            <option value="">All actions</option>
+            <option>Allowed</option>
+            <option>Denied</option>
+          </select></label
+        >
+        @if (uid) {
+          <button (click)="roleChange()">Change role</button>
+        }
+      </div>
+      <p>
+        Inherit removes an override. Administrative support actions require an individual grant. API
+        keys and global configuration stay exclusive to Super Admins.
+      </p>
+      @let view = overview;
+      <div class="metrics" aria-label="Selected access before filtering">
+        <div>
+          Allowed<b>{{ view.allowed }} / {{ view.total }}</b>
+        </div>
+        <div>
+          High risk allowed<b>{{ view.high }}</b>
+        </div>
+        <div>
+          Critical allowed<b>{{ view.critical }}</b>
+        </div>
+      </div>
+      @for (warning of view.warnings; track warning) {
+        <p class="warning">{{ warning }}</p>
+      }
+      @if (filtered) {
+        <p>Showing matching actions. Clear filters to change a whole module.</p>
+      }
+      <div class="rules" tabindex="0" role="region" aria-label="Effective access">
+        @for (group of view.modules; track group.name; let first = $first) {
+          <details class="module" [open]="first || filtered">
+            <summary>
+              {{ label(group.name) | titlecase }} &middot; {{ group.count }} /
+              {{ group.rows.length }} allowed
+              @if (!filtered) {
+                <small>{{
+                  group.count === 0
+                    ? 'No access'
+                    : group.count === group.rows.length
+                      ? 'Full access'
+                      : group.readOnly
+                        ? 'View only'
+                        : 'Partial access'
+                }}</small>
+              }
+              <small>Peak risk {{ group.maximum }}/10</small>
+            </summary>
+            @if (!filtered && group.bulk.length) {
+              <div class="tools">
+                <button [disabled]="busy" (click)="bulk(group.bulk, true)">Allow all</button>
+                @if (group.maximum >= 9) {
+                  <button [disabled]="busy" (click)="bulk(group.bulk, true, true)">
+                    Allow except critical
+                  </button>
+                }
+                <button [disabled]="busy" (click)="bulk(group.bulk, false)">Deny all</button>
+                <button [disabled]="busy" (click)="bulk(group.bulk, null)">Inherit all</button>
+              </div>
+            }
+            @if (group.name === 'company_context') {
+              <p>
+                Detailed edits inherit Manage unless overridden. List actions require Read. Restore
+                can replace related records. Reader changes also require Manage, Review and the
+                target action.
+              </p>
+            }
+            @if (group.bulk.length < group.rows.length) {
+              <p>Delegated actions are excluded from bulk changes.</p>
+            }
+            @for (part of group.sections; track part.key) {
+              @if (part.key && part.items.length > 1) {
+                <div class="tools subgroup">
+                  <b>{{ part.key | titlecase }}</b>
+                  @if (!filtered) {
+                    <button [disabled]="busy" (click)="bulk(part.items, true)">Allow all</button>
+                    <button [disabled]="busy" (click)="bulk(part.items, false)">Deny all</button>
+                    <button [disabled]="busy" (click)="bulk(part.items, null)">Inherit all</button>
+                  }
+                </div>
+              }
+              @for (row of part.items; track row.id) {
+                <article>
+                  <span
+                    >{{ label(row.rule.action) | titlecase }}
+                    <small [attr.data-risk]="row.rule.risk"
+                      >{{ row.rule.risk }} &middot; {{ row.rule.score }}/10</small
+                    >
+                    <span class="impact"
+                      >{{ row.rule.impact }} Inherits {{ row.inherit ? 'allow' : 'deny' }}.</span
+                    >
+                    @if (row.rule.requires) {
+                      <span class="impact"
+                        >Requires {{ label(row.rule.requires) | titlecase }}. A denial there takes
+                        priority.</span
+                      >
+                    }
+                    @if (row.delegated) {
+                      <small>{{ row.paused ? 'Paused for rollout' : 'Delegated' }}</small>
+                    }
+                  </span>
+                  <strong [class.ok]="row.effective">{{
+                    row.effective ? 'Allowed' : 'Denied'
+                  }}</strong>
+                  <div role="group" [attr.aria-label]="row.id">
+                    @for (v of [null, true, false]; track $index) {
+                      <button
+                        [attr.aria-pressed]="v === row.value"
+                        [disabled]="busy || v === row.value || (v === true && !!row.paused)"
+                        (click)="policy(row.rule, row.value, v, row.inherit)"
+                      >
+                        {{ v === null ? 'Inherit' : v ? 'Allow' : 'Deny' }}
+                      </button>
+                    }
+                  </div>
+                </article>
+              }
+            }
+          </details>
+        } @empty {
+          <p>No matching actions.</p>
+        }
+      </div>
+    } @else {
+      <h3>Temporary access</h3>
+      <p>
+        Read one category of an owner's records for up to 24 hours. Self-approval is blocked. A
+        second Super Admin must authorize Super Admin access.
+      </p>
+      @if (grants.preview; as preview) {
+        <details>
+          <summary>Rollout preview (current stage {{ preview.stage }})</summary>
+          <p>Changes from protected defaults to full delegation, including saved overrides.</p>
+          @for (row of preview.changes; track row.id) {
+            <p>
+              {{ name(row.id) }} ({{ row.role }}) &middot; Added
+              {{ row.added.join(', ') || 'none' }} &middot; Removed
+              {{ row.removed.join(', ') || 'none' }}
+            </p>
+          }
+        </details>
+      }
+      @if (catalog.grants_enabled === false) {
+        <p>New and existing support grants are paused for rollout. You can still revoke grants.</p>
+      } @else {
+        <form class="tools" (ngSubmit)="grant()" ngNativeValidate>
+          <label
+            >Recipient<select
+              required
+              name="recipient"
+              [(ngModel)]="recipient"
+              (ngModelChange)="owner = ''"
+            >
+              <option value="">Select recipient</option>
+              @for (u of recipients; track u.id) {
+                <option [value]="u.id">{{ u.login_id }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Owner<select required name="owner" [(ngModel)]="owner">
+              <option value="">Select owner</option>
+              @for (u of owners; track u.id) {
+                <option [value]="u.id">{{ u.login_id }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Scope<select name="scope" [(ngModel)]="scope">
+              @for (s of grants.scopes; track s) {
+                <option [value]="s">{{ s }}</option>
+              }
+            </select></label
+          >
+          <label
+            >Hours<input type="number" name="hours" [(ngModel)]="hours" min="1" max="24" required
+          /></label>
+          <label
+            >Record UUID (blank allows all matching records)
+            <input
+              name="recordId"
+              [(ngModel)]="recordId"
+              maxlength="36"
+              pattern="[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}"
+            />
+          </label>
+          <button type="submit" [disabled]="busy">Review grant</button>
+        </form>
+      }
+      @for (g of grants.items; track g.id) {
+        <article>
+          {{ name(g.grantee_user_id) }} &middot; {{ name(g.target_user_id) }} &middot;
+          {{ g.scopes.join(', ') }} &middot;
+          {{ g.expires_at | date: 'medium' }}
+          <button
+            (click)="
+              review(
+                'Revoke ' + name(g.grantee_user_id) + ' access to ' + name(g.target_user_id) + '?',
+                '/admin/access-grants/' + g.id,
+                {},
+                'DELETE',
+                false
+              )
+            "
+          >
+            Revoke
+          </button>
+        </article>
+      } @empty {
+        <p>No active grants.</p>
+      }
+    }
+  }
+</section>
+<dialog #confirmation aria-labelledby="review" (cancel)="$event.preventDefault(); !busy && close()">
+  @if (pending; as p) {
+    <form (ngSubmit)="save()" ngNativeValidate>
+      <h3 id="review">Review access change</h3>
+      <p class="review-copy">{{ p.title }}</p>
+      @if (p.url === '/admin/policy') {
+        @if (preview; as diff) {
+          <p>
+            Effective access changes for {{ diff.affected }} of {{ diff.evaluated }} evaluated
+            accounts.
+          </p>
+          <div class="effects">
+            @for (change of diff.changes; track $index) {
+              <article>
+                <span
+                  >{{ change.enabled ? 'Grant' : 'Remove' }}
+                  {{ label(change.feature + ' ' + change.action) }} ({{ change.count }})</span
+                >
+                <small [attr.data-risk]="change.risk"
+                  >{{ change.risk }} {{ change.score }}/10</small
+                >
+              </article>
+            }
+          </div>
+        } @else if (!error) {
+          <p>Checking affected accounts...</p>
+        }
+      }
+      @if (reauth) {
+        <label
+          >Confirm your password<input
+            autocomplete="current-password"
+            type="password"
+            required
+            name="password"
+            [(ngModel)]="password"
+        /></label>
+      } @else if (p.reason) {
+        <label
+          >Reason<textarea name="reason" required maxlength="500" [(ngModel)]="reason"></textarea>
+        </label>
+      }
+      @if (error) {
+        <p role="alert">{{ error }}</p>
+      }
+      <footer>
+        <button type="button" [disabled]="busy" (click)="close()">Cancel</button>
+        <button
+          type="submit"
+          [disabled]="
+            busy || (p.url === '/admin/policy' && !preview) || (p.reason && !reason.trim())
+          "
+        >
+          Confirm
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>

@@ -62,7 +62,7 @@ def _expected_columns(revisions) -> dict[str, set[str]]:
     result: dict[str, set[str]] = {}
     for revision in revisions:
         # r13_0016 uses a frozen SQLAlchemy table factory, including during preflight.
-        if revision.revision in {"r13_0016", "r13_0017", "r13_0018", "r13_0019", "r13_0020"}:
+        if revision.revision in {"r13_0016", "r13_0017", "r13_0018", "r13_0019", "r13_0020", "r13_0021"}:
             result.update({t.name: set(t.columns.keys()) for t in revision.module.tables()})
             continue
         tree = ast.parse(getsource(revision.module.upgrade))

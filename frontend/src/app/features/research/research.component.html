@@ -205,7 +205,7 @@
 
       <div class="form-footer">
         <span class="misa-muted">Only selected sources and focus areas will be available to the Planner.</span>
-        <button class="misa-primary" type="button" [disabled]="submitting" (click)="createPlan()">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('research:create')" class="misa-primary" type="button" [disabled]="submitting" (click)="createPlan()">
           {{ submitting ? 'Creating plan…' : 'Generate research plan' }}
         </button>
       </div>
@@ -262,13 +262,13 @@
         <span class="misa-muted">Review the plan before starting research.</span>
       }
       @if (job.status === 'PLANNED') {
-        <button class="misa-primary" type="button" [disabled]="busy" (click)="confirmPlan()">Confirm plan & start</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('research:start')" class="misa-primary" type="button" [disabled]="busy" (click)="confirmPlan()">Confirm plan & start</button>
       }
-      @if (canPause) { <button class="misa-quiet" type="button" [disabled]="busy" (click)="pause()">Pause</button> }
-      @if (canResume) { <button class="misa-primary" type="button" [disabled]="busy" (click)="resume()">Resume</button> }
-      @if (canStop) { <button class="misa-danger" type="button" [disabled]="busy" (click)="stop()">Stop</button> }
+      @if (canPause) { <button [class.misa-permission-hidden]="workspaceAccess.denied('research:pause')" class="misa-quiet" type="button" [disabled]="busy" (click)="pause()">Pause</button> }
+      @if (canResume) { <button [class.misa-permission-hidden]="workspaceAccess.denied('research:resume')" class="misa-primary" type="button" [disabled]="busy" (click)="resume()">Resume</button> }
+      @if (canStop) { <button [class.misa-permission-hidden]="workspaceAccess.denied('research:stop')" class="misa-danger" type="button" [disabled]="busy" (click)="stop()">Stop</button> }
       @if (['COMPLETED', 'PARTIAL', 'FAILED', 'STOPPED'].includes(job.status)) {
-        <button class="misa-quiet" type="button" [disabled]="busy" (click)="reanalyze()">Reanalyze as new iteration</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('research:iteration.reanalyze')" class="misa-quiet" type="button" [disabled]="busy" (click)="reanalyze()">Reanalyze as new iteration</button>
       }
     </div>
     <div class="progress-track" aria-label="Research progress" role="progressbar" [attr.aria-valuenow]="job.progress_percent" aria-valuemin="0" aria-valuemax="100">
@@ -354,11 +354,11 @@
               @if (task.error_message) { <p class="task-error">{{ task.error_message }}</p> }
               <div class="task-actions">
                 @if (job.status === 'WAITING_APPROVAL' && task.status === 'WAITING_APPROVAL' && currentIteration.id === job.current_iteration_detail?.id) {
-                  <button class="misa-primary misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, true)">Approve task</button>
-                  <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, false)">Reject</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('research:approve')" class="misa-primary misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, true)">Approve task</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('research:approve')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, false)">Reject</button>
                 }
                 @if (task.status === 'FAILED') {
-                  <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="retryTask(task.id)">Retry failed task</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('research:retry')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="retryTask(task.id)">Retry failed task</button>
                 }
               </div>
             </article>
@@ -399,8 +399,8 @@
         </div>
         @if (result.review_status === 'PENDING') {
           <div class="review-actions">
-            <button class="misa-primary misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'ACCEPTED')">Accept result</button>
-            <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'REJECTED')">Reject result</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('research:result.review')" class="misa-primary misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'ACCEPTED')">Accept result</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('research:result.review')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="reviewResult(result.id, 'REJECTED')">Reject result</button>
           </div>
         } @else { <span class="misa-pill">{{ result.review_status }}</span> }
       </section>
@@ -506,7 +506,7 @@
       @if (bulkPreview) {
         <div class="bulk-preview" role="status">
           <span>Preview: {{ bulkPreview.decision }} {{ bulkPreview.count }} finding(s); {{ bulkPreview.previously_accepted_count }} were previously accepted. Existing decisions will be retained in review history.</span>
-          <button class="misa-primary misa-small" type="button" [disabled]="bulkApplying" (click)="applyBulkReview()">
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.bulk_review')" class="misa-primary misa-small" type="button" [disabled]="bulkApplying" (click)="applyBulkReview()">
             {{ bulkApplying ? 'Applying…' : 'Confirm and apply' }}
           </button>
         </div>
@@ -522,7 +522,7 @@
                 <label class="finding-select" [attr.aria-label]="'Select ' + finding.title">
                   <input type="checkbox" [checked]="selectedFindingIds.has(finding.id)" (change)="toggleFindingSelection(finding.id)" />
                 </label>
-                <button class="finding-open" type="button" (click)="openFinding(finding.id)">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.detail')" class="finding-open" type="button" (click)="openFinding(finding.id)">
                   <span class="finding-title">{{ finding.title }}</span>
                 </button>
                 <span class="misa-pill" [class.simulated]="finding.is_simulated">{{ finding.is_simulated ? 'SIMULATED' : finding.review_status }}</span>
@@ -540,9 +540,9 @@
                 <span>Observed {{ finding.first_observed_at | date: 'mediumDate' }}</span>
               </div>
               <div class="review-actions">
-                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'ACCEPTED')">Accept</button>
-                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'REJECTED')">Reject</button>
-                <button class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'NEEDS_RESEARCH')">Needs research</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.review')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'ACCEPTED')">Accept</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.review')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'REJECTED')">Reject</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.review')" class="misa-quiet misa-small" type="button" [disabled]="busy" (click)="applyFindingReview(finding.id, 'NEEDS_RESEARCH')">Needs research</button>
               </div>
             </article>
           } @empty {
@@ -650,9 +650,9 @@
               <input class="misa-input" [(ngModel)]="conflictNote" maxlength="1000" placeholder="Record how the claims were assessed" />
             </label>
             <div class="review-actions">
-              <button class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'NEEDS_RESEARCH')">Needs further research</button>
-              <button class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'UNRESOLVED')">Leave unresolved</button>
-              <button class="misa-primary misa-small" type="button" (click)="reviewConflict(conflict.id, 'RESOLVED')">Mark resolved</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('research:conflict.review')" class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'NEEDS_RESEARCH')">Needs further research</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('research:conflict.review')" class="misa-quiet misa-small" type="button" (click)="reviewConflict(conflict.id, 'UNRESOLVED')">Leave unresolved</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('research:conflict.review')" class="misa-primary misa-small" type="button" (click)="reviewConflict(conflict.id, 'RESOLVED')">Mark resolved</button>
             </div>
             @for (review of conflict.review_history; track review.id) {
               <p class="review-history-row">{{ review.previous_status }} → {{ review.new_status }} · {{ review.reviewed_at | date: 'medium' }} · {{ review.note || 'No note' }}</p>
@@ -676,7 +676,7 @@
               @for (item of job.iterations; track item.id) { <option [value]="item.id">Iteration {{ item.iteration_number }}</option> }
             </select>
           </label>
-          <button class="misa-primary misa-small" type="button" [disabled]="comparisonLoading" (click)="compareIterations()">
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('research:iteration.compare')" class="misa-primary misa-small" type="button" [disabled]="comparisonLoading" (click)="compareIterations()">
             {{ comparisonLoading ? 'Comparing…' : 'Compare' }}
           </button>
         </div>

@@ -87,10 +87,10 @@
   <div [attr.aria-busy]="loading" [class.loading]="loading">
     <div class="row toolbar">
       <h3 aria-live="polite">{{ data.total | number }} matching {{ unit }}</h3>
-      <button [disabled]="loading || exporting || !data.total" (click)="download('csv')">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:traffic.export')" [disabled]="loading || exporting || !data.total" (click)="download('csv')">
         Export CSV
       </button>
-      <button [disabled]="loading || exporting || !data.total" (click)="download('xlsx')">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:traffic.export')" [disabled]="loading || exporting || !data.total" (click)="download('xlsx')">
         Export Excel
       </button>
     </div>

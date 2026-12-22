@@ -2141,3 +2141,10 @@ class AccountCredential(Revision13Base):
 
 class AccountSession(Revision13Base):
     __table__ = _sessions
+
+
+from .keys_v21 import define as define_keys
+
+
+class CredentialSelection(Revision13Base):
+    __table__ = define_keys(Revision13Base.metadata)

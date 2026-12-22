@@ -208,6 +208,8 @@ def test_oauth_exchanges_and_encrypts_only_the_selected_page_token(
     assert connection.integration_type == "instagram_facebook_login"
     assert connection.config["instagram_user_id"] == "123"
     assert connection.config["facebook_page_id"] == "456"
+    assert connection.config["token_expires_at"] is None
+    assert connection.config["user_token_expires_at"]
     assert connection.config["account_type"] is None
     assert connection.status == "UNVERIFIED"
     assert connection.is_default is False
@@ -368,7 +370,8 @@ def test_graph_client_business_discovery_reads_professional_account_posts() -> N
     assert request.url.host == "graph.facebook.com"
     assert request.url.path == "/v27.0/123"
     assert "business_discovery.username(competitor_brand)" in request.url.params["fields"]
-    assert request.url.params["access_token"] == "test-access-token"
+    assert "access_token" not in request.url.params
+    assert request.headers["Authorization"] == "Bearer test-access-token"
     assert request.url.params["appsecret_proof"] == hmac.new(
         b"test-app-secret", b"test-access-token", hashlib.sha256
     ).hexdigest()

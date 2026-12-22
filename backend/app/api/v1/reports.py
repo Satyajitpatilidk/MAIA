@@ -9,7 +9,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import CurrentUserAccount
+from app.api.v1.deps import CurrentUserAccount, require_feature
 from app.api.v1.report_schemas import (
     ReportCreateRequest,
     ReportType,
@@ -35,7 +35,7 @@ from app.modules.reports.service import (
 router = APIRouter(prefix="/api/v1", tags=["Reports and Files"])
 
 
-@router.get("/reports/options")
+@router.get("/reports/options", dependencies=[Depends(require_feature("reports", "read"))])
 def report_options(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
@@ -43,7 +43,7 @@ def report_options(
     return serialize_report_options(db, actor)
 
 
-@router.get("/reports")
+@router.get("/reports", dependencies=[Depends(require_feature("reports", "read"))])
 def reports_list(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
@@ -68,7 +68,7 @@ def reports_list(
     )
 
 
-@router.post("/reports", status_code=status.HTTP_201_CREATED)
+@router.post("/reports", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_feature("reports", "read")), Depends(require_feature("reports", "create"))])
 def report_create(
     body: ReportCreateRequest,
     background_tasks: BackgroundTasks,
@@ -78,7 +78,7 @@ def report_create(
     return create_report(db, actor, body, background_tasks)
 
 
-@router.get("/reports/{report_id}")
+@router.get("/reports/{report_id}", dependencies=[Depends(require_feature("reports", "read"))])
 def report_detail(
     report_id: uuid.UUID,
     actor: CurrentUserAccount,
@@ -87,7 +87,7 @@ def report_detail(
     return get_report(db, actor, report_id)
 
 
-@router.post("/reports/{report_id}/versions", status_code=status.HTTP_201_CREATED)
+@router.post("/reports/{report_id}/versions", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_feature("reports", "read")), Depends(require_feature("reports", "create"))])
 def report_new_version(
     report_id: uuid.UUID,
     body: ReportVersionCreateRequest,
@@ -98,7 +98,7 @@ def report_new_version(
     return create_report_version(db, actor, report_id, body, background_tasks)
 
 
-@router.get("/reports/{report_id}/versions/{version_id}/preview")
+@router.get("/reports/{report_id}/versions/{version_id}/preview", dependencies=[Depends(require_feature("reports", "read"))])
 def report_version_preview(
     report_id: uuid.UUID,
     version_id: uuid.UUID,
@@ -133,7 +133,7 @@ def _version_files(
     return [serialize_file(asset, version_file) for version_file, asset in rows]
 
 
-@router.get("/files")
+@router.get("/files", dependencies=[Depends(require_feature("files", "read"))])
 def files_list(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
@@ -156,7 +156,7 @@ def files_list(
     )
 
 
-@router.get("/files/{file_id}")
+@router.get("/files/{file_id}", dependencies=[Depends(require_feature("files", "read"))])
 def file_detail(
     file_id: uuid.UUID,
     actor: CurrentUserAccount,
@@ -166,7 +166,7 @@ def file_detail(
     return {"file": serialize_file(asset)}
 
 
-@router.get("/files/{file_id}/preview")
+@router.get("/files/{file_id}/preview", dependencies=[Depends(require_feature("files", "read"))])
 def file_preview(
     file_id: uuid.UUID,
     actor: CurrentUserAccount,
@@ -175,7 +175,7 @@ def file_preview(
     return preview_file(db, actor, file_id)
 
 
-@router.get("/files/{file_id}/download")
+@router.get("/files/{file_id}/download", dependencies=[Depends(require_feature("files", "read")), Depends(require_feature("files", "download"))])
 def file_download(
     file_id: uuid.UUID,
     actor: CurrentUserAccount,

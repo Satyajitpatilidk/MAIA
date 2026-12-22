@@ -110,11 +110,11 @@
           <h2>Company Information</h2>
         </div>
         @if (!editingInfo) {
-          <button class="misa-quiet" type="button" (click)="startEditInfo()">Edit details</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-quiet" type="button" (click)="startEditInfo()">Edit details</button>
         } @else {
           <div class="btn-row">
             <button class="misa-quiet" type="button" (click)="cancelEditInfo()">Cancel</button>
-            <button class="misa-primary" type="button" [disabled]="saving" (click)="saveInfo()">
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-primary" type="button" [disabled]="saving" (click)="saveInfo()">
               {{ saving ? 'Saving…' : 'Save changes' }}
             </button>
           </div>
@@ -187,8 +187,8 @@
           <h2>Products & Services</h2>
         </div>
         <div class="btn-row">
-          <button class="misa-quiet" type="button" (click)="openAddOffering('PRODUCT')">＋ Add Product</button>
-          <button class="misa-primary" type="button" (click)="openAddOffering('SERVICE')">＋ Add Service</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.add')" class="misa-quiet" type="button" (click)="openAddOffering('PRODUCT')">＋ Add Product</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.add')" class="misa-primary" type="button" (click)="openAddOffering('SERVICE')">＋ Add Service</button>
         </div>
       </div>
 
@@ -208,8 +208,8 @@
               @if (item.source_url) { <a class="ext-link" [href]="item.source_url" target="_blank" rel="noreferrer">Website source</a> }
               <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
               <div class="btn-row">
-                <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
-                <button class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.edit')" class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.delete')" class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
               </div>
             </article>
           } @empty {
@@ -228,8 +228,8 @@
               @if (item.source_url) { <a class="ext-link" [href]="item.source_url" target="_blank" rel="noreferrer">Website source</a> }
               <p class="misa-muted">{{ item.description || 'No description added.' }}</p>
               <div class="btn-row">
-                <button class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
-                <button class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.edit')" class="misa-quiet misa-small" type="button" (click)="openEditOffering(item)">Edit</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:offering.delete')" class="misa-danger misa-small" type="button" (click)="removeOffering(item.id)">Remove</button>
               </div>
             </article>
           } @empty {
@@ -348,7 +348,7 @@
         </p>
         <div class="url-form-row">
           <input class="misa-input url-input" [(ngModel)]="crawlUrlInput" placeholder="https://competitor.example" />
-          <button class="misa-primary" type="button" [disabled]="saving || !crawlUrlInput.trim()" (click)="approveCrawlUrl()">
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:crawl.approve')" class="misa-primary" type="button" [disabled]="saving || !crawlUrlInput.trim()" (click)="approveCrawlUrl()">
             Approve URL for Crawl
           </button>
         </div>
@@ -366,7 +366,7 @@
                     <td>{{ u.approved_at | date: 'medium' }}</td>
                     <td>
                       @if (u.status === 'APPROVED') {
-                        <button class="misa-danger misa-small" type="button" (click)="revokeCrawlUrl(u.id)">Revoke</button>
+                        <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:crawl.revoke')" class="misa-danger misa-small" type="button" (click)="revokeCrawlUrl(u.id)">Revoke</button>
                       } @else {
                         <span class="misa-muted">Revoked</span>
                       }

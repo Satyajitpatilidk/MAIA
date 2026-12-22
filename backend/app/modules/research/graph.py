@@ -60,6 +60,15 @@ class ApprovalResume(BaseModel):
     reviewer_user_id: uuid.UUID
 
 
+def _authorized_to_run(db, owner_id):
+    from app.api.v1.deps import has_feature_permission
+    from app.db.revision13.models import UserAccount
+    owner = db.get(UserAccount, owner_id, populate_existing=True)
+    return owner and owner.is_active and all(
+        has_feature_permission(db, owner, "research", action) for action in ("read", "start")
+    )
+
+
 def _research_nodes(*, sessionmaker, registry: AgentRegistry, tools: ResearchToolRegistry, interrupt):
     def dispatch(state: ResearchState) -> dict[str, Any]:
         job_id = uuid.UUID(state["job_id"])
@@ -83,7 +92,7 @@ def _research_nodes(*, sessionmaker, registry: AgentRegistry, tools: ResearchToo
                 )
                 if job is None or iteration is None:
                     return {"route": "DONE", "pending_task_ids": []}
-                if job.stop_requested:
+                if job.stop_requested or not _authorized_to_run(db, owner_id):
                     _stop_job(db, job, iteration)
                     return {"route": "DONE", "pending_task_ids": []}
                 should_pause = job.pause_requested
@@ -297,7 +306,7 @@ def _research_nodes(*, sessionmaker, registry: AgentRegistry, tools: ResearchToo
             )
             if task is None or task.status == "COMPLETED":
                 return {"completed_task_ids": []}
-            if job.stop_requested:
+            if job.stop_requested or not _authorized_to_run(db, owner_id):
                 task.status = "STOPPED"
                 task.completed_at = utc_now()
                 _event(db, job, iteration, "task.stopped", "Task was stopped before execution.", task=task)
@@ -736,6 +745,11 @@ def _save_success(
         if task.status == "COMPLETED" and run.status == "COMPLETED":
             return
         now = utc_now()
+        if job.stop_requested or not _authorized_to_run(db, owner_id):
+            run.status = "FAILED"
+            run.completed_at = now
+            _stop_job(db, job, iteration)
+            return
         FindingExtractionService().persist_agent_output(
             db,
             owner_id=owner_id,

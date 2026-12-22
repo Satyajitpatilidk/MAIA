@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -16,6 +18,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
   styleUrl: './agents.component.scss',
 })
 export class AgentsComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly route = inject(ActivatedRoute);

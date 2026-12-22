@@ -10,6 +10,7 @@ import sys
 import httpx
 from fastapi import HTTPException
 
+from app.modules.identity.keyring import runtime_keys
 from app.modules.companies.files import parse_website_html
 from app.modules.competitors.discovery_provider import DiscoverySettings
 
@@ -41,7 +42,7 @@ def check_approved_website(url: str, *, navigation: dict | None = None, safe_htt
     ):
         return "ACCESS_ISSUE", provider_mode, None, "NON_PUBLIC_ADDRESS_BLOCKED"
 
-    discovery_settings = DiscoverySettings()
+    discovery_settings = runtime_keys(DiscoverySettings())
     firecrawl_key = discovery_settings.FIRECRAWL_API_KEY.get_secret_value().strip()
     use_firecrawl = discovery_settings.WEBSITE_FETCH_PROVIDER == "firecrawl" or (
         discovery_settings.WEBSITE_FETCH_PROVIDER == "auto" and bool(firecrawl_key)
@@ -112,7 +113,7 @@ def _read_pdf(data: bytes, name: str):
 
 
 def _fetch_mode() -> str:
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     key_set = bool(settings.FIRECRAWL_API_KEY.get_secret_value().strip())
     if settings.WEBSITE_FETCH_PROVIDER == "firecrawl" or (
         settings.WEBSITE_FETCH_PROVIDER == "auto" and key_set

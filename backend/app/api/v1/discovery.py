@@ -39,7 +39,6 @@ from app.modules.competitors.discovery_provider import (
     resolve_discovery_provider,
 )
 from app.modules.integrations.instagram import (
-    get_default_instagram_connection,
     has_static_instagram_credentials,
     instagram_oauth_setup_error,
 )
@@ -73,7 +72,9 @@ def discovery_provider_status(
     availability = get_provider_availability()
     settings = get_settings()
     oauth_configured = instagram_oauth_setup_error(settings) is None
-    available = get_default_instagram_connection(db) is not None or has_static_instagram_credentials(settings)
+    from app.modules.identity.keyring import instagram_source
+    connection, effective, _ = instagram_source(db, settings)
+    available = connection is not None or has_static_instagram_credentials(effective)
     availability["providers"]["meta_instagram"] = {
         "status": "AVAILABLE" if available else "AUTHORIZATION_REQUIRED" if oauth_configured else "NOT_CONFIGURED",
         "configured": available or oauth_configured,
@@ -655,6 +656,7 @@ def approve_crawl_url(
 
 
 def record_crawl_approval(body: SourceUrlApprovalCreate, actor: CurrentUserAccount, db: Session) -> SourceUrlApproval:
+    require_competitor_feature(db, actor, "crawl.approve")
     competitor = load_competitor_for_write(db, body.competitor_id, actor)
     normalized_url, url_hash = normalize_url_and_hash(body.url)
 

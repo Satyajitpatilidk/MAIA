@@ -759,6 +759,16 @@ def _safe_report_filename(title: str, version_number: int, extension: str) -> st
     return f"{stem}-v{version_number}.{extension}"
 
 
+def _check_export_access(db, owner_id, version_number):
+    from app.api.v1.deps import has_feature_permission
+    owner = db.get(UserAccount, owner_id, populate_existing=True)
+    if not owner or not owner.is_active or not all(
+        has_feature_permission(db, owner, "reports", action)
+        for action in (("read", "create", "version.create") if version_number > 1 else ("read", "create"))
+    ):
+        raise ReportGenerationError("Report permission was revoked.")
+
+
 def _generate_exports(
     db: Session,
     *,
@@ -769,6 +779,7 @@ def _generate_exports(
     storage = get_file_storage()
     stored_keys: list[str] = []
     try:
+        _check_export_access(db, report.owner_user_id, version.version_number)
         for export_format in formats:
             data, content_type, extension = _render_export(version.content, export_format)
             asset_id = uuid.uuid4()
@@ -804,6 +815,7 @@ def _generate_exports(
                     created_at=utc_now(),
                 )
             )
+        _check_export_access(db, report.owner_user_id, version.version_number)
         version.status = "READY"
         version.error_message = None
         version.completed_at = utc_now()
@@ -955,7 +967,9 @@ def create_report(
         background_tasks=background_tasks,
     )
     db.refresh(report)
-    return serialize_report(db, report, include_versions=True)
+    from app.api.v1.deps import has_feature_permission
+    return serialize_report(db, report, include_versions=True,
+                            allow_content=has_feature_permission(db, actor, "reports", "version.preview"))
 
 
 def create_report_version(
@@ -1045,7 +1059,9 @@ def create_report_version(
         background_tasks=background_tasks,
     )
     db.refresh(report)
-    return serialize_report(db, report, include_versions=True)
+    from app.api.v1.deps import has_feature_permission
+    return serialize_report(db, report, include_versions=True,
+                            allow_content=has_feature_permission(db, actor, "reports", "version.preview"))
 
 
 def serialize_file(asset: FileAsset, version_file: ReportVersionFile | None = None) -> dict[str, Any]:
@@ -1099,6 +1115,7 @@ def serialize_report(
     report: Report,
     *,
     include_versions: bool = False,
+    allow_content: bool = True,
 ) -> dict[str, Any]:
     versions_query = (
         select(ReportVersion)
@@ -1112,7 +1129,7 @@ def serialize_report(
         versions_query = versions_query.limit(1)
     versions = db.scalars(versions_query).all()
     serialized_versions = [
-        _serialize_version(db, item, include_content=include_versions)
+        _serialize_version(db, item, include_content=include_versions and allow_content)
         for item in versions
     ]
     return {
@@ -1188,7 +1205,9 @@ def get_report(
     )
     if report is None:
         raise _not_found()
-    return serialize_report(db, report, include_versions=True)
+    from app.api.v1.deps import has_feature_permission
+    return serialize_report(db, report, include_versions=True,
+                            allow_content=has_feature_permission(db, actor, "reports", "version.preview"))
 
 
 def get_report_version(
@@ -1286,6 +1305,8 @@ def get_file_asset(db: Session, actor: UserAccount, file_id: uuid.UUID) -> FileA
 def preview_file(db: Session, actor: UserAccount, file_id: uuid.UUID) -> dict[str, Any]:
     asset = get_file_asset(db, actor, file_id)
     if asset.category == "GENERATED_REPORT":
+        from app.api.v1.deps import require_operation
+        require_operation(db, actor, "reports", "version.preview")
         version_file = db.scalar(
             select(ReportVersionFile).where(
                 ReportVersionFile.owner_user_id == actor.id,
@@ -1331,6 +1352,9 @@ def download_file_response(db: Session, actor: UserAccount, file_id: uuid.UUID):
     from fastapi.responses import FileResponse
 
     asset = get_file_asset(db, actor, file_id)
+    if asset.category == "COMPANY_DOCUMENT":
+        from app.api.v1.deps import require_operation
+        require_operation(db, actor, "company_context", "document.download")
     storage = get_file_storage()
     try:
         path = storage.resolve(asset.storage_key)

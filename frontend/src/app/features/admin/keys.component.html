@@ -1,0 +1,265 @@
+<section aria-labelledby="keys-title" [attr.aria-busy]="busy">
+  <header>
+    <h2 id="keys-title">API keys &amp; integrations</h2>
+    <button [disabled]="busy" (click)="load()">Refresh</button>
+  </header>
+  <p>
+    Each identifier fingerprints the selected credential. Testing checks access without changing the
+    selection. After editing .env, restart the API and workers. Managed keys take precedence until
+    you switch back.
+  </p>
+  <p role="status" class="notice">{{ busy ? 'Working?' : message }}</p>
+  @if (error && !selected) {
+    <p role="alert">{{ error }}</p>
+  }
+  @if (data; as info) {
+    @if (!info.ready) {
+      <p role="alert">Read-only inventory. Apply database migration r13_0021 to enable controls.</p>
+    }
+    <div class="grid">
+      @for (r of info.entries; track r.key) {
+        <article>
+          <header>
+            <h3>{{ names[r.key] }}</h3>
+            <strong
+              [class.good]="r.status === 'healthy'"
+              [class.warn]="!['healthy', 'unverified', 'disabled', 'missing'].includes(r.status)"
+            >
+              {{ r.status.replaceAll('_', ' ') | titlecase }}
+            </strong>
+          </header>
+          <p>{{ r.feature }}</p>
+          <dl>
+            <dt>Selected source</dt>
+            <dd>
+              {{ r.source.replace('_', ' ') | titlecase }}
+              {{ r.identifier ? '? ' + r.identifier : '' }}
+            </dd>
+            <dt>Environment</dt>
+            <dd>{{ r.variable }} ? {{ r.environment ? 'configured' : 'missing' }}</dd>
+            @if (r.account) {
+              <dt>Account</dt>
+              <dd>{{ r.account }} {{ r.type }}</dd>
+            }
+            <dt>Last successful test</dt>
+            <dd>{{ r.last_success ? (r.last_success * 1000 | date: 'medium') : 'No record' }}</dd>
+            @if (r.key === 'instagram') {
+              <dt>Token expiry</dt>
+              <dd>{{ r.expires_at ? (r.expires_at * 1000 | date: 'medium') : 'Unknown' }}</dd>
+              <dt>Data access expiry</dt>
+              <dd>
+                {{
+                  r.data_access_expires_at
+                    ? (r.data_access_expires_at * 1000 | date: 'medium')
+                    : 'Unknown'
+                }}
+              </dd>
+              @if (r.scopes?.length) {
+                <dt>Permissions</dt>
+                <dd>{{ r.scopes?.join(', ') }}</dd>
+              }
+              @for (check of r.checks | keyvalue; track check.key) {
+                <dt>{{ check.key | titlecase }}</dt>
+                <dd>{{ check.value }}</dd>
+              }
+            }
+            @if (r.code) {
+              <dt>Provider error</dt>
+              <dd>{{ r.code }} {{ r.error_subcode }}</dd>
+            }
+            @if (r.retry_at) {
+              <dt>Retry after</dt>
+              <dd>{{ r.retry_at * 1000 | date: 'medium' }}</dd>
+            }
+            @if (r.remaining != null) {
+              <dt>Credits left</dt>
+              <dd>{{ r.remaining }}</dd>
+            }
+            @if (r.usage != null) {
+              <dt>App usage</dt>
+              <dd>{{ r.usage }}%</dd>
+            }
+          </dl>
+          @if (r.enabled === false) {
+            <p>Provider switched off in server settings. Selecting a key keeps that setting.</p>
+          }
+          @if (r.status === 'rate_limited') {
+            <p>Wait for the provider limit to reset before retrying.</p>
+          }
+          @if (r.status === 'permission_denied') {
+            <p>Review the permissions granted to the application.</p>
+          }
+          <fieldset [disabled]="busy || !info.ready">
+            @if (r.candidate; as next) {
+              <aside>
+                Tested {{ next.source.replace('_', ' ') }} ? {{ next.identifier }}
+                {{ next.account }}. Confirm by {{ next.until * 1000 | date: 'shortTime' }}.
+                <div>
+                  <button class="primary" (click)="begin(r, 'activate')">Activate</button>
+                  <button (click)="begin(r, 'cancel')">Discard</button>
+                </div>
+              </aside>
+            }
+            <div>
+              <button
+                [disabled]="r.source === 'disabled' || !r.identifier"
+                (click)="begin(r, 'test')"
+              >
+                Test active
+              </button>
+              <button class="primary" (click)="begin(r, 'prepare')">
+                Replace or switch source
+              </button>
+              @if (r.key === 'instagram') {
+                @if (renewable(r)) {
+                  <button (click)="begin(r, 'renew')">Renew token</button>
+                }
+                <button (click)="reconnect.emit()">Reconnect Facebook</button>
+              }
+              @if (r.rollback) {
+                <button (click)="begin(r, 'rollback')">Check previous key</button>
+              }
+              @if (r.source !== 'disabled') {
+                @if (r.key !== 'exa' && r.identifier) {
+                  <button (click)="begin(r, r.monitoring ? 'stop' : 'monitor')">
+                    {{ r.monitoring ? 'Stop monitoring' : 'Monitor' }}
+                  </button>
+                }
+                <button class="danger" (click)="begin(r, 'disable')">Disable</button>
+              }
+            </div>
+          </fieldset>
+        </article>
+      }
+    </div>
+    <details>
+      <summary>Local geolocation files</summary>
+      @for (file of info.datasets; track file.name) {
+        <p>
+          {{ file.name }} ?
+          {{ file.updated ? (file.updated * 1000 | date: 'medium') : 'Unavailable' }}
+        </p>
+      }
+    </details>
+    <details>
+      <summary>Recent credential activity</summary>
+      @for (event of info.history; track $index) {
+        <p>
+          {{ event.time | date: 'medium' }} ? {{ names[event.provider] }} ? {{ event.action }} ?
+          {{ event.outcome }} ? {{ event.actor }}
+        </p>
+      } @empty {
+        <p>No activity recorded.</p>
+      }
+    </details>
+  }
+</section>
+<dialog #panel aria-labelledby="key-action" (cancel)="$event.preventDefault(); !busy && close()">
+  @if (selected; as r) {
+    <form (ngSubmit)="submit()" #form="ngForm">
+      <h3 id="key-action">{{ labels[action] }} ? {{ names[r.key] }}</h3>
+      <p>{{ r.feature }}</p>
+      <p>Current selection ? {{ r.source }} {{ r.identifier }} {{ r.account }}</p>
+      @if (reauth) {
+        <label
+          >Super Admin password<input
+            id="confirm-key"
+            type="password"
+            name="password"
+            [(ngModel)]="password"
+            required
+            autocomplete="current-password"
+        /></label>
+      } @else {
+        @if (action === 'prepare') {
+          <label
+            >New source
+            <select [(ngModel)]="source" (ngModelChange)="secret = ''" name="source">
+              <option value="managed">Managed credential</option>
+              <option value="environment" [disabled]="!r.environment">
+                Environment ? {{ r.variable }}
+              </option>
+              @if (r.key === 'instagram' && data?.accounts?.length) {
+                <option value="facebook_login">Facebook Login</option>
+              }
+            </select>
+          </label>
+          @if (source === 'managed') {
+            @if (r.key === 'instagram') {
+              <label
+                >Instagram account ID<input
+                  name="account"
+                  inputmode="numeric"
+                  required
+                  pattern="[0-9]{1,32}"
+                  [(ngModel)]="account"
+              /></label>
+            }
+            <label
+              >New credential<input
+                name="secret"
+                type="password"
+                required
+                minlength="8"
+                maxlength="8192"
+                autocomplete="off"
+                [(ngModel)]="secret"
+            /></label>
+          }
+          @if (source === 'facebook_login') {
+            <label
+              >Connected account<select name="connection" [(ngModel)]="connection" required>
+                @for (a of data?.accounts; track a.id) {
+                  <option [value]="a.id">
+                    {{ a.name }} ? {{ a.account }} ? {{ a.created | date: 'medium' }}
+                  </option>
+                }
+              </select></label
+            >
+          }
+          <p>Testing a replacement leaves the active credential in place until you confirm.</p>
+        }
+        @if (action === 'prepare' || action === 'test') {
+          @if (r.key === 'instagram') {
+            <label
+              >Business Discovery username (optional)<input
+                name="target"
+                pattern="[A-Za-z0-9._]{1,30}"
+                [(ngModel)]="target"
+                placeholder="Without the @ sign"
+            /></label>
+          }
+        }
+        @if (['test', 'prepare', 'rollback'].includes(action) && r.key === 'exa') {
+          <p>This test runs one Exa search and may use credits.</p>
+        }
+        @if (action === 'monitor') {
+          <p>
+            Run a provider check about every six hours. Checks use API quota. Super Admins receive
+            expiry and failure alerts.
+          </p>
+        }
+        @if (action === 'activate') {
+          <p>
+            Switch all affected features to {{ r.candidate?.source }} {{ r.candidate?.identifier }}
+            {{ r.candidate?.account }}?
+          </p>
+        }
+        @if (action === 'disable') {
+          <p>
+            Stop using this credential for all users? There is no automatic switch to another key.
+          </p>
+        }
+      }
+      @if (error) {
+        <p role="alert">{{ error }}</p>
+      }
+      <footer>
+        <button type="button" (click)="close()" [disabled]="busy">Close</button>
+        <button class="primary" [disabled]="busy || form.invalid" type="submit">
+          {{ reauth ? 'Confirm identity' : labels[action] }}
+        </button>
+      </footer>
+    </form>
+  }
+</dialog>

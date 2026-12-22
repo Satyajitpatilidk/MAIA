@@ -104,6 +104,8 @@ def approved(db, row, url):
 def approve_company_pages(db, row, actor, urls):
     existing = set(approved_urls(db, row))
     new = [url for url in urls if url not in existing]
+    if new:
+        require_context_feature(db, actor, "source.add")
     for url in new:
         digest = hashlib.sha256(url.encode()).hexdigest()
         if db.scalar(select(CompanyWebsiteSource.id).filter_by(company_context_id=row.id, source_url_hash=digest)):
@@ -158,7 +160,10 @@ def run_batch(owner, competitor, key, batch, urls, safe_http, scheduled=False):
             own = key.split("/", 2)[1].startswith("own:")
             row = (load_context(db, competitor, actor, write=True) if own
                    else load_competitor_for_write(db, competitor, actor))
+            gate = require_context_feature if own else require_competitor_feature
+            gate(db, actor, "website.collect")
             if scheduled:
+                gate(db, actor, "website.schedule")
                 with store(key) as (state, _):
                     if not state["pages"].get(url, {}).get("monitor"):
                         raise HTTPException(409, "Monitoring stopped.")
@@ -391,6 +396,10 @@ def apply_quote(report_id: str, index: int, actor: CurrentUserAccount,
 def save_quote(db, actor, row, item):
     own = isinstance(row, CompanyContext)
     field = item["field"]
+    if not own:
+        require_competitor_feature(db, actor, "offering.add" if field in OFFERING_FIELDS else "profile.edit")
+    if own:
+        require_context_feature(db, actor, "offering.add" if field in OFFERING_FIELDS else "information.edit")
     profile = dict(row.profile or {})
     if field in PROFILE_FIELDS:
         if profile.get(field):

@@ -1,0 +1,143 @@
+:host {
+  display: block;
+  min-width: 0;
+  font-size: 14px;
+  color: var(--misa-text, #252540);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 410px), 1fr));
+  gap: 16px;
+}
+article,
+details,
+dialog {
+  background: var(--misa-surface, #fff);
+  border: 1px solid var(--misa-border, #d9ddeb);
+  border-radius: 16px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+article {
+  display: flex;
+  flex-direction: column;
+}
+h2,
+h3 {
+  margin: 0;
+}
+header,
+footer,
+fieldset div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+header {
+  justify-content: space-between;
+}
+p,
+dl {
+  line-height: 1.55;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr 1.7fr;
+  gap: 8px;
+  font-size: 13px;
+}
+dt,
+p {
+  color: var(--misa-text-secondary, #555976);
+}
+dd {
+  margin: 0;
+}
+strong,
+button {
+  background: #efeffa;
+  color: #443a85;
+  border-radius: 8px;
+  padding: 9px 12px;
+  border: none;
+  font-size: 13px;
+  font-weight: 600;
+}
+.good {
+  color: #07513d;
+  background: #dcf7eb;
+}
+.warn {
+  color: #804300;
+  background: #fff1cf;
+}
+.danger,
+[role='alert'] {
+  color: #a22636;
+  background: #ffeaee;
+}
+.primary,
+button:hover:enabled {
+  background: #5343ba;
+  color: white;
+}
+button:disabled {
+  opacity: 0.6;
+}
+button:enabled,
+summary {
+  cursor: pointer;
+}
+:focus-visible {
+  outline: 3px solid #7056ec;
+  outline-offset: 3px;
+}
+fieldset {
+  margin: auto 0 0;
+  border: 0;
+  padding: 8px 0 0;
+  min-width: 0;
+}
+aside,
+.notice:not(:empty) {
+  padding: 12px;
+  border-radius: 10px;
+  margin-bottom: 10px;
+  background: #f1f0ff;
+  color: #372e86;
+}
+aside div,
+details {
+  margin-top: 12px;
+}
+dialog {
+  width: min(440px, 90vw);
+  box-sizing: border-box;
+  color: inherit;
+}
+dialog::backdrop {
+  background: #10163875;
+}
+label,
+input,
+select {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+}
+input,
+select {
+  border: 1px solid #bfc2d6;
+  padding: 10px;
+  border-radius: 8px;
+  margin-top: 6px;
+  font: inherit;
+}
+label,
+footer {
+  margin-top: 16px;
+}
+footer {
+  justify-content: flex-end;
+}

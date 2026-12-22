@@ -179,11 +179,14 @@ def test_expiring_admin_grant(context, db_session):
     path = BASE + "/runs/" + run["id"]
     users[1].user_role = "ADMIN"
     db_session.flush()
+    issuer = UserAccount(username="Issuer", login_id="issuer", user_role="SUPER_ADMIN", password_hash="unused")
+    db_session.add(issuer)
+    db_session.flush()
     grant = AdminAccessGrant(
         grantee_user_id=users[1].id,
         grantee_role="ADMIN",
         target_user_id=users[0].id,
-        granted_by_user_id=users[1].id,
+        granted_by_user_id=issuer.id,
         scopes=["geo.read"],
         expires_at=utc_now() + timedelta(hours=1),
     )

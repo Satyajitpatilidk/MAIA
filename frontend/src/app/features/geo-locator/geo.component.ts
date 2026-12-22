@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import {
   Component,
   inject,
@@ -53,6 +55,7 @@ function initialPage(section: Section) {
   styleUrl: './geo.component.scss',
 })
 export class GeoComponent implements OnInit, OnDestroy {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
   @ViewChild('panel') panel!: ElementRef<HTMLDialogElement>;

@@ -77,14 +77,14 @@
         </select></label
       >
     }
-    <button (click)="startGuide()" [disabled]="dirty">+ New style guide</button>
+    <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.create')" (click)="startGuide()" [disabled]="dirty">+ New style guide</button>
     @if (creating) {
       <button (click)="choose(brands[0]?.id)">Cancel new guide</button>
     }
     @if (profile && !dirty) {
       <button (click)="tab = 'Analysis history'">Analysis history</button>
       @if (profile.archived) {
-        <button (click)="manage('restore')">Restore guide</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.restore')" (click)="manage('restore')">Restore guide</button>
       } @else {
         <button
           (click)="
@@ -96,7 +96,7 @@
           Manage
         </button>
         @if (!profile.is_default) {
-          <button (click)="command(base + '/default')">Set as default</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.default')" (click)="command(base + '/default')">Set as default</button>
         }
       }
     }
@@ -113,19 +113,19 @@
         >Platform or campaign notes<input maxlength="400" [(ngModel)]="guideDescription"
       /></label>
       <div class="line">
-        <button class="primary" [disabled]="!guideName.trim()" (click)="manage(manageMode)">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied(manageMode==='new'?'brand_profiles:guide.create':'brand_profiles:guide.'+manageMode)" class="primary" [disabled]="!guideName.trim()" (click)="manage(manageMode)">
           {{ manageMode === 'new' ? 'Continue' : 'Save name and notes' }}
         </button>
         @if (manageMode === 'rename') {
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.duplicate')"
             [disabled]="!version || !guideName.trim() || guideName.trim() === profile.name"
             (click)="manage('duplicate')"
           >
             Duplicate with new name
           </button>
-          <button (click)="manage('archive')">Archive</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.archive')" (click)="manage('archive')">Archive</button>
           @if (!profile.approved) {
-            <button (click)="manage('delete')">Delete unused guide</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.delete')" (click)="manage('delete')">Delete unused guide</button>
           }
         }
         <button (click)="manageMode = ''">Cancel</button>
@@ -340,7 +340,7 @@
       @if (paste.trim()) {
         <p>Only the pasted text will be saved. Upload files separately.</p>
       }
-      <button (click)="upload(files)">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:source.upload')" (click)="upload(files)">
         {{ paste.trim() ? 'Save pasted text' : 'Upload files' }}
       </button>
       @for (m of media; track m.id) {
@@ -349,7 +349,7 @@
             ><input type="checkbox" [checked]="chosen.has(m.id)" (change)="toggle(chosen, m.id)" />
             {{ m.name }} · {{ m.type }}</label
           >
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:source.delete')"
             [disabled]="active"
             (click)="command(base + '/sources/' + m.id, 'DELETE'); chosen.delete(m.id)"
           >
@@ -361,7 +361,7 @@
         ><input type="checkbox" [(ngModel)]="keep" /> Retain sampled video frames after
         analysis</label
       >
-      <button class="primary" [disabled]="!chosen.size || active || dirty" (click)="analyze()">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:analyze')" class="primary" [disabled]="!chosen.size || active || dirty" (click)="analyze()">
         Analyze selected ({{ chosen.size }})
       </button>
     </div>
@@ -458,7 +458,7 @@
         rows="14"
       ></textarea>
       <div class="line">
-        <button [class.primary]="dirty" [disabled]="!dirty" (click)="save()">Save draft</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.edit')" [class.primary]="dirty" [disabled]="!dirty" (click)="save()">Save draft</button>
         @if (dirty) {
           <button (click)="markdown = original">Discard edits</button>
         }
@@ -468,7 +468,7 @@
           </button>
         }
         @if (version?.status === 'draft' && version.version_number === profile.version) {
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:approve')"
             class="primary"
             [disabled]="dirty"
             (click)="command(base + '/versions/' + version.id + '/approve')"
@@ -494,10 +494,10 @@
           <p>Frame limit reached. Coverage is partial.</p>
         }
         @if (j.status === 'QUEUED' || j.status === 'RUNNING') {
-          <button (click)="command('/brand-analysis/' + j.job_id + '/cancel')">Cancel</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:analysis.cancel')" (click)="command('/brand-analysis/' + j.job_id + '/cancel')">Cancel</button>
         }
         @if (j.status !== 'COMPLETED') {
-          <button (click)="command('/brand-analysis/' + j.job_id + '/retry')">
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:analysis.retry')" (click)="command('/brand-analysis/' + j.job_id + '/retry')">
             Retry interrupted analysis
           </button>
         } @else {
@@ -652,7 +652,7 @@
             }
           </select></label
         >
-        <button class="primary" (click)="generate()" [disabled]="refined && !goal">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:generate')" class="primary" (click)="generate()" [disabled]="refined && !goal">
           {{ actionLabel }}
         </button>
       </div>
@@ -731,7 +731,7 @@
                   <b>{{ i.quality.score }}<small>/100</small></b>
                 </div>
               } @else if (refined) {
-                <button (click)="retryScore(i)">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:idea.rescore')" (click)="retryScore(i)">
                   {{ i.quality?.rubric ? 'Retry score' : 'Check quality' }}
                 </button>
               }
@@ -805,7 +805,7 @@
                     : ['text', 'caption', 'visual'];
                   track f
                 ) {
-                  <button (click)="copy(i, f)">
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:idea.copy')" (click)="copy(i, f)">
                     {{ i.approved_at ? 'Copy' : 'Approve & copy' }} {{ f }}
                   </button>
                 }
@@ -936,7 +936,7 @@
             }
             <div class="line">
               @for (v of ['useful', 'revise', 'dismiss']; track v) {
-                <button [attr.aria-pressed]="i.feedback === v" (click)="feedback(i, v)">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:idea.feedback')" [attr.aria-pressed]="i.feedback === v" (click)="feedback(i, v)">
                   {{ v }}
                 </button>
               }
@@ -945,8 +945,8 @@
         }
         @if (run.ideas.length && !run.ideas[0].outline) {
           <div class="line">
-            <button (click)="exportSet(run.idea_set_id, 'md')">Export Markdown</button
-            ><button (click)="exportSet(run.idea_set_id, 'json')">Export JSON</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:export')" (click)="exportSet(run.idea_set_id, 'md')">Export Markdown</button
+            ><button [class.misa-permission-hidden]="workspaceAccess.denied('brand_ideas:export')" (click)="exportSet(run.idea_set_id, 'json')">Export JSON</button>
           </div>
         }
       </section>

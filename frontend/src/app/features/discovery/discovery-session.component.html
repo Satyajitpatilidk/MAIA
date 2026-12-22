@@ -34,10 +34,10 @@
       @if (!session.started_at && !running) {
         <p class="misa-muted">Start with all configured tiers. Retry is for repeating a discovery run.</p>
       }
-      <button class="misa-quiet" type="button" [disabled]="running" (click)="runTiers(undefined, true)">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.run')" class="misa-quiet" type="button" [disabled]="running" (click)="runTiers(undefined, true)">
         {{ running ? 'Running…' : 'Retry Discovery' }}
       </button>
-      <button class="misa-primary" type="button" [disabled]="running" (click)="runTiers(undefined, false)">
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.run')" class="misa-primary" type="button" [disabled]="running" (click)="runTiers(undefined, false)">
         {{ running ? 'Running…' : 'Run All Configured Tiers' }}
       </button>
     </div>
@@ -60,7 +60,7 @@
         @for (tier of session.geographic_tiers; track tier) {
           <div class="tier-row">
             <strong>{{ tier === 'GLOBAL' ? 'Global (worldwide)' : tier }}</strong>
-            <button class="misa-quiet misa-small" type="button" [disabled]="running" (click)="runTiers([tier], false)">
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.run')" class="misa-quiet misa-small" type="button" [disabled]="running" (click)="runTiers([tier], false)">
               Run {{ tier === 'GLOBAL' ? 'Global (worldwide)' : (tier | titlecase) }}
             </button>
           </div>
@@ -110,8 +110,8 @@
               </div>
               @if (s.status === 'PENDING') {
                 <div class="btn-row">
-                  <button class="misa-quiet misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'REJECTED')">Reject</button>
-                  <button class="misa-primary misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'APPROVED')">Approve</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.focus')" class="misa-quiet misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'REJECTED')">Reject</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discovery.focus')" class="misa-primary misa-small" type="button" [disabled]="saving" (click)="decideFocus(s.area, 'APPROVED')">Approve</button>
                 </div>
               }
             </div>
@@ -176,7 +176,7 @@
         <div class="btn-row">
           <button class="misa-quiet misa-small" type="button" (click)="selectAllPending()">Select All Pending</button>
           <button class="misa-quiet misa-small" type="button" (click)="clearSelection()">Clear</button>
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.bulk_review')"
             class="misa-danger misa-small"
             type="button"
             [disabled]="!selectedCandidateIds.size || saving"
@@ -184,7 +184,7 @@
           >
             Bulk Reject ({{ selectedCandidateIds.size }})
           </button>
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.bulk_review')"
             class="misa-primary misa-small"
             type="button"
             [disabled]="!selectedCandidateIds.size || saving"
@@ -226,8 +226,8 @@
           </div>
           <div class="btn-row">
             @if (c.review_status === 'PENDING') {
-              <button class="misa-danger misa-small" type="button" (click)="openSingleDecision(c, 'REJECTED')">Reject</button>
-              <button
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.review')" class="misa-danger misa-small" type="button" (click)="openSingleDecision(c, 'REJECTED')">Reject</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.review')"
                 class="misa-primary misa-small"
                 type="button"
                 [disabled]="c.duplicate_in_directory"
@@ -322,7 +322,7 @@
       </label>
       <div class="modal-actions">
         <button class="misa-quiet" type="button" (click)="singleTarget = null">Cancel</button>
-        <button
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.review')"
           [ngClass]="singleDecision === 'APPROVED' ? 'misa-primary' : 'misa-danger'"
           type="button"
           [disabled]="saving"
@@ -366,7 +366,7 @@
 
       <div class="modal-actions">
         <button class="misa-quiet" type="button" (click)="bulkModalOpen = false">Cancel</button>
-        <button
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:candidate.bulk_review')"
           [ngClass]="bulkMode === 'APPROVED' ? 'misa-primary' : 'misa-danger'"
           type="button"
           [disabled]="!bulkPreview.can_apply || saving"

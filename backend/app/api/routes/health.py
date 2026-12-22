@@ -5,6 +5,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app.core.context import render_metrics
+from app.api.v1.deps import require_feature
 from app.db.session import get_db
 
 router = APIRouter(prefix="/api", tags=["health"])
@@ -21,7 +22,7 @@ def health(db: Session = Depends(get_db)) -> dict:
     return {"status": "ok"}
 
 
-@router.get("/metrics")
+@router.get("/metrics", dependencies=[Depends(require_feature("admin.monitoring", "read"))])
 def metrics() -> Response:
     """Request counters in Prometheus text format (per process)."""
     return Response(render_metrics(), media_type="text/plain")

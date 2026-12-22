@@ -14,7 +14,7 @@
       <button class="quiet misa-quiet" [class.active]="mode === 'files'" [attr.aria-pressed]="mode === 'files'" (click)="navigate('files')">Files</button>
       @if (mode === 'reports' && !selectedReport) {
         <a class="quiet misa-quiet" href="/opportunity-intelligence?tab=Analytics">Opportunity reports</a>
-        <button class="primary misa-primary" (click)="startReport()" [disabled]="!canCreateReport">＋ New report</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('reports:create')" class="primary misa-primary" (click)="startReport()" [disabled]="!canCreateReport">＋ New report</button>
       }
       @if (mode === 'reports' && !selectedReport && !loading && !canCreateReport) {
         <span class="muted prerequisite misa-muted">Complete research with accepted findings to create a report.</span>
@@ -32,7 +32,7 @@
         <button class="quiet misa-quiet" (click)="closeReport()">← All reports</button>
         <div class="page-actions">
           <span class="status-chip" [class.failed]="selectedReport.status === 'FAILED'">{{ selectedReport.status }}</span>
-          <button class="primary misa-primary" (click)="startNewVersion()">＋ New version</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('reports:version.create')" class="primary misa-primary" (click)="startNewVersion()">＋ New version</button>
         </div>
       </div>
       <section class="panel glass report-detail misa-glass">
@@ -47,7 +47,7 @@
           <div class="version-strip" aria-label="Report versions">
             @for (version of selectedReport.versions; track version.id) {
               <button class="version-chip" [class.selected]="selectedVersion?.version_id === version.id" [attr.aria-pressed]="selectedVersion?.version_id === version.id"
-                (click)="selectVersion(version)">
+                [class.misa-permission-hidden]="workspaceAccess.denied('reports:version.preview')" (click)="selectVersion(version)">
                 Version {{ version.version_number }} · {{ version.status }}
               </button>
             }
@@ -69,7 +69,7 @@
             @for (file of selectedVersion.files || []; track file.id) {
               <div class="export-row">
                 <div><strong>{{ file.format }}</strong><small>{{ file.filename }} · {{ file.size_bytes | number }} bytes</small></div>
-                <button class="quiet small misa-quiet misa-small" (click)="download(file)">Download</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('files:download')" class="quiet small misa-quiet misa-small" (click)="download(file)">Download</button>
               </div>
             } @empty {
               <p class="muted misa-muted">No completed export files are available for this version.</p>
@@ -147,7 +147,7 @@
             <div class="empty-state">
               <div class="empty-icon">▤</div><h3>No reports yet</h3>
               <p class="muted misa-muted">Reports use saved, accepted findings and their linked evidence. No new research is run during report creation.</p>
-              <button class="primary misa-primary" (click)="startReport()" [disabled]="!canCreateReport">Create a report</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('reports:create')" class="primary misa-primary" (click)="startReport()" [disabled]="!canCreateReport">Create a report</button>
               @if (!canCreateReport) { <p class="muted misa-muted">Complete a research job with accepted findings before creating a compatible report.</p> }
             </div>
           }
@@ -169,7 +169,7 @@
           <div><p class="eyebrow misa-eyebrow">{{ selectedFile.file.category.replaceAll('_', ' ') }}</p>
             <h2>{{ selectedFile.file.filename }}</h2><p class="muted misa-muted">{{ selectedFile.file.size_bytes | number }} bytes · {{ selectedFile.file.content_type || 'Unknown type' }}</p>
           </div>
-          <button class="primary misa-primary" (click)="download(selectedFile.file)">Download</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('files:download')" class="primary misa-primary" (click)="download(selectedFile.file)">Download</button>
         </div>
         @if (selectedFile.text) {
           <pre class="document-text">{{ selectedFile.text }}</pre>
@@ -202,13 +202,13 @@
         @for (file of files; track file.id) {
           <article class="report-row">
             <div class="report-mark">▧</div><div class="report-info">
-              <button class="report-title" (click)="openFile(file)">{{ file.filename }}</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('files:file.preview')" class="report-title" (click)="openFile(file)">{{ file.filename }}</button>
               <small>{{ file.category.replaceAll('_', ' ') }} · {{ file.created_at | date:'medium' }}</small>
               <small>{{ file.content_type || 'Unknown type' }} · {{ file.size_bytes | number }} bytes</small>
             </div>
             @if (file.format) { <span class="format-tag">{{ file.format }}</span> }
-            <button class="quiet small misa-quiet misa-small" (click)="openFile(file)">Preview</button>
-            <button class="quiet small misa-quiet misa-small" (click)="download(file)">Download</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('files:file.preview')" class="quiet small misa-quiet misa-small" (click)="openFile(file)">Preview</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('files:download')" class="quiet small misa-quiet misa-small" (click)="download(file)">Download</button>
           </article>
         } @empty {
           @if (fileSearch.trim() || fileCategory) {

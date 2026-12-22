@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -34,6 +36,7 @@ interface ChatMessage {
   styleUrl: './chat.component.scss',
 })
 export class ChatComponent implements OnInit, OnDestroy {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly route = inject(ActivatedRoute);
@@ -108,6 +111,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   createConversation(): void {
+    if (this.creating) return;
     if (this.streaming) {
       this.error = 'Stop the current response before starting another conversation.';
       return;

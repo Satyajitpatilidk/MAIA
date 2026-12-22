@@ -177,7 +177,7 @@
               <button class="agent-select" type="button" (click)="instagramManualEntry=true">Enter a different username manually</button>
             }
             @if (!instagramUsername && !instagramSuggestions.length && !instagramSearching && instagramSearchError) {
-              <button class="agent-select" type="button" (click)="findInstagramSuggestions()">Search again</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:instagram.suggest')" class="agent-select" type="button" (click)="findInstagramSuggestions()">Search again</button>
             }
             @if (instagramManualEntry) {
               <label class="agent-field">
@@ -307,7 +307,7 @@
             Only the selected context, approved sources, and focus areas are passed to this agent.
           }
         </span>
-        <button type="button" class="agent-primary" [disabled]="!canSubmit" (click)="runAgent()">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('research:agent.run')" type="button" class="agent-primary" [disabled]="!canSubmit" (click)="runAgent()">
           {{ submitting ? 'Starting…' : usesInstagram ? 'Fetch Instagram posts' : 'Run agent independently' }}
         </button>
       </div>

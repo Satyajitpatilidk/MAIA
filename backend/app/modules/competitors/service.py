@@ -17,6 +17,7 @@ from fastapi import HTTPException
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from app.modules.identity.keyring import runtime_keys
 from app.api.v1.deps import has_feature_permission
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import (
@@ -68,7 +69,7 @@ def _gemini_evaluate_candidates(
     geography=None, offering_details="",
 ):
     """Add evidence-based Gemini classification; on provider failure retain explicit uncertainty."""
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     api_key = (
         settings.GEMINI_API_KEY.get_secret_value().strip()
         or settings.LLM_PROVIDER_API_KEY.get_secret_value().strip()
@@ -778,6 +779,13 @@ def execute_discovery_session(
     if session_row.owner_user_id != actor.id:
         raise HTTPException(status_code=404, detail="Discovery session not found")
 
+    from app.api.v1.deps import worker_allowed
+
+    def authorize():
+        if not worker_allowed(db, actor.id, "competitors", "read", "discover", "discovery.run"):
+            raise HTTPException(403, "Discovery access changed.")
+
+    authorize()
     configured_tiers = set(session_row.geographic_tiers or [])
     requested_tiers = list(dict.fromkeys(t.upper() for t in (tiers_to_run or session_row.geographic_tiers or [])))
     if not requested_tiers:
@@ -980,6 +988,7 @@ def execute_discovery_session(
             },
         )
     )
+    authorize()
     db.commit()
     db.refresh(session_row)
     return session_row

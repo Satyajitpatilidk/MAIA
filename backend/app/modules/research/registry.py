@@ -9,11 +9,11 @@ from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.modules.identity.keyring import runtime_keys
 from app.modules.competitors.discovery_provider import DiscoverySettings
 from app.core.config import get_settings
 from app.db.revision13.models import ResearchAgentAvailability, ResearchAgentConfigurationVersion
 from app.modules.integrations.instagram import (
-    get_default_instagram_connection,
     has_static_instagram_credentials,
     instagram_connection_required_message,
 )
@@ -114,7 +114,7 @@ class AgentRegistry:
         max_retries: int = 1,
         db: Session | None = None,
     ) -> None:
-        discovery_settings = DiscoverySettings()
+        discovery_settings = runtime_keys(DiscoverySettings(), db)
         instagram_settings = get_settings()
         static_instagram_configured = has_static_instagram_credentials(instagram_settings)
         firecrawl_configured = bool(
@@ -232,7 +232,10 @@ class AgentRegistry:
                 for name, definition in self._definitions.items()
             }
             instagram = self._definitions["instagram"]
-            connected = get_default_instagram_connection(db) is not None
+            from app.modules.identity.keyring import instagram_source
+            connection, effective, _ = instagram_source(db, instagram_settings)
+            static_instagram_configured = has_static_instagram_credentials(effective)
+            connected = connection is not None
             self._definitions["instagram"] = replace(
                 instagram,
                 default_available=connected or static_instagram_configured,
@@ -253,13 +256,11 @@ class AgentRegistry:
         uses_saved_posts = saved_instagram and definition.name == "instagram"
         if not definition.default_available and not uses_saved_posts:
             return False
-        if (
-            definition.name == "instagram"
-            and not uses_saved_posts
-            and get_default_instagram_connection(db) is None
-            and not has_static_instagram_credentials(get_settings())
-        ):
-            return False
+        if definition.name == "instagram" and not uses_saved_posts:
+            from app.modules.identity.keyring import instagram_source
+            connection, effective, _ = instagram_source(db, get_settings())
+            if connection is None and not has_static_instagram_credentials(effective):
+                return False
         override = db.get(ResearchAgentAvailability, definition.name)
         if override is not None and not override.is_enabled:
             return False

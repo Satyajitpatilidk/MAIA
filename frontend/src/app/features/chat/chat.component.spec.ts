@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Routes } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { ChatComponent } from './chat.component';
@@ -44,6 +44,29 @@ describe('ChatComponent', () => {
         { provide: ApiService, useValue: api },
       ],
     }).compileComponents();
+  });
+
+  it('allows only one pending creation and lets the user retry after an error', () => {
+    const original = api.createChatConversation;
+    const pending = new Subject<{ id: string; title: string }>();
+    let calls = 0;
+    api.createChatConversation = () => {
+      calls++;
+      return pending.asObservable();
+    };
+    try {
+      const chat = TestBed.createComponent(ChatComponent).componentInstance;
+      chat.createConversation();
+      chat.createConversation();
+      expect(calls).toBe(1);
+      expect(chat.creating).toBe(true);
+      pending.error(new Error('Offline'));
+      expect(chat.creating).toBe(false);
+      chat.createConversation();
+      expect(calls).toBe(2);
+    } finally {
+      api.createChatConversation = original;
+    }
   });
 
   it('loads mock-provider status, owned conversation history, and persisted messages', async () => {

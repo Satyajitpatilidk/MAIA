@@ -1,38 +1,36 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { ApiService } from '../../core/api.service';
 
+import { PolicyComponent } from './policy.component';
+import { KeysComponent } from './keys.component';
 import { SecurityComponent } from './security.component';
 
-type AdminTab = 'account security' | 'security activity' | 'users' | 'permissions' | 'monitoring' | 'audit' | 'providers' | 'integrations' | 'agents';
+type AdminTab = 'account security' | 'security activity' | 'users' | 'permissions' | 'monitoring' | 'audit' | 'api keys' | 'providers' | 'integrations' | 'agents';
 interface InstagramGraphTokenStatus {
   missing_settings: string[];
-  active_source: 'facebook_login' | 'environment' | null;
+  active_source: 'facebook_login' | 'environment' | 'managed' | 'disabled' | null;
 }
 
 @Component({
   selector: 'app-admin-center',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecurityComponent],
+  imports: [CommonModule, FormsModule, SecurityComponent, KeysComponent, PolicyComponent],
   templateUrl: './admin-center.component.html',
   styleUrl: './admin-center.component.scss',
 })
-export class AdminCenterComponent implements OnInit {
+export class AdminCenterComponent implements OnInit, OnDestroy {
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
-  readonly tabs: AdminTab[] = ['users', 'account security', 'security activity', 'permissions', 'monitoring', 'audit', 'providers', 'integrations', 'agents'];
+  readonly tabs: AdminTab[] = ['users', 'account security', 'security activity', 'permissions', 'monitoring', 'audit', 'api keys', 'providers', 'integrations', 'agents'];
   activeTab: AdminTab = 'users';
   role = '';
   error = '';
   notice = '';
   busy = false;
-  users: any[] = [];
-  userSearch = '';
-  userRoleFilter = '';
-  selectedUserId = '';
   monitoring: any;
   auditRows: any[] = [];
   auditFilter: any = { user_id: '', action: '', resource: '', result: '' };
@@ -42,9 +40,7 @@ export class AdminCenterComponent implements OnInit {
   graphTokenBusy = false;
   graphTokenTest: { outcome: 'SUCCEEDED' | 'FAILED'; message: string } | null = null;
   agents: any[] = [];
-  permissionOverrides: any[] = [];
-  securityAccess={read:false,activity:false};
-  permission: any = { feature: 'research', action: 'read', is_enabled: true };
+  securityAccess={read:false,activity:false,capabilities:[] as string[]};
   providerForm: any = { provider_name: '', display_name: '', model_name: '', base_url: '' };
   integrationForm: any = { integration_type: '', name: '', config_text: '{}', automatic_fallback: false };
   credentialInputs: Record<string, string> = {};
@@ -56,9 +52,16 @@ export class AdminCenterComponent implements OnInit {
     this.api.getMyProfile().subscribe({
       next: (profile) => {
         this.role = profile.user_role;
-        if(this.role==='ADMIN')this.api.request<any>('GET','/accounts/security-permissions').subscribe({next:p=>{this.securityAccess=p;this.cdr.markForCheck();}});
+        if (this.role === 'ADMIN') {
+          this.refreshAccess();
+          this.pollAccess = setInterval(() => {
+            if (document.visibilityState === 'visible') this.refreshAccess();
+          }, 60000);
+          return;
+        }
+        if(this.role!=='SUPER_ADMIN')return;
         this.cdr.markForCheck();
-        if (instagramStatus) this.activeTab = 'integrations';
+        if (instagramStatus && this.role === 'SUPER_ADMIN') this.activeTab = 'api keys';
         this.loadTab();
         if (instagramStatus) this.handleInstagramRedirect(instagramStatus, instagramReason);
       },
@@ -66,9 +69,43 @@ export class AdminCenterComponent implements OnInit {
     });
   }
 
+  private pollAccess?: ReturnType<typeof setInterval>;
+  private accessRequest = 0;
+  ngOnDestroy() {
+    clearInterval(this.pollAccess);
+    this.accessRequest++;
+  }
+
+  @HostListener('window:focus')
+  refreshAccess(): void {
+    if (this.role !== 'ADMIN') return;
+    const version = ++this.accessRequest;
+    this.api.request<typeof this.securityAccess>('GET','/accounts/security-permissions').subscribe({
+      next: rights => {
+        if (version !== this.accessRequest) return;
+        if (JSON.stringify(this.securityAccess) !== JSON.stringify(rights)) {
+          this.securityAccess = rights;
+          this.auditRows = [];
+          this.monitoring = undefined;
+          const tab = this.canOpenTab(this.activeTab) ? this.activeTab : this.tabs.find(t => this.canOpenTab(t));
+          if (tab) this.selectTab(tab);
+        }
+        if (!this.tabs.some(t => this.canOpenTab(t))) this.error = 'No administration permissions assigned.';
+        this.cdr.markForCheck();
+      },
+      error: error => {
+        if (version !== this.accessRequest) return;
+        this.securityAccess = {read:false, activity:false, capabilities:[]};
+        this.auditRows = [];
+        this.monitoring = undefined;
+        this.fail(error);
+      }
+    });
+  }
+
   private handleInstagramRedirect(status: string, reason: string): void {
     if (status === 'connected') {
-      this.notice = 'Facebook authorization completed. Test the connection, then set it as the shared default.';
+      this.notice = 'Facebook authorization completed. Choose the new Facebook connection under Switch source, test it and confirm activation.';
       return;
     }
     if (status === 'cancelled') {
@@ -89,21 +126,15 @@ export class AdminCenterComponent implements OnInit {
   }
 
   selectTab(tab: AdminTab): void {
+    if(!this.canOpenTab(tab))return;
     this.activeTab = tab;
     this.loadTab();
   }
 
   private loadTab(): void {
     this.error = '';
-    if (['users','account security','security activity'].includes(this.activeTab)) return;
-    else if (this.activeTab === 'permissions') {
-      this.loadUsers();
-      if (this.role !== 'SUPER_ADMIN') {
-        this.error = 'Super Admin role required';
-        return;
-      }
-      if (this.selectedUserId) this.loadPermissions();
-    }
+    if (['users','account security','security activity','api keys'].includes(this.activeTab)) return;
+    else if (this.activeTab === 'permissions') return;
     else if (this.activeTab === 'monitoring') this.loadMonitoring();
     else if (this.activeTab === 'audit') this.loadAudit();
     else if (this.activeTab === 'providers') this.loadProviders();
@@ -162,41 +193,10 @@ export class AdminCenterComponent implements OnInit {
     this.error = '';
   }
 
-  loadUsers(offset=0): void {
-    this.request<any[]>('GET', '/accounts', undefined, {offset,limit:200}, rows=>{
-      this.users=offset?[...this.users,...rows]:rows;
-      if(rows.length===200)this.loadUsers(offset+200);
-    });
-  }
-
-  loadPermissions(): void {
-    if (!this.selectedUserId) {
-      this.permissionOverrides = [];
-      return;
-    }
-    this.request<any[]>('GET', `/admin/users/${this.selectedUserId}/permissions`, undefined, undefined, (rows) => {
-      this.permissionOverrides = rows;
-    });
-  }
-
   canOpenTab(tab: AdminTab): boolean {
     if(this.role!=='SUPER_ADMIN' && tab==='account security')return this.securityAccess.read;
     if(this.role!=='SUPER_ADMIN' && tab==='security activity')return this.securityAccess.activity;
-    return this.role === 'SUPER_ADMIN' || ['users', 'monitoring', 'audit'].includes(tab);
-  }
-
-  savePermission(): void {
-    if (!this.selectedUserId) return;
-    this.request<any>(
-      'PUT',
-      `/admin/users/${this.selectedUserId}/permissions`,
-      this.permission,
-      undefined,
-      () => {
-        this.notify('Account permission override saved');
-        this.loadPermissions();
-      },
-    );
+    return this.role === 'SUPER_ADMIN' || (this.role === 'ADMIN' && this.securityAccess.capabilities.includes('admin.'+tab+':read'));
   }
 
   loadMonitoring(): void {

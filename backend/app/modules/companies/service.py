@@ -31,12 +31,12 @@ def require_context_feature(db: Session, actor: UserAccount, action: str) -> Non
     raise HTTPException(status_code=403, detail="Company Context permission required")
 
 
-def load_context(db: Session, context_id: uuid.UUID, actor: UserAccount, *, write: bool = False) -> CompanyContext:
+def load_context(db: Session, context_id: uuid.UUID, actor: UserAccount, *, write: bool = False, action: str | None = None) -> CompanyContext:
     context = db.get(CompanyContext, context_id)
     if context is None:
         raise HTTPException(status_code=404, detail="Company Context not found")
     if actor.id == context.owner_user_id:
-        require_context_feature(db, actor, "manage" if write else "read")
+        require_context_feature(db, actor, (action or "manage") if write else "read")
         return context
     if write:
         # Don't reveal whether another user's context exists through mutation routes.

@@ -278,6 +278,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: list[str] = ["http://localhost:4200"]
     # Files go to a local folder until object storage is added (Phase 7)
     STORAGE_LOCAL_DIR: str = "storage_data"
+    ROLE_ROLLOUT: Literal["protected", "business", "delegation"] = "protected"
+    ROLE_DELEGATED_ACTIONS: str = ""
     LINKEDIN_STORAGE: Literal["temporary", "database"] = "temporary"
     BRAND_IMAGE_MB: int = Field(default=10, ge=1, le=1000000)
     BRAND_PDF_MB: int = Field(default=25, ge=1, le=1000000)

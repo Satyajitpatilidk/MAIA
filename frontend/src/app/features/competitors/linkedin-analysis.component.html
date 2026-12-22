@@ -42,7 +42,7 @@
           <label class="field-label" for="company-url">Company page URL</label>
           <input id="company-url" type="url" class="control" placeholder="https://www.linkedin.com/company/example/" [(ngModel)]="linkDraft"/>
           <div class="link-actions">
-            <button type="button" [disabled]="savingLink || !linkDraft.trim()" (click)="saveProfileLink()">Save link</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" type="button" [disabled]="savingLink || !linkDraft.trim()" (click)="saveProfileLink()">Save link</button>
             <button type="button" [disabled]="savingLink" (click)="editingLink=false;linkError=''">Cancel</button>
           </div>
         </div>
@@ -115,7 +115,7 @@
       <div class="privacy-note">Screenshots are stored privately with this competitor analysis and sent to the workspace’s configured Gemini model.</div>
       <div class="submit-row">
         <span class="muted">Uses the workspace’s configured Gemini model.</span>
-        <button class="run-button" type="button" [disabled]="!canSubmit || submitting" (click)="submitAnalysis()">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:linkedin.analyze')" class="run-button" type="button" [disabled]="!canSubmit || submitting" (click)="submitAnalysis()">
           {{ submitting ? 'Starting…' : 'Analyze post' }}
         </button>
       </div>

@@ -20,7 +20,7 @@ VERSION_TABLE = ALEMBIC_VERSION_TABLE
 TABLE_PREFIX = APPLICATION_TABLE_PREFIX
 BASELINE_TABLES = set(Revision13Base.metadata.tables) - {
     *(name for name in Revision13Base.metadata.tables if name.startswith(("misa_brand_", "misa_geo_"))),
-    "misa_account_credentials", "misa_account_sessions",
+    "misa_credential_selections", "misa_account_credentials", "misa_account_sessions",
     "misa_system_state",
     # r13_0001 is an immutable adoption boundary. Phase 2 and Phase 3 additions are
     # created by r13_0003/r13_0004 and must not become implicit requirements for old baselines.

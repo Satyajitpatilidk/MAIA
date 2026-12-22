@@ -40,7 +40,7 @@ _OAUTH_SCOPES = (
 _INSIGHT_METRICS = ("reach", "accounts_engaged", "total_interactions")
 _MEDIA_FIELDS = "id,caption,media_type,permalink,timestamp,like_count,comments_count"
 _SENSITIVE_HTTPX_QUERY = re.compile(
-    r"(?i)(access_token|client_secret|fb_exchange_token|appsecret_proof|code|state)=([^&\s]+)"
+    r"(?i)(input_token|access_token|client_secret|fb_exchange_token|appsecret_proof|code|state)=([^&\s]+)"
 )
 
 
@@ -168,7 +168,7 @@ def begin_facebook_login(db: Session, settings: Settings, actor: UserAccount) ->
     db.add(
         SystemState(
             key=f"{_STATE_PREFIX}{state}",
-            value=f"{actor.id}|{expires_at}",
+            value=f"{actor.id}|{getattr(actor, 'current_session_id', '')}|{expires_at}",
             updated_at=utc_now(),
         )
     )
@@ -193,10 +193,13 @@ def consume_oauth_state(db: Session, state: str) -> UserAccount:
     if row is None:
         raise InstagramIntegrationError("The Meta authorization state is invalid or expired.", code="invalid_state")
     value = row.value
-    db.delete(row)
+    from sqlalchemy import delete
+    consumed = db.execute(delete(SystemState).where(SystemState.key == key, SystemState.value == value))
     db.commit()
+    if consumed.rowcount != 1:
+        raise InstagramIntegrationError("Authorization already used.", code="invalid_state")
     try:
-        owner_id, expires_at = value.split("|", 1)
+        owner_id, session_id, expires_at = value.split("|")
         expires = int(expires_at)
         account = db.get(UserAccount, uuid.UUID(owner_id))
     except (ValueError, TypeError):
@@ -205,6 +208,11 @@ def consume_oauth_state(db: Session, state: str) -> UserAccount:
         raise InstagramIntegrationError("The Meta authorization state is invalid or expired.", code="invalid_state")
     if account is None or not account.is_active or account.user_role != "SUPER_ADMIN":
         raise InstagramIntegrationError("A currently active Super Admin must complete the connection.", code="admin_unavailable")
+    if session_id:
+        from app.db.revision13.models import AccountSession
+        login = db.get(AccountSession, uuid.UUID(session_id), populate_existing=True)
+        if not login or login.user_id != account.id or login.revoked_at or login.expires_at <= utc_now():
+            raise InstagramIntegrationError("Sign in again to connect.", code="invalid_state")
     return account
 
 
@@ -237,9 +245,11 @@ def _response_json(response: httpx.Response) -> dict[str, Any]:
             error_code = int(error_code)
         except (TypeError, ValueError):
             error_code = None
+        if response.status_code == 429 or error_code in {4, 17, 32, 613, 80002, 80004, 80006}:
+            raise InstagramIntegrationError("Meta rate limit reached. Wait before retrying.", code="rate_limited")
         if error_code == 190:
             raise InstagramIntegrationError(
-                "The Meta access token is expired or revoked. Reconnect the Instagram account.",
+                "Meta rejected the token. Verify authorization and reconnect if required.",
                 code="token_expired",
             )
         if error_code in {10, 200}:
@@ -353,7 +363,7 @@ class InstagramGraphClient:
     def _get(self, path: str, params: dict[str, str]) -> dict[str, Any]:
         url = f"https://graph.facebook.com/{self._settings.META_GRAPH_API_VERSION}/{path.lstrip('/')}"
         try:
-            params = {**params, "access_token": self._access_token}
+            params = dict(params)
             app_secret = self._settings.META_APP_SECRET.get_secret_value().strip()
             if app_secret:
                 params["appsecret_proof"] = hmac.new(
@@ -363,6 +373,7 @@ class InstagramGraphClient:
                 ).hexdigest()
             response = self._client.get(
                 url,
+                headers={"Authorization": "Bearer " + self._access_token},
                 params=params,
             )
         except httpx.RequestError:
@@ -672,59 +683,34 @@ def complete_facebook_login(
             "Credential encryption is unavailable. Configure CREDENTIAL_ENCRYPTION_KEY and reconnect.",
             code="credential_encryption_unavailable",
         ) from None
-    expiry = selected.token_expires_at or user_token_expiry
+    expiry = selected.token_expires_at
     config = {
         "instagram_user_id": selected.instagram_user_id,
         "facebook_page_id": selected.facebook_page_id,
         "facebook_page_name": selected.facebook_page_name[:160],
         "username": selected.username[:80],
         "account_type": selected.account_type,
+        "expiry_origin": "page",
+        "user_token_expires_at": user_token_expiry.isoformat() if user_token_expiry else None,
         "token_expires_at": expiry.isoformat() if expiry else None,
         "graph_api_version": settings.META_GRAPH_API_VERSION,
     }
-    rows = db.scalars(
-        select(IntegrationConnection).where(
-            IntegrationConnection.integration_type == INTEGRATION_TYPE
-        )
-    ).all()
-    connection = next(
-        (
-            row
-            for row in rows
-            if (row.config or {}).get("instagram_user_id") == selected.instagram_user_id
-        ),
-        None,
-    )
+    # Stage a new connection. A cancelled or failed test must leave the current default intact.
     now = utc_now()
-    for row in rows:
-        if row is not connection:
-            row.status = "DISABLED"
-            row.is_enabled = False
-            row.is_default = False
-            row.updated_at = now
-    if connection is None:
-        connection = IntegrationConnection(
-            integration_type=INTEGRATION_TYPE,
-            name=f"Instagram @{selected.username}"[:160],
-            config=config,
-            credential_ciphertext=encrypted_token,
-            status="UNVERIFIED",
-            is_enabled=True,
-            is_default=False,
-            automatic_fallback=False,
-            created_by_user_id=actor.id,
-            created_at=now,
-            updated_at=now,
-        )
-        db.add(connection)
-    else:
-        connection.name = f"Instagram @{selected.username}"[:160]
-        connection.config = config
-        connection.credential_ciphertext = encrypted_token
-        connection.status = "UNVERIFIED"
-        connection.is_enabled = True
-        connection.is_default = False
-        connection.updated_at = now
+    connection = IntegrationConnection(
+        integration_type=INTEGRATION_TYPE,
+        name=f"Instagram @{selected.username}"[:160],
+        config=config,
+        credential_ciphertext=encrypted_token,
+        status="UNVERIFIED",
+        is_enabled=True,
+        is_default=False,
+        automatic_fallback=False,
+        created_by_user_id=actor.id,
+        created_at=now,
+        updated_at=now,
+    )
+    db.add(connection)
     db.flush()
     return connection
 
@@ -752,6 +738,13 @@ def has_static_instagram_credentials(settings: Settings) -> bool:
     )
 
 
+def page_expiry(config):
+    # Older OAuth records copied the user lifetime onto the independent Page token.
+    if config.get("facebook_page_id") and not config.get("expiry_origin"):
+        return None
+    return config.get("token_expires_at")
+
+
 def fetch_instagram_snapshot(
     connection: IntegrationConnection | None,
     settings: Settings,
@@ -765,7 +758,7 @@ def fetch_instagram_snapshot(
     ).strip()
     if not instagram_user_id.isdigit():
         raise InstagramIntegrationError("The connected Instagram account configuration is invalid.", code="account_id_invalid")
-    expiry_value = config.get("token_expires_at")
+    expiry_value = page_expiry(config)
     if expiry_value:
         try:
             expiry = datetime.fromisoformat(str(expiry_value))
@@ -816,7 +809,7 @@ def fetch_instagram_business_discovery(
     if connection is not None:
         connection_config = connection.config or {}
         authorized_account_id = str(connection_config.get("instagram_user_id") or "")
-        expiry_value = connection_config.get("token_expires_at")
+        expiry_value = page_expiry(connection_config)
         if expiry_value:
             try:
                 expiry = datetime.fromisoformat(str(expiry_value))

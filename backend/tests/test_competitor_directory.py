@@ -125,6 +125,17 @@ def test_instagram_suggestions_are_owner_scoped_and_not_saved_automatically(clie
     assert hidden.status_code == 404
     assert len(calls) == 1
 
+    from tests.test_revision13_identity import _account, _headers
+    sa = _account(db_session, "SUPER_ADMIN", "suggestions-sa")
+    admin = _account(db_session, "ADMIN", "suggestions-admin")
+    assert client.post("/api/v1/admin/access-grants", headers=_headers(sa), json={
+        "grantee_user_id":str(admin.id), "target_user_id":str(owner.id), "resource_id":competitor_id,
+        "scopes":["competitor:read"], "reason":"Read competitor only"}).status_code == 201
+    url = "/api/v1/competitors/"+competitor_id
+    assert client.get(url, headers=_headers(admin)).status_code == 200
+    assert client.post(url+"/instagram-suggestions", headers=_headers(admin)).status_code == 404
+    assert len(calls) == 1
+
     def missing_search(**_kwargs):
         raise ProviderNotConfiguredError("exa", "missing key")
 

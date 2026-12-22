@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -16,6 +18,7 @@ type ExportFormat = 'PDF' | 'DOCX' | 'XLSX' | 'CSV';
   styleUrl: './reports.component.scss',
 })
 export class ReportsComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly route = inject(ActivatedRoute);
@@ -248,7 +251,7 @@ export class ReportsComponent implements OnInit {
   }
 
   selectVersion(version: any): void {
-    if (!this.selectedReport || !version) return;
+    if (!this.selectedReport || !version || this.workspaceAccess.denied('reports:version.preview')) return;
     this.api.getReportVersionPreview(this.selectedReport.id, version.id).subscribe({
       next: (preview) => {
         this.selectedVersion = preview;

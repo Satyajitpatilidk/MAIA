@@ -13,20 +13,15 @@ from app.core.security import hash_password
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import AdminAccessGrant, AuditEvent, UserAccount
 
-ADMIN_SCOPES = frozenset(
-    {
-        "account:read",
-        "company_context:read",
-        "competitor:read",
-        "research_job:read",
-        "chat:read",
-        "file:read",
-        "brand_profile:read",
-        "brand_idea:read",
-        "notification:read",
-        "company_context:restore",
-    }
-)
+READ_FEATURES = {
+    "account:read": "admin.users",
+    "company_context:read": "company_context",
+    "competitor:read": "competitors",
+    "geo.read": "geo",
+    "brand_profile:read": "brand_profiles",
+    "brand_idea:read": "brand_profiles",
+}
+ADMIN_SCOPES = frozenset(READ_FEATURES)
 
 
 def normalize_login_id(value: str) -> str:
@@ -43,8 +38,8 @@ def provision_account(
     actor: UserAccount,
     commit: bool = True,
 ) -> UserAccount:
-    if actor.user_role != "SUPER_ADMIN":
-        raise HTTPException(status_code=403, detail="Super Admin permission required")
+    from app.api.v1.deps import require_user_action
+    require_user_action(db, actor, "create", user_role)
     if user_role not in {"ADMIN", "USER"}:
         raise HTTPException(status_code=422, detail="Only Admin and User accounts can be provisioned here")
     normalized_login_id = normalize_login_id(login_id)
@@ -88,8 +83,10 @@ def set_account_status(
     reason: str | None,
     offboard: bool = False,
 ) -> UserAccount:
-    if actor.user_role != "SUPER_ADMIN":
-        raise HTTPException(status_code=403, detail="Super Admin permission required")
+    from app.api.v1.deps import require_user_action
+    require_user_action(db, actor, "reactivate" if is_active else "suspend", account.user_role)
+    if offboard and actor.user_role != "SUPER_ADMIN":
+        raise HTTPException(403, "Only a Super Admin can revoke access")
     if account.user_role == "SUPER_ADMIN":
         raise HTTPException(status_code=403, detail="Super Admin status is managed through platform recovery")
     from .sessions import lock, revoke, event
@@ -171,11 +168,25 @@ def authorize_owner_access(
             AdminAccessGrant.revoked_at.is_(None),
         )
     ).all()
+    from app.api.v1.deps import has_feature_permission
+    owner = db.get(UserAccount, target_owner_id)
+    from app.api.v1.deps import delegation_enabled
+    eligible = (delegation_enabled("owner:read") and scope in READ_FEATURES and owner and owner.is_active
+                and actor.user_role in {"SUPER_ADMIN", "ADMIN"}
+                and (actor.user_role == "SUPER_ADMIN" or owner.user_role == "USER")
+                and has_feature_permission(db, actor, READ_FEATURES[scope], "read"))
     active_grant = next(
         (
             grant
             for grant in grants
-            if scope in (grant.scopes or []) and (grant.expires_at is None or _utc(grant.expires_at) > now)
+            if eligible and grant.expires_at and _utc(grant.expires_at) > now
+            and (scope in (grant.scopes or []) or
+                 (entity_id is not None and f"{scope}@{entity_id}" in (grant.scopes or [])))
+            and grant.granted_by_user_id != actor.id
+            and db.scalar(select(UserAccount.id).where(
+                UserAccount.id == grant.granted_by_user_id, UserAccount.user_role == "SUPER_ADMIN",
+                UserAccount.is_active == 1
+            )) is not None
         ),
         None,
     )

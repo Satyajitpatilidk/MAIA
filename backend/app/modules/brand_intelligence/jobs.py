@@ -186,6 +186,7 @@ def run(job_id, dispatch):
             if adapter.model != j.model:
                 raise ValueError("Model changed. Start another analysis.")
             md = providers.analyze(adapter, records, images, check)
+            check()
             user = db.get(UserAccount, j.owner_user_id)
             p = owned(db, BrandProfile, j.brand_profile_id, user, "analyze")
             if (

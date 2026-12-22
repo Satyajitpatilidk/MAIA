@@ -56,7 +56,7 @@
     </div>
     <div id="geo-input" role="tabpanel" [attr.aria-labelledby]="'geo-tab-' + tab">
       @if (tab === 0) {
-        <form (ngSubmit)="submit()" class="row align">
+        <form [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.lookup')" (ngSubmit)="submit()" class="row align">
           <label class="grow"
             >IP address<input
               type="text"
@@ -96,8 +96,8 @@
         <p>{{ stats }} · Ctrl / ⌘ + Enter to analyze. Limit {{ cfg.max_pasted | number }}.</p>
         <div class="row">
           <button (click)="multiple = ''; listPreview = null">Clear</button
-          ><button (click)="submit(true)" [disabled]="busy || processing">Review input</button
-          ><button class="primary" [disabled]="busy || processing" (click)="submit()">
+          ><button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.lookup')" (click)="submit(true)" [disabled]="busy || processing">Review input</button
+          ><button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.lookup')" class="primary" [disabled]="busy || processing" (click)="submit()">
             Analyze IPs
           </button>
         </div>
@@ -162,10 +162,10 @@
             </div>
           }
           <div class="row">
-            <button (click)="submit(true)" [disabled]="busy || processing">
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.upload')" (click)="submit(true)" [disabled]="busy || processing">
               Validate selection
             </button>
-            <button
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.upload')"
               class="primary"
               [disabled]="!preview?.total || preview?.required || busy || processing"
               (click)="submit()"
@@ -218,7 +218,7 @@
     @if (processing) {
       <section class="card" role="status">
         {{ r.status }} · {{ r.progress }}% <progress [value]="r.progress" max="100"></progress>
-        <button (click)="cancel()">Cancel run</button> <button (click)="load()">Refresh</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.cancel')" (click)="cancel()">Cancel run</button> <button (click)="load()">Refresh</button>
       </section>
     } @else if (r.status === 'cancelled') {
       <p>Analysis cancelled. Submit the input again to retry.</p>
@@ -234,8 +234,8 @@
               <option value="page">Current page ({{ r.results?.length | number }})</option>
             </select>
           </label>
-          <button [disabled]="exportDisabled" (click)="download('csv')">CSV</button
-          ><button [disabled]="exportDisabled" (click)="download('xlsx')">Excel</button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.export')" [disabled]="exportDisabled" (click)="download('csv')">CSV</button
+          ><button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.export')" [disabled]="exportDisabled" (click)="download('xlsx')">Excel</button
           ><button (click)="navigate(1)">View audience →</button>
           @if (cfg.traffic && r.counts?.traffic) {
             <button (click)="navigate(4)">Explore traffic →</button>
@@ -415,12 +415,12 @@
     <h2>Audience intelligence</h2>
     @if (cfg.traffic && run?.counts?.traffic) {
       <label
-        ><input type="checkbox" [(ngModel)]="human" (change)="loadAudience()" /> Likely human
+        ><input [class.misa-permission-hidden]="workspaceAccess.denied('geo:audience.view')" type="checkbox" [(ngModel)]="human" (change)="loadAudience()" /> Likely human
         sessions only</label
       >
     }
     <label
-      ><input type="checkbox" [(ngModel)]="reliable" (change)="loadAudience()" /> Exclude low
+      ><input [class.misa-permission-hidden]="workspaceAccess.denied('geo:audience.view')" type="checkbox" [(ngModel)]="reliable" (change)="loadAudience()" /> Exclude low
       confidence</label
     >
   </div>
@@ -487,7 +487,7 @@
         <strong>{{ r.created_at | date: 'medium' }} · {{ r.source_type }}</strong>
         <p>{{ r.counts?.total | number }} rows · {{ r.status }} · {{ r.progress }}%</p>
       </div>
-      <div><button (click)="open(r)">Open</button> <button (click)="erase(r)">Delete</button></div>
+      <div><button (click)="open(r)">Open</button> <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:run.delete')" (click)="erase(r)">Delete</button></div>
     </article>
   } @empty {
     @if (!loading.history && !pageError.history) {
@@ -519,7 +519,7 @@
       </div>
       <div>
         <button (click)="correct(r, true)">Edit</button>
-        <button (click)="removeRule(r.id)">Delete</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('geo:override.delete')" (click)="removeRule(r.id)">Delete</button>
       </div>
     </article>
   } @empty {
@@ -610,7 +610,7 @@
     <button class="primary" (click)="correct(s)">Confirm / correct location</button>
   }
   @if (draft; as d) {
-    <form (ngSubmit)="save()">
+    <form [class.misa-permission-hidden]="workspaceAccess.denied(draft.id ? 'geo:override.edit' : 'geo:override.add')" (ngSubmit)="save()">
       <label
         >Public CIDR prefix<input
           required

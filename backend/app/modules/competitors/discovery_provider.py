@@ -12,6 +12,7 @@ import httpx
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+from app.modules.identity.keyring import runtime_keys
 from app.core.config import ROOT_DIR
 
 
@@ -148,7 +149,7 @@ class DiscoverySettings(BaseSettings):
 
 def get_provider_availability() -> dict[str, Any]:
     """Report provider readiness without ever returning secret values."""
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     exa_configured = bool(settings.EXA_API_KEY.get_secret_value().strip())
     firecrawl_key_set = bool(settings.FIRECRAWL_API_KEY.get_secret_value().strip())
     firecrawl_selected = settings.WEBSITE_FETCH_PROVIDER != "safe_http"
@@ -342,7 +343,7 @@ def search_instagram_accounts(
     result_limit: int = 5,
 ) -> list[dict[str, str]]:
     """Suggest public Instagram profile URLs from Exa results; suggestions are never auto-approved."""
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     key = settings.EXA_API_KEY.get_secret_value().strip()
     if not key:
         raise ProviderNotConfiguredError("exa", "EXA_API_KEY is required to search for Instagram accounts.")
@@ -439,7 +440,7 @@ def public_hostname(url: object) -> str | None:
 
 
 def resolve_discovery_provider(mode: str | None = None) -> CompetitorDiscoveryProvider:
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     if (mode or settings.DISCOVERY_PROVIDER).casefold() == "exa":
         return ExaDiscoveryAdapter(settings.EXA_API_KEY)
     return DeterministicMockDiscoveryProvider()
@@ -468,7 +469,7 @@ class FirecrawlDiscoveryAdapter:
     is_simulated = False
 
     def verify_configured(self) -> None:
-        if not DiscoverySettings().FIRECRAWL_API_KEY.get_secret_value().strip():
+        if not runtime_keys(DiscoverySettings()).FIRECRAWL_API_KEY.get_secret_value().strip():
             raise ProviderNotConfiguredError(
                 "firecrawl",
                 "FIRECRAWL_API_KEY is not configured. Crawl operations remain disabled until configured and URL-approved.",

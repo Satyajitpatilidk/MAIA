@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { PostRecommendationsComponent } from '../competitors/post-recommendations.component';
 import {
   Component,
@@ -200,6 +202,7 @@ export function googleRedditSearch(
   styleUrl: './opportunities.component.scss',
 })
 export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
   companies: { id: string; name: string }[] = [];

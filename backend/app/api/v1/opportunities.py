@@ -345,6 +345,9 @@ def review(context_id: UUID,lead_id: UUID,body: Review,actor: CurrentUserAccount
 @router.post("/{context_id}/leads/{lead_id}/outreach")
 def respond(context_id: UUID,lead_id: UUID,body: outreach.DraftAction,actor: CurrentUserAccount,db: Session=Depends(get_db)):
     action={"approve":"approve","publish":"publish","manual":"review"}.get(body.action,"draft")
+    if action == "draft":
+        from .deps import require_operation
+        require_operation(db, actor, "opportunities", "outreach." + body.action)
     context=check(db,actor,context_id,action)
     row=require_lead(db,actor,context_id,lead_id,action)
     if action == "publish" and getattr(get_settings(), "OPPORTUNITY_BROWSER_ONLY", False):

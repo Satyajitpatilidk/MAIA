@@ -152,7 +152,7 @@ def update_company_context(
     actor: UserAccount = Depends(get_current_account),
     db: Session = Depends(get_db),
 ) -> ContextDTO:
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="information.edit")
     ensure_context_version(context, body.version)
     changed: list[str] = []
     for field in ("name", "website", "industry", "description"):
@@ -295,7 +295,7 @@ def list_offerings(context_id: uuid.UUID, offering_type: str | None = Query(defa
 @router.post("/company-contexts/{context_id}/offerings", response_model=OfferingDTO, status_code=201)
 def create_offering(context_id: uuid.UUID, body: OfferingWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="offering.add")
     ensure_context_version(context, body.expected_context_version)
     item = CompanyOffering(owner_user_id=actor.id, company_context_id=context.id,
                            **body.model_dump(exclude={"expected_context_version"}))
@@ -309,7 +309,7 @@ def create_offering(context_id: uuid.UUID, body: OfferingWrite,
 @router.patch("/company-contexts/{context_id}/offerings/{offering_id}", response_model=OfferingDTO)
 def update_offering(context_id: uuid.UUID, offering_id: uuid.UUID, body: OfferingWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="offering.edit")
     ensure_context_version(context, body.expected_context_version)
     item = db.get(CompanyOffering, offering_id)
     _check_child_owner(item, context)
@@ -325,7 +325,7 @@ def update_offering(context_id: uuid.UUID, offering_id: uuid.UUID, body: Offerin
 def delete_offering(context_id: uuid.UUID, offering_id: uuid.UUID,
                     expected_context_version: int = Query(gt=0),
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)) -> None:
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="offering.delete")
     ensure_context_version(context, expected_context_version)
     item = db.get(CompanyOffering, offering_id)
     _check_child_owner(item, context)
@@ -344,7 +344,7 @@ def list_audiences(context_id: uuid.UUID, actor: UserAccount = Depends(get_curre
 @router.post("/company-contexts/{context_id}/audience-segments", response_model=AudienceDTO, status_code=201)
 def create_audience(context_id: uuid.UUID, body: AudienceWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="audience.add")
     ensure_context_version(context, body.expected_context_version)
     values = body.model_dump(exclude={"expected_context_version"})
     values["name"] = values["name"].strip()
@@ -358,7 +358,7 @@ def create_audience(context_id: uuid.UUID, body: AudienceWrite,
 @router.patch("/company-contexts/{context_id}/audience-segments/{segment_id}", response_model=AudienceDTO)
 def update_audience(context_id: uuid.UUID, segment_id: uuid.UUID, body: AudienceWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True)
+    context = load_context(db, context_id, actor, write=True, action="audience.edit")
     ensure_context_version(context, body.expected_context_version)
     item = db.get(AudienceSegment, segment_id); _check_child_owner(item, context)
     for key, value in _check_patch_fields(body, ("name", "customer_type", "industry", "country", "state", "city", "needs", "buying_factors", "target_roles")).items():
@@ -372,7 +372,7 @@ def update_audience(context_id: uuid.UUID, segment_id: uuid.UUID, body: Audience
 @router.delete("/company-contexts/{context_id}/audience-segments/{segment_id}", status_code=204)
 def delete_audience(context_id: uuid.UUID, segment_id: uuid.UUID, expected_context_version: int = Query(gt=0),
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)) -> None:
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="audience.delete"); ensure_context_version(context, expected_context_version)
     item = db.get(AudienceSegment, segment_id); _check_child_owner(item, context); item_id = item.id
     db.delete(item); _audit(db, actor, context, "company_context.audience_deleted", "audience_segment", item_id)
     _commit_mutation(db, context, actor, [f"audience:{item_id}"], "Removed target audience segment")
@@ -386,7 +386,7 @@ def list_locations(context_id: uuid.UUID, actor: UserAccount = Depends(get_curre
 @router.post("/company-contexts/{context_id}/locations", response_model=LocationDTO, status_code=201)
 def create_location(context_id: uuid.UUID, body: LocationWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, body.expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="location.add"); ensure_context_version(context, body.expected_context_version)
     item = OperatingLocation(owner_user_id=actor.id, company_context_id=context.id,
                              **body.model_dump(exclude={"expected_context_version"}))
     item.country = item.country.strip()
@@ -399,7 +399,7 @@ def create_location(context_id: uuid.UUID, body: LocationWrite,
 @router.patch("/company-contexts/{context_id}/locations/{location_id}", response_model=LocationDTO)
 def update_location(context_id: uuid.UUID, location_id: uuid.UUID, body: LocationWrite,
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, body.expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="location.edit"); ensure_context_version(context, body.expected_context_version)
     item = db.get(OperatingLocation, location_id); _check_child_owner(item, context)
     for key, value in _check_patch_fields(body, ("country", "state", "city", "notes", "latitude", "longitude")).items():
         setattr(item, key, value.strip() if key == "country" and value else value)
@@ -412,7 +412,7 @@ def update_location(context_id: uuid.UUID, location_id: uuid.UUID, body: Locatio
 @router.delete("/company-contexts/{context_id}/locations/{location_id}", status_code=204)
 def delete_location(context_id: uuid.UUID, location_id: uuid.UUID, expected_context_version: int = Query(gt=0),
                     actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)) -> None:
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="location.delete"); ensure_context_version(context, expected_context_version)
     item = db.get(OperatingLocation, location_id); _check_child_owner(item, context); item_id = item.id
     db.delete(item); _audit(db, actor, context, "company_context.location_deleted", "operating_location", item_id)
     _commit_mutation(db, context, actor, [f"location:{item_id}"], "Removed operating location")
@@ -426,7 +426,7 @@ def list_markets(context_id: uuid.UUID, actor: UserAccount = Depends(get_current
 @router.post("/company-contexts/{context_id}/markets", response_model=MarketDTO, status_code=201)
 def create_market(context_id: uuid.UUID, body: MarketWrite,
                   actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, body.expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="market.add"); ensure_context_version(context, body.expected_context_version)
     item = TargetMarket(owner_user_id=actor.id, company_context_id=context.id,
                         **body.model_dump(exclude={"expected_context_version"}))
     item.name = item.name.strip()
@@ -439,7 +439,7 @@ def create_market(context_id: uuid.UUID, body: MarketWrite,
 @router.patch("/company-contexts/{context_id}/markets/{market_id}", response_model=MarketDTO)
 def update_market(context_id: uuid.UUID, market_id: uuid.UUID, body: MarketWrite,
                   actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, body.expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="market.edit"); ensure_context_version(context, body.expected_context_version)
     item = db.get(TargetMarket, market_id); _check_child_owner(item, context)
     for key, value in _check_patch_fields(body, ("name", "country", "state", "city", "notes", "latitude", "longitude")).items():
         setattr(item, key, value.strip() if key == "name" and value else value)
@@ -452,7 +452,7 @@ def update_market(context_id: uuid.UUID, market_id: uuid.UUID, body: MarketWrite
 @router.delete("/company-contexts/{context_id}/markets/{market_id}", status_code=204)
 def delete_market(context_id: uuid.UUID, market_id: uuid.UUID, expected_context_version: int = Query(gt=0),
                   actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)) -> None:
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="market.delete"); ensure_context_version(context, expected_context_version)
     item = db.get(TargetMarket, market_id); _check_child_owner(item, context); item_id = item.id
     db.delete(item); _audit(db, actor, context, "company_context.market_deleted", "target_market", item_id)
     _commit_mutation(db, context, actor, [f"market:{item_id}"], "Removed target market")
@@ -485,7 +485,7 @@ async def upload_company_document(
     actor: UserAccount = Depends(get_current_account),
     db: Session = Depends(get_db),
 ) -> DocumentDTO:
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="document.upload"); ensure_context_version(context, expected_context_version)
     asset, document = await save_company_document(db, actor=actor, context=context, upload=file)
     stored_path = file_path(asset)
     try:
@@ -526,6 +526,11 @@ def download_document(file_id: uuid.UUID, actor: UserAccount = Depends(get_curre
     context = load_context(db, asset.company_context_id, actor)
     if asset.owner_user_id != context.owner_user_id:
         raise _not_found()
+    from app.api.v1.deps import has_feature_permission
+    if asset.owner_user_id != actor.id:
+        raise _not_found()
+    if not all(has_feature_permission(db, actor, "files", action) for action in ("read", "download")):
+        raise HTTPException(403, "File download permission required.")
     path = file_path(asset)
     if not path.is_file():
         raise _not_found()
@@ -568,7 +573,7 @@ def list_website_sources(context_id: uuid.UUID, actor: UserAccount = Depends(get
 @router.post("/company-contexts/{context_id}/sources", response_model=SourceDTO, status_code=201)
 def add_website_source(context_id: uuid.UUID, body: WebsiteSourceCreate,
                        actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
-    context = load_context(db, context_id, actor, write=True); ensure_context_version(context, body.expected_context_version)
+    context = load_context(db, context_id, actor, write=True, action="source.add"); ensure_context_version(context, body.expected_context_version)
     source = CompanyWebsiteSource(
         owner_user_id=actor.id, company_context_id=context.id,
         source_url=body.source_url,
@@ -779,6 +784,8 @@ def _decide_suggestion(db: Session, context: CompanyContext, actor: UserAccount,
             "proposed_value": item.proposed_value,
             "suggestion_id": str(item.id),
         })
+    action = "information.edit" if item.target_kind == "context" else f"{item.target_kind}.add"
+    require_context_feature(db, actor, action)
     changed = apply_suggestion(db, context, item)
     item.status = "ACCEPTED"
     return changed
@@ -791,6 +798,7 @@ def decide_reader_suggestion(suggestion_id: uuid.UUID, body: SuggestionDecision,
     if item is None:
         raise _not_found()
     context = load_context(db, item.company_context_id, actor, write=True)
+    require_context_feature(db, actor, "review")
     ensure_context_version(context, body.expected_context_version)
     if item.owner_user_id != context.owner_user_id or item.status != "PENDING":
         raise HTTPException(status_code=409, detail="Suggestion is not pending for this Company Context")
@@ -808,6 +816,7 @@ def decide_reader_suggestion(suggestion_id: uuid.UUID, body: SuggestionDecision,
 def decide_reader_suggestions_bulk(context_id: uuid.UUID, body: BulkSuggestionRequest,
                                    actor: UserAccount = Depends(get_current_account), db: Session = Depends(get_db)):
     context = load_context(db, context_id, actor, write=True)
+    require_context_feature(db, actor, "review")
     ensure_context_version(context, body.expected_context_version)
     rows = _pending_suggestions(db, context, body.decisions)
     accepted = [(item, decision) for item, decision in rows if decision.decision == "ACCEPT"]

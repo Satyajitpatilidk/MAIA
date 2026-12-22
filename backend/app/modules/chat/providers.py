@@ -11,6 +11,7 @@ from typing import Any, Iterator, Literal, Protocol
 import httpx
 from pydantic import SecretStr
 
+from app.modules.identity.keyring import runtime_keys
 from app.modules.competitors.discovery_provider import DiscoverySettings
 
 
@@ -54,7 +55,7 @@ class ProviderUnavailableError(RuntimeError):
 
 def chat_provider_configuration(settings: Any) -> tuple[str, str, SecretStr]:
     """Resolve explicit chat settings and the optional shared LLM configuration."""
-    discovery = DiscoverySettings()
+    discovery = runtime_keys(DiscoverySettings())
     provider_name = settings.CHAT_PROVIDER.strip()
     model_name = settings.CHAT_MODEL.strip()
     default_provider = (

@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 from redis import Redis, RedisError
 from sqlalchemy import select
 
+from app.modules.identity.keyring import runtime_keys
 from app.api.v1.deps import has_feature_permission
 from app.core.config import get_settings
 from app.db.revision13.models import CompanyContext, ResearchAgentAvailability, ResearchJob, UserAccount
@@ -72,7 +73,7 @@ def permitted(db, actor):
 
 
 def providers(settings, db=None, actor=None):
-    discovery = DiscoverySettings()
+    discovery = runtime_keys(DiscoverySettings())
     forbidden = actor is not None and not permitted(db, actor)
     configured = {
         "native": bool(settings.RESEARCH_REDDIT_CLIENT_ID.strip()

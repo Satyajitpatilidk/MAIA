@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import {
   Component,
   ElementRef,
@@ -25,6 +27,7 @@ import { ApiService } from '../../core/api.service';
   ],
 })
 export class BrandStudioComponent implements OnChanges, OnDestroy {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() contextId!: string;
   @Input() sources: Record<string, any> = {};
   private api = inject(ApiService);

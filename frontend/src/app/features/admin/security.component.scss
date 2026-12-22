@@ -180,6 +180,15 @@ td {
 td:first-child {
   min-width: 160px;
 }
+.review {
+  position: sticky;
+  right: 0;
+  background: var(--misa-surface, #fff);
+  box-shadow: -5px 0 8px -6px #22244455;
+}
+.scroll {
+  scroll-padding-right: 110px;
+}
 .shade {
   display: flex;
   align-items: center;

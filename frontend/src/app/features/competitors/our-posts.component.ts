@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import {
   Directive,
   ElementRef,
@@ -70,6 +72,7 @@ class PostPreview implements OnDestroy {
   styleUrl: './our-posts.component.scss',
 })
 export class OurPostsComponent implements OnChanges, OnDestroy {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() company = '';
   @Input() guide: any;
   @Input() guides: any[] = [];

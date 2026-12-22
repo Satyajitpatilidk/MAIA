@@ -13,6 +13,7 @@ from urllib.parse import urljoin, urlsplit, urlunsplit, unquote
 import httpx
 from fastapi import HTTPException
 
+from app.modules.identity.keyring import runtime_keys
 from app.modules.files.storage import storage_root
 from app.modules.competitors import linkedin_profiles
 from app.modules.companies.sources import check_approved_website
@@ -183,6 +184,7 @@ def collect(key, batch, urls, authorize, safe_http=False, scheduled=False):
                     break
                 time.sleep(2 ** attempt)
             if status == "HEALTHY" and content:
+                authorize(url)
                 error = ""
         except HTTPException as exc:
             error = str(exc.detail)
@@ -250,12 +252,12 @@ def collect(key, batch, urls, authorize, safe_http=False, scheduled=False):
 
 
 def analysis_model():
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     return _gemini_model_id(settings.DEFAULT_LLM_MODEL or settings.LLM_MODEL or "gemini-3.1-flash-lite")
 
 
 def gemini(task, data, *, schema=None):
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     key = settings.GEMINI_API_KEY.get_secret_value().strip()
     if not key:
         raise HTTPException(409, "Gemini is unavailable. You can still collect pages.")

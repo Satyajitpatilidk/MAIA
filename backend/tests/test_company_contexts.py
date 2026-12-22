@@ -148,6 +148,14 @@ def test_document_upload_reader_review_conflict_bulk_and_restore(client, db_sess
     assert uploaded.status_code == 201, uploaded.text
     file_id = uploaded.json()["file_asset_id"]
     assert client.get(uploaded.json()["download_url"], headers=owner_headers).content == text.encode()
+    from tests.test_revision13_identity import _account, _headers
+    approver = _account(db_session, "SUPER_ADMIN", "doc-approver")
+    support = _account(db_session, "ADMIN", "doc-support")
+    assert client.post("/api/v1/admin/access-grants", headers=_headers(approver), json={
+        "grantee_user_id":str(support.id), "target_user_id":str(users[1].id), "resource_id":context_id,
+        "scopes":["company_context:read"], "reason":"Read metadata"}).status_code == 201
+    assert client.get("/api/v1/documents/"+file_id, headers=_headers(support)).status_code == 200
+    assert client.get(uploaded.json()["download_url"], headers=_headers(support)).status_code == 404
     run = client.post(f"/api/v1/documents/{file_id}/reader-runs", headers=owner_headers)
     assert run.status_code == 201 and run.json()["provider_mode"] == "DETERMINISTIC_FAKE"
     assert run.json()["suggestion_count"] == 7

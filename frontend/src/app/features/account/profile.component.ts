@@ -14,6 +14,14 @@ import { ApiService } from '../../core/api.service';
       <header><div><p class="eyebrow">PERSONAL SETTINGS</p><h1>My Profile</h1><p class="muted">Update your contact details and workspace preferences.</p></div></header>
       @if (error) {<p class="message error" role="alert">{{ error }}</p>} @if (notice) {<p class="message success" role="status">{{ notice }}</p>}
       @if (profile) {
+        @if (usage) {
+          <section class="panel">
+            <h2>My usage</h2>
+            <p>Research jobs {{ usage.research_jobs }} &middot; Recorded research tokens {{ usage.research_tokens ?? 'Unavailable' }}</p>
+            <p>Recorded recommendation tokens {{ usage.recommendation_tokens ?? 'Unavailable' }}</p>
+            <p>Instagram research {{ usage.instagram_status }}</p>
+          </section>
+        }
         <form class="panel" (ngSubmit)="save()">
           <div class="identity">
             @if (pictureUrl) {<img [src]="pictureUrl" alt="Profile picture">} @else {<div class="avatar">{{ profile.display_name?.slice(0,1) || 'U' }}</div>}
@@ -47,6 +55,7 @@ import { ApiService } from '../../core/api.service';
 export class ProfileComponent implements OnInit, OnDestroy {
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly api = inject(ApiService);
+  usage?: {research_jobs: number; research_tokens: number | null; recommendation_tokens: number | null; instagram_status: string};
   profile: any;
   pictureUrl = '';
   error = '';
@@ -62,6 +71,10 @@ export class ProfileComponent implements OnInit, OnDestroy {
   ];
 
   ngOnInit(): void {
+    this.api.request<NonNullable<typeof this.usage>>('GET', '/me/usage').pipe(finalize(() => this.cdr.markForCheck())).subscribe({
+      next: usage => this.usage = usage,
+      error: () => this.usage = undefined,
+    });
     this.api.getMyProfile().pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: (profile) => {
         profile.preferences.notification_preferences ??= {};

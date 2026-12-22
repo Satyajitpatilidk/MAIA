@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, Input, OnChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -43,6 +45,7 @@ export interface InstagramReviewSnapshot {
   styleUrl: './instagram-review.component.scss',
 })
 export class InstagramReviewComponent implements OnChanges {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input({ required: true }) collectionId!: string;
   @Input({ required: true }) iterationId!: string;
   @Input({ required: true }) snapshot!: InstagramReviewSnapshot;

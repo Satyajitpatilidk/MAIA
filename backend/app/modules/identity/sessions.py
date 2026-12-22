@@ -71,6 +71,12 @@ def lock(db, uid):
     return user, state
 
 
+def verification_key(sid):
+    return hmac.new(
+        get_settings().JWT_SECRET_KEY.encode(), b"reauth:" + sid.bytes, hashlib.sha256
+    ).hexdigest()
+
+
 def check_session(db, user, sid, purpose="login", recent=False):
     now = utc_now()
     row = db.get(Session, sid, populate_existing=True)
@@ -84,7 +90,21 @@ def check_session(db, user, sid, purpose="login", recent=False):
     ):
         raise HTTPException(401, "Session ended. Sign in again.")
     if recent and row.created_at < now - timedelta(minutes=10):
-        raise HTTPException(403, "Sign in again before managing credentials or access.")
+        verified = db.scalar(
+            select(AuditEvent.id)
+            .where(
+                AuditEvent.subject_owner_id == user.id,
+                AuditEvent.actor_user_id == user.id,
+                AuditEvent.action == "account.identity_confirmed",
+                AuditEvent.request_id == verification_key(sid),
+                AuditEvent.created_at > now - timedelta(minutes=10),
+            )
+            .limit(1)
+        )
+        if verified is None:
+            raise HTTPException(
+                403, {"code": "reauth_required", "message": "Confirm your account password to continue."}
+            )
     if purpose == "login" and not recent and row.last_seen < now - timedelta(minutes=5):
         db.execute(
             update(Session).where(Session.id == sid, Session.revoked_at.is_(None)).values(last_seen=now)

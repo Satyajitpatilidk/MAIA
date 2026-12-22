@@ -9,6 +9,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import Field, model_validator
 
+from app.modules.identity.keyring import runtime_keys
 from app.modules.competitors.discovery_provider import DiscoverySettings
 from .discovery import Strict
 
@@ -111,7 +112,7 @@ def _cards(rows, search, start, now):
 
 
 def search_discussions(search: PreviewSearch, now: datetime):
-    settings = DiscoverySettings()
+    settings = runtime_keys(DiscoverySettings())
     key = settings.EXA_API_KEY.get_secret_value().strip()
     if settings.DISCOVERY_PROVIDER != "exa" or not key:
         raise HTTPException(503, "Exa web search is unavailable. Open the search on Reddit.")

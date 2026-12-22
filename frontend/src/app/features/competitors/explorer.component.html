@@ -32,8 +32,8 @@
           @if (s.website) {
             <button (click)="homepage()">Use homepage</button>
             <button (click)="startUrl=normalize(s.website)">Use saved URL</button>
-            <button class="primary" [disabled]="busy || s.active || !startUrl" (click)="crawl([startUrl])">Approve & crawl landing page</button>
-          } @else { <button (click)="saveWebsite()">Save website</button> }
+            <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.collect')" class="primary" [disabled]="busy || s.active || !startUrl" (click)="crawl([startUrl])">Approve & crawl landing page</button>
+          } @else { <button [class.misa-permission-hidden]="workspaceAccess.denied(own ? 'company_context:information.edit' : 'competitors:profile.edit')" (click)="saveWebsite()">Save website</button> }
         </div>
         @if (s.approved.length) {
           <details><summary>Previously approved URLs ({{s.approved.length}})</summary>
@@ -60,7 +60,7 @@
           @if (collected.length) {
             <div class="line">
               <input class="stretch" placeholder="Add a full URL from this site" aria-label="Manual URL" [(ngModel)]="manual"/>
-              <button [disabled]="!manual || busy || s.active" (click)="crawl([manual])">Approve & crawl URL</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.collect')" [disabled]="!manual || busy || s.active" (click)="crawl([manual])">Approve & crawl URL</button>
             </div>
           }
         }
@@ -89,13 +89,13 @@
             <button (click)="pick()">Select up to {{tab==='Explorer'?10:100}}</button>
             <button (click)="selected.clear()">Clear</button>
             @if (tab==='Explorer') {
-              <button [disabled]="busy || !goal" (click)="research(true)">Rank first 100 links with Gemini</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.research')" [disabled]="busy || !goal" (click)="research(true)">Rank first 100 links with Gemini</button>
               @if (recommended.size) { <button (click)="pick(true)">Select recommended</button> }
-              <button class="primary" [disabled]="busy || s.active || !selected.size || selected.size>10" (click)="crawl()">Approve & crawl ({{selected.size}}/10)</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.collect')" class="primary" [disabled]="busy || s.active || !selected.size || selected.size>10" (click)="crawl()">Approve & crawl ({{selected.size}}/10)</button>
             } @else {
-              <button [disabled]="busy || !goal || !selected.size || selected.size>100"
+              <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.research')" [disabled]="busy || !goal || !selected.size || selected.size>100"
                 (click)="post('/research',{mode:'changes',urls:selection,goal:goal},'Change analysis saved.')">Interpret changes</button>
-              <button class="primary" [disabled]="busy || !goal || !selected.size || selected.size > 100" (click)="research()">Analyze excerpts with Gemini ({{selected.size}})</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.research')" class="primary" [disabled]="busy || !goal || !selected.size || selected.size > 100" (click)="research()">Analyze excerpts with Gemini ({{selected.size}})</button>
             }
           </div>
           @if (selected.size) { <details open><summary>Selected URLs</summary>@for (url of selected; track url) { <div>{{url}}</div> }</details> }
@@ -114,7 +114,7 @@
                       <option value="7">Weekly</option><option value="30">Every 30 days</option>
                     </select>
                   </label>
-                  <button [disabled]="busy" (click)="schedule(p,frequency.value)">Save schedule</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.schedule')" [disabled]="busy" (click)="schedule(p,frequency.value)">Save schedule</button>
                 </div>
                 <p>Refreshes use the configured provider and may consume credits while this backend runs. PDF links use direct HTTP.</p>
                 @if (p.monitor) {
@@ -155,7 +155,7 @@
                 <span>{{p.category}} · D{{p.depth}}</span>
                 <b [class.good]="p.status==='Collected'">{{p.status}}</b>
                 @if (p.versions.length || p.status==='Failed') {
-                  <button [disabled]="busy || s.active" (click)="crawl([p.url],true)">{{p.status==='Failed'?'Approve & retry':'Approve & refresh'}}</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.collect')" [disabled]="busy || s.active" (click)="crawl([p.url],true)">{{p.status==='Failed'?'Approve & retry':'Approve & refresh'}}</button>
                 } @else {
                   <button (click)="selected.delete(p.url); toggle(skipped,p.url)">{{skipped.has(p.url)?'Restore':'Skip'}}</button>
                 }
@@ -177,7 +177,7 @@
         }</div>
         <label>Research goal<input class="goal" [(ngModel)]="goal" maxlength="1500"/></label>
         <p>Gemini will review the first 100 uncollected links, excluding skipped pages. You decide which pages to crawl.</p>
-        <button class="primary" [disabled]="busy || !goal || !s.coverage.missing.length" (click)="analyzeGaps()">Find pages for missing evidence</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.research')" class="primary" [disabled]="busy || !goal || !s.coverage.missing.length" (click)="analyzeGaps()">Find pages for missing evidence</button>
       </section>
     } @else if (tab==='Compare') {
       <section>
@@ -187,7 +187,7 @@
           <label><input type="checkbox" [checked]="comparing.has(rival.id)" (change)="toggle(comparing,rival.id)"/> {{rival.name}}</label>
         } @empty { <p>No approved competitors available.</p> }
         <label>Comparison goal<input class="goal" [(ngModel)]="goal" maxlength="1500"/></label>
-        <button class="primary" [disabled]="busy || !goal || !comparing.size || comparing.size>5"
+        <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.compare')" class="primary" [disabled]="busy || !goal || !comparing.size || comparing.size>5"
           (click)="post('/compare',{competitor_ids:rivalIds,goal:goal},'Comparison saved.')">Compare with Gemini</button>
       </section>
     } @else if (tab==='AI insights') {
@@ -218,14 +218,14 @@
                       <div class="line">
                         @if (item.review!=='rejected') {
                           @if (item.review!=='accepted') {
-                            <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/accepted',{},'Accepted for comparison. Profile unchanged.')">Accept as evidence</button>
+                            <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.review')" [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/accepted',{},'Accepted for comparison. Profile unchanged.')">Accept as evidence</button>
                           }
                           @if (canSave(item)) {
-                            <button [disabled]="busy" (click)="post('/apply/'+report.id+'/'+i,{},'Quote saved to profile.')">Save {{item.name || "quote"}} to {{item.field.replaceAll('_',' ')}}</button>
+                            <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.apply')" [disabled]="busy" (click)="post('/apply/'+report.id+'/'+i,{},'Quote saved to profile.')">Save {{item.name || "quote"}} to {{item.field.replaceAll('_',' ')}}</button>
                           } @else if (s.profile?.[item.field]) { <span>Existing profile value preserved</span> }
-                          <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/rejected',{},'Evidence rejected.')">Reject</button>
+                          <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.review')" [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/rejected',{},'Evidence rejected.')">Reject</button>
                         } @else {
-                          <button [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/pending',{},'Ready for review.')">Reopen</button>
+                          <button [class.misa-permission-hidden]="workspaceAccess.denied((own ? 'company_context:' : 'competitors:') + 'website.review')" [disabled]="busy" (click)="post('/review/'+report.id+'/'+i+'/pending',{},'Ready for review.')">Reopen</button>
                         }
                       </div>
                     }

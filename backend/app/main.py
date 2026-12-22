@@ -81,7 +81,8 @@ from contextlib import asynccontextmanager
 @asynccontextmanager
 async def lifespan(app):
     from app.modules.geo_locator.jobs import maintenance
-    async with explorer.lifespan(app), maintenance():
+    from app.api.v1.key_monitor import monitoring
+    async with explorer.lifespan(app), maintenance(), monitoring():
         yield
 
 
@@ -93,14 +94,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(RequestValidationError)
     async def private_validation(request: Request, exc: RequestValidationError):
-        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts")):
+        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts", "/api/v1/admin/keys")):
             return JSONResponse({"detail":"Check the supplied fields and try again."},status_code=422)
         return await request_validation_exception_handler(request,exc)
 
     @application.middleware("http")
     async def private_headers(request: Request,call_next):
         response=await call_next(request)
-        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts")):
+        if request.url.path.startswith(("/api/v1/auth/", "/api/v1/accounts", "/api/v1/admin/keys")):
             response.headers["Cache-Control"]="no-store"
         return response
 
@@ -135,6 +136,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(v13_chat.router)
     application.include_router(v13_research.router)
     application.include_router(v13_reports.router)
+    from app.api.v1 import keys
+    from app.api.v1 import roles
+    application.include_router(roles.router)
+    application.include_router(keys.router)
     application.include_router(v13_admin.router)
     application.include_router(v13_linkedin.router)
     from app.api.v1 import brands

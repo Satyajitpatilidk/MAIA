@@ -2,6 +2,8 @@
 import os
 from pathlib import Path
 
+os.environ["ROLE_ROLLOUT"] = "delegation"
+os.environ["ROLE_DELEGATED_ACTIONS"] = "*"
 os.environ["DATABASE_URL"] = "sqlite:///:memory:"
 os.environ["DATABASE_TYPE"] = ""
 os.environ["APP_ENV"] = "development"

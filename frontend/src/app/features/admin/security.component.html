@@ -10,7 +10,7 @@
       }}
     </h2>
     <div class="line">
-      @if (root && mode === 'users') {
+      @if (can('create') && mode === 'users') {
         <button class="primary" [disabled]="busy" (click)="panel = 'create'; notice = error = ''">
           + Create account
         </button>
@@ -95,8 +95,10 @@
       <label
         >Role<select name="role" [(ngModel)]="filters.role" (change)="refresh(true)">
           <option value="">All roles</option>
-          <option value="SUPER_ADMIN">Super Admin</option>
-          <option>ADMIN</option>
+          @if (root) {
+            <option value="SUPER_ADMIN">Super Admin</option>
+            <option>ADMIN</option>
+          }
           <option>USER</option>
         </select></label
       >
@@ -117,21 +119,23 @@
             <option>Revoked</option>
           </select></label
         >
-        <label
-          >Last login<select name="seen" [(ngModel)]="filters.seen" (change)="refresh(true)">
-            <option value="">Any time</option>
-            <option value="never">No record</option>
-            <option value="week">Last 7 days</option>
-            <option value="older">Over 7 days ago</option>
-          </select></label
-        >
-        <label
-          >Sort by<select name="sort" [(ngModel)]="filters.sort" (change)="refresh(true)">
-            <option value="name">Name</option>
-            <option value="recent">Latest login</option>
-            <option value="oldest">Created first</option>
-          </select></label
-        >
+        @if (detailed) {
+          <label
+            >Last login<select name="seen" [(ngModel)]="filters.seen" (change)="refresh(true)">
+              <option value="">Any time</option>
+              <option value="never">No record</option>
+              <option value="week">Last 7 days</option>
+              <option value="older">Over 7 days ago</option>
+            </select></label
+          >
+          <label
+            >Sort by<select name="sort" [(ngModel)]="filters.sort" (change)="refresh(true)">
+              <option value="name">Name</option>
+              <option value="recent">Latest login</option>
+              <option value="oldest">Created first</option>
+            </select></label
+          >
+        }
       }
       <button [disabled]="busy">Search</button
       ><button type="button" [disabled]="busy" (click)="filters = defaults(); refresh(true)">
@@ -147,9 +151,11 @@
             <th>Access</th>
             @if (!simple) {
               <th>Password</th>
-              <th>Last login</th>
-              <th>Sessions</th>
-              <th>Details</th>
+              @if (detailed) {
+                <th>Last login</th>
+                <th>Sessions</th>
+              }
+              <th class="review">Details</th>
             }
           </tr>
         </thead>
@@ -157,8 +163,7 @@
           @for (u of result.items; track u.id) {
             <tr>
               <td>
-                <b>{{ u.username }}</b
-                ><small>{{ u.login_id }}</small>
+                <b>{{ u.username }}</b><small>{{ u.login_id }}</small>
               </td>
               <td>{{ u.user_role }}</td>
               <td>
@@ -170,9 +175,11 @@
                 <td>
                   <span [attr.data-kind]="u.status">{{ u.status }}</span>
                 </td>
-                <td>{{ (u.last_login | date: 'medium') || 'No record' }}</td>
-                <td>{{ u.sessions }}</td>
-                <td>
+                @if (detailed) {
+                  <td>{{ (u.last_login | date: 'medium') || 'No record' }}</td>
+                  <td>{{ u.sessions }}</td>
+                }
+                <td class="review">
                   <button
                     [disabled]="busy"
                     [attr.aria-label]="'Review ' + u.login_id"
@@ -251,14 +258,16 @@
         >Signed in {{ s.created_at | date: 'medium' }} · Last active
         {{ s.last_seen | date: 'medium' }} · Expires {{ s.expires_at | date: 'medium' }}</small
       >
-      @if (personal || (root && user.user_role !== 'SUPER_ADMIN')) {
+      @if (personal || (can('revoke_sessions') && user.user_role !== 'SUPER_ADMIN')) {
         <button (click)="ask('Revoke session', s)">Revoke session</button>
       }
     </article>
   } @empty {
     <p>No active sessions.</p>
   }
-  @if (sessions.length && (personal || (root && user.user_role !== 'SUPER_ADMIN'))) {
+  @if (
+    sessions.length && (personal || (can('revoke_sessions') && user.user_role !== 'SUPER_ADMIN'))
+  ) {
     <button class="danger" (click)="ask('Revoke all sessions')">Revoke all sessions</button>
   }
 </ng-template>
@@ -285,7 +294,37 @@
       @if (busy) {
         <p role="status">Working…</p>
       }
-      @if (panel === 'create') {
+      @if (pending) {
+        <form (ngSubmit)="verify()" ngNativeValidate>
+          <h3>Confirm your identity</h3>
+          <p>
+            Your form is saved in this window. Enter your account password to continue with
+            {{
+              panel === 'issued'
+                ? 'downloading the PDF for ' + issued.login_id
+                : panel === 'create'
+                  ? 'creating ' + draft.login_id
+                  : action + ' for ' + user.login_id
+            }}.
+          </p>
+          <label
+            >account password<input
+              id="admin-confirm-password"
+              name="verification"
+              type="password"
+              autocomplete="current-password"
+              required
+              maxlength="256"
+              [(ngModel)]="verification"
+              [disabled]="busy"
+          /></label>
+          <button class="primary" [disabled]="busy || !verification">Verify and continue</button>
+          <button type="button" [disabled]="busy" (click)="cancelVerification()">
+            Back to form
+          </button>
+        </form>
+      }
+      @if (!pending && panel === 'create') {
         <form (ngSubmit)="create()" ngNativeValidate>
           <label
             >Display name<input required maxlength="120" name="name" [(ngModel)]="draft.username"
@@ -302,18 +341,26 @@
           <label
             >Role<select name="role" [(ngModel)]="draft.user_role">
               <option value="USER">User</option>
-              <option value="ADMIN">Admin</option>
+              @if (root) {
+                <option value="ADMIN">Admin</option>
+              }
             </select></label
           >
-          <ng-container *ngTemplateOutlet="validity" />
-          <p>
-            A single-use password will be generated automatically. First sign-in requires a personal
-            password.
-          </p>
+          @if (can('issue')) {
+            <ng-container *ngTemplateOutlet="validity" />
+            <p>
+              A single-use password will be generated automatically. First sign-in requires a
+              personal password.
+            </p>
+          } @else {
+            <p>
+              An authorized issuer must provide the first password before this user can sign in.
+            </p>
+          }
           <button class="primary" [disabled]="busy">Create account</button>
         </form>
       }
-      @if (panel === 'issued' && issued) {
+      @if (!pending && panel === 'issued' && issued) {
         <p>
           <b>{{ issued.username }}</b> · {{ issued.login_id }}
         </p>
@@ -325,33 +372,39 @@
             [value]="issued.temporary_password"
         /></label>
         <div class="line">
-          <button (click)="reveal = !reveal">{{ reveal ? 'Hide' : 'Reveal' }}</button
-          ><button (click)="copy(false)">Copy password</button
+          <button (click)="reveal = !reveal">{{ reveal ? 'Hide' : 'Reveal' }}</button><button
+            (click)="copy(false)"
+          >
+            Copy password</button
           ><button (click)="copy(true)">Copy credentials</button>
         </div>
         <p>
-          Expires {{ issued.expires_at | date: 'medium' }} (local time). Save now. You cannot reopen
-          this window.
+          Valid until {{ issued.expires_at | date: 'medium' }} (local time) or first use. Save now.
+          This window closes after 10 minutes and cannot be reopened. After the first sign-in,
+          finish setup within 10 minutes and before expiry. Sign in again with the new personal
+          password.
         </p>
-        <form (ngSubmit)="pdf()" ngNativeValidate>
-          <label class="line"
-            ><input type="checkbox" name="encrypt" [(ngModel)]="encrypt" /> Protect PDF with a
-            separate password</label
-          >
-          @if (encrypt) {
-            <label
-              >Opening password · share separately<input
-                type="password"
-                name="opening"
-                required
-                minlength="15"
-                maxlength="128"
-                autocomplete="new-password"
-                [(ngModel)]="opening"
-            /></label>
-          }
-          <button class="primary" [disabled]="busy">Download PDF</button>
-        </form>
+        @if (can('pdf')) {
+          <form (ngSubmit)="pdf()" ngNativeValidate>
+            <label class="line"
+              ><input type="checkbox" name="encrypt" [(ngModel)]="encrypt" /> Protect PDF with a
+              separate password</label
+            >
+            @if (encrypt) {
+              <label
+                >Opening password · share separately<input
+                  type="password"
+                  name="opening"
+                  required
+                  minlength="15"
+                  maxlength="128"
+                  autocomplete="new-password"
+                  [(ngModel)]="opening"
+              /></label>
+            }
+            <button class="primary" [disabled]="busy">Download PDF</button>
+          </form>
+        }
         @if (saved) {
           <p role="status">Check your clipboard or downloaded file before closing.</p>
         }
@@ -361,22 +414,30 @@
         <p>{{ user.login_id }} · {{ user.user_role }}</p>
         <nav class="line">
           @for (t of ['Overview', 'Password', 'Sessions', 'Activity']; track t) {
-            @if (t !== 'Activity' || canAudit) {
+            @if ((t !== 'Activity' || canAudit) && (t !== 'Sessions' || detailed)) {
               <button [attr.aria-pressed]="tab === t" (click)="select(t)">{{ t }}</button>
             }
           }
         </nav>
         @if (tab === 'Overview') {
           <p>Access · {{ user.access }}</p>
+          @if (!detailed && can('revoke_sessions')) {
+            <button (click)="ask('Revoke all sessions')">Revoke all sessions</button>
+          }
           <p>Created · {{ user.datecreated | date: 'medium' }}</p>
-          <p>First full login · {{ (user.first_login | date: 'medium') || 'No record' }}</p>
-          <p>Last login · {{ (user.last_login | date: 'medium') || 'No record' }}</p>
-          @if (root && user.user_role !== 'SUPER_ADMIN') {
+          @if (detailed) {
+            <p>First full login · {{ (user.first_login | date: 'medium') || 'No record' }}</p>
+            <p>Last login · {{ (user.last_login | date: 'medium') || 'No record' }}</p>
+          }
+          @if (
+            can(user.access === 'Active' ? 'suspend' : 'reactivate') &&
+            user.user_role !== 'SUPER_ADMIN'
+          ) {
             <div class="line">
               <button (click)="ask(user.access === 'Active' ? 'Suspend' : 'Reactivate')">
                 {{ user.access === 'Active' ? 'Suspend' : 'Reactivate' }}
               </button>
-              @if (user.access !== 'Revoked') {
+              @if (root && user.access !== 'Revoked') {
                 <button class="danger" (click)="ask('Revoke access')">Revoke access</button>
               }
             </div>
@@ -386,13 +447,35 @@
           <p>
             <span [attr.data-kind]="user.status">{{ user.status }}</span>
           </p>
-          <p>Last issued · {{ (user.issued_at | date: 'medium') || 'No record' }}</p>
-          <p>Temporary expiry · {{ (user.expires_at | date: 'medium') || 'No record' }}</p>
-          <p>Setup completed · {{ (user.setup_at | date: 'medium') || 'No record' }}</p>
-          <p>Last changed · {{ (user.changed_at | date: 'medium') || 'No record' }}</p>
-          @if (root && user.user_role !== 'SUPER_ADMIN' && user.access === 'Active') {
-            <button (click)="ask(user.purpose ? 'Reissue credentials' : 'Reset password')">
-              {{ user.purpose ? 'Reissue credentials' : 'Reset password' }}
+          @if (detailed) {
+            <p>Last issued · {{ (user.issued_at | date: 'medium') || 'No record' }}</p>
+            <p>Temporary expiry · {{ (user.expires_at | date: 'medium') || 'No record' }}</p>
+            <p>Setup completed · {{ (user.setup_at | date: 'medium') || 'No record' }}</p>
+            <p>Last changed · {{ (user.changed_at | date: 'medium') || 'No record' }}</p>
+          }
+          @if (
+            can(user.status === 'Awaiting issuance' ? 'issue' : 'reset') &&
+            user.user_role !== 'SUPER_ADMIN' &&
+            user.access === 'Active'
+          ) {
+            <button
+              (click)="
+                ask(
+                  user.status === 'Awaiting issuance'
+                    ? 'Issue credentials'
+                    : user.purpose
+                      ? 'Reissue credentials'
+                      : 'Reset password'
+                )
+              "
+            >
+              {{
+                user.status === 'Awaiting issuance'
+                  ? 'Issue credentials'
+                  : user.purpose
+                    ? 'Reissue credentials'
+                    : 'Reset password'
+              }}
             </button>
           }
         }
@@ -403,7 +486,7 @@
           <ng-container *ngTemplateOutlet="timeline" />
         }
       }
-      @if (panel === 'confirm') {
+      @if (!pending && panel === 'confirm') {
         <p>{{ user.login_id }} · {{ session?.device }}</p>
         <p>
           {{
@@ -419,7 +502,11 @@
           }}
         </p>
         <form (ngSubmit)="confirmAction()" ngNativeValidate>
-          @if (action === 'Reset password' || action === 'Reissue credentials') {
+          @if (
+            action === 'Issue credentials' ||
+            action === 'Reset password' ||
+            action === 'Reissue credentials'
+          ) {
             <ng-container *ngTemplateOutlet="validity" />
           }
           <label

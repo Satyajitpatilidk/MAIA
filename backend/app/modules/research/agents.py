@@ -18,7 +18,6 @@ from app.modules.integrations.instagram import (
     InstagramIntegrationError,
     fetch_instagram_business_discovery,
     fetch_instagram_snapshot,
-    get_default_instagram_connection,
     has_static_instagram_credentials,
     instagram_connection_required_message,
 )
@@ -500,8 +499,8 @@ def _instagram(context: AgentExecutionContext, db_sessionmaker) -> AgentResult:
     if saved is not None:
         return _instagram_findings(InstagramReviewSnapshot.model_validate(saved), reviewed=True)
     with session_scope(db_sessionmaker) as db:
-        connection = get_default_instagram_connection(db)
-    settings = get_settings()
+        from app.modules.identity.keyring import instagram_source
+        connection, settings, _ = instagram_source(db, get_settings())
     target_username = str((context.job.context_snapshot or {}).get("instagram_username") or "").strip()
     if connection is None and not has_static_instagram_credentials(settings):
         raise AgentUnavailable(

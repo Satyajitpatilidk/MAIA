@@ -92,9 +92,18 @@ def process(db, record, settings, now, collector=collect):
     window = Window(**record.details["window"])
     if not actor or not actor.is_active:
         raise HTTPException(403, "Account inactive.")
-    check(db, actor, cid, "discover")
-    if record.campaign_id:
-        check(db, actor, cid, "campaigns")
+    def authorize():
+        db.refresh(actor)
+        if not actor.is_active:
+            raise HTTPException(403, "Account inactive.")
+        check(db, actor, cid, "discover")
+        if record.campaign_id:
+            check(db, actor, cid, "campaigns")
+            check(db, actor, cid, "campaign.run")
+        else:
+            check(db, actor, cid, "discovery.run")
+
+    authorize()
     items = offerings(db, actor, cid, config.offerings)
     names = [r.name for r in rivals(db,actor,cid) if r.id in config.competitors]
     audience = [s.name for s in db.scalars(scoped(AudienceSegment,actor,cid))]
@@ -122,7 +131,9 @@ def process(db, record, settings, now, collector=collect):
         limit = ceil(remaining/(len(d["sources"])-index))
         section = config.model_copy(update={"limit":limit})
         db.commit()
+        authorize()
         rows, warnings = collector(settings, [source], section, window, now)
+        authorize()
         cutoff = now - timedelta(days=getattr(settings,"OPPORTUNITY_RETENTION_DAYS",30))
         if window.start < cutoff - timedelta(minutes=1):
             warnings.append(source + " excludes conversations before " + cutoff.isoformat() + " under retention settings.")
@@ -183,7 +194,9 @@ def process(db, record, settings, now, collector=collect):
         record.details = {**d, "ids":ids, "warnings":d["warnings"]+warnings,
             "retrieved":d["retrieved"]+len(rows), "duplicates":d["duplicates"]+duplicates,
             "checkpoints":{**d["checkpoints"],source:checkpoint}}
+        authorize()
         db.commit()
+    authorize()
     d = record.details
     record.status = "Partial" if d["warnings"] else "Completed"
     if config.notify and (d["ids"] or d["warnings"]):
@@ -254,7 +267,7 @@ def tick(factory=None):
                 actor = db.get(UserAccount, campaign.owner_user_id)
                 if not actor.is_active:
                     raise HTTPException(403, "Account inactive")
-                check(db,actor,campaign.company_context_id,"campaigns")
+                check(db,actor,campaign.company_context_id,"campaign.run")
                 campaign.next_at = now + timedelta(minutes=campaign.interval_minutes)
                 enqueue(db, actor, campaign.company_context_id, Configuration(**campaign.configuration),
                         scheduled_window(campaign,now),settings,now,campaign)

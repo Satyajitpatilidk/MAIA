@@ -84,7 +84,9 @@ class AdminAccessGrantRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     grantee_user_id: uuid.UUID
     target_user_id: uuid.UUID
+    resource_id: uuid.UUID | None = None
     scopes: list[str] = Field(min_length=1, max_length=20)
+    reason: str = Field(min_length=1, max_length=500)
     expires_at: datetime | None = None
 
     @field_validator("scopes")

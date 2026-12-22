@@ -1,3 +1,4 @@
+import { WorkspaceAccess } from './core/workspace-access';
 import { DialogDirective } from './shared/dialog.directive';
 import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -5,7 +6,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import type * as L from 'leaflet';
-import { filter } from 'rxjs';
+import { EMPTY, catchError, defer, filter, retry, throwError, timer } from 'rxjs';
 import { ThemeMode } from './core/api.service';
 
 type Row = any;
@@ -27,6 +28,24 @@ export class App implements AfterViewChecked {
   theme: ThemeMode = (localStorage.getItem('misa_theme') as ThemeMode) || 'light';
   activeSection: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile' = 'contexts';
   currentRole = '';
+  readonly workspaceAccess = inject(WorkspaceAccess);
+  @HostListener('window:focus')
+  refreshPermissions() {
+    if (!this.token) return;
+    this.workspaceRead('/accounts/security-permissions').subscribe({
+      next: result => {
+        if (!result.capabilities) return;
+        this.workspaceAccess.update(result.capabilities);
+        this.contextActions = new Set<string>(result.capabilities.filter((k:string) => k.startsWith('company_context:')).map((k:string)=>k.split(':')[1]));
+        this.changeDetector.markForCheck();
+      },
+      error: () => { /* Keep the last known UI state. The API enforces current permissions. */ }
+    });
+  }
+  contextActions = new Set<string>();
+  canContext(action: string) {
+    return this.contextActions.has(action);
+  }
   notificationOpen = false;
   accountOpen = false;
 
@@ -81,6 +100,10 @@ export class App implements AfterViewChecked {
   profileFields = ['business_description','mission','vision','background','founded_year','market_positioning','differentiators'];
   profileLabels: Record<string,string> = {business_description:'Business description',mission:'Mission',vision:'Vision',background:'Background',founded_year:'Founded year',market_positioning:'Market positioning',differentiators:'Differentiators'};
   constructor(){
+    if (!this.token && sessionStorage.getItem('misa_session_ended')) {
+      this.signInMessage='Your session ended. Sign in again to continue.';
+    }
+    sessionStorage.removeItem('misa_session_ended');
     this.applyTheme(this.theme);
     this.syncSectionFromUrl(this.router?.url || '/company-contexts');
     this.router?.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((ev)=>{
@@ -155,13 +178,26 @@ export class App implements AfterViewChecked {
     this.router?.navigate([target]);
   }
   opportunitiesVisible = false;
+  // Retry only workspace reads. Never replay a mutation or apply a previous login's response.
+  private workspaceRead(path: string, query = '') {
+    const session = this.token;
+    return defer(() => this.token === session ? this.call('GET', path, undefined, query) : EMPTY).pipe(
+      retry({
+        count: 1,
+        delay: error => error.status === 503 ? timer(750) : throwError(() => error),
+      }),
+      filter(() => this.token === session),
+      catchError(error => this.token === session ? throwError(() => error) : EMPTY),
+    );
+  }
+
   loadAccountShell(){
-    this.call('GET','/opportunities/access').subscribe({
+    this.workspaceRead('/opportunities/access').subscribe({
       next: result => { this.opportunitiesVisible = !!result.read; this.changeDetector.detectChanges(); },
       error: () => { this.opportunitiesVisible = false; }
     });
-    this.call('GET','/me/profile').subscribe({next:p=>{this.currentRole=p.user_role;if(p.preferences?.theme){this.theme=p.preferences.theme;localStorage.setItem('misa_theme',this.theme);this.applyTheme(this.theme);}const landing=p.preferences?.default_landing_page;const url=this.router?.url||'/';if(landing&&landing!=='/company-contexts'&&(url==='/'||url==='/company-contexts'))this.router?.navigateByUrl(landing);this.changeDetector.detectChanges();},error:e=>this.fail(e)});
-    this.call('GET','/notifications/unread-count').subscribe({next:r=>{this.unreadNotifications=r.unread_count||0;},error:e=>this.fail(e)});
+    this.workspaceRead('/me/profile').subscribe({next:p=>{this.currentRole=p.user_role;this.workspaceAccess.update(p.capabilities);this.contextActions=new Set<string>(p.context_actions ?? []);if(p.preferences?.theme){this.theme=p.preferences.theme;localStorage.setItem('misa_theme',this.theme);this.applyTheme(this.theme);}const landing=p.preferences?.default_landing_page;const url=this.router?.url||'/';if(landing&&landing!=='/company-contexts'&&(url==='/'||url==='/company-contexts'))this.router?.navigateByUrl(landing);this.changeDetector.detectChanges();},error:e=>this.fail(e)});
+    this.workspaceRead('/notifications/unread-count').subscribe({next:r=>{this.unreadNotifications=r.unread_count||0;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
   }
   toggleNotifications(){
     this.notificationOpen=!this.notificationOpen;
@@ -210,8 +246,8 @@ export class App implements AfterViewChecked {
       error:e=>{this.busy=false;if(e.status===401)this.clearSetup();this.error=e.error?.detail||'Unable to save your password.';this.changeDetector.markForCheck();}
     });
   }
-  login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
-  logout(){if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+  login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;this.busy=false;this.changeDetector.markForCheck();return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
+  logout(){if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
   readonly companySections = [
     'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
     'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'
@@ -235,13 +271,13 @@ export class App implements AfterViewChecked {
     this.loadingCompanies = true;
     this.libraryError = false;
     const query = this.search ? '?search=' + encodeURIComponent(this.search) : '';
-    this.call('GET', '/company-contexts', undefined, query).subscribe({
+    this.workspaceRead('/company-contexts', query).subscribe({
       next: rows => {
         if (request !== this.libraryRequest) return;
         this.contexts = rows;
         this.loadingCompanies = false;
         this.changeDetector.detectChanges();
-        this.call('GET', '/me/preferences').subscribe({
+        this.workspaceRead('/me/preferences').subscribe({
           next: preferences => {
             if (request !== this.libraryRequest) return;
             this.activeId = preferences.active_company_context_id || '';
@@ -326,6 +362,12 @@ export class App implements AfterViewChecked {
     this.overviewError = false;
     const load = (key: 'overview' | 'offerings' | 'audiences' | 'locations' | 'markets' |
       'documents' | 'sources' | 'suggestions' | 'revisions', path: string) => {
+      const lists: Record<string,string> = { offerings:'offering', audiences:'audience', locations:'location',
+        markets:'market', documents:'document', sources:'source', suggestions:'suggestion', revisions:'revision' };
+      if (key !== 'overview' && this.workspaceAccess.denied('company_context:' + lists[key] + '.list')) {
+        this[key] = [];
+        return;
+      }
       this.call('GET', '/company-contexts/' + id + '/' + path).subscribe({
         next: data => {
           if (!current()) return;
@@ -400,7 +442,28 @@ export class App implements AfterViewChecked {
   decision(s:Row,decision:'ACCEPT'|'REJECT'){this.reviewItem=s;this.reviewDecision=decision;this.replaceExisting=false;}
   submitDecision(){const s=this.reviewItem;this.call('POST',`/reader-suggestions/${s.id}/decision`,{expected_context_version:this.selected.version,decision:this.reviewDecision,replace_existing:this.replaceExisting}).subscribe({next:()=>{this.reviewItem=null;this.msg(`Suggestion ${this.reviewDecision.toLowerCase()}ed`);this.open(this.selected!.id);},error:e=>this.fail(e)});}
   bulkReview(){this.bulkItems=this.suggestions.filter(s=>s.status==='PENDING').map(s=>({...s,decision:s.conflict?'REJECT':'ACCEPT',replace_existing:false}));this.bulkPreview=null;this.bulkOpen=this.bulkItems.length>0;}
-  previewBulk(){const decisions=this.bulkItems.map(s=>({suggestion_id:s.id,decision:s.decision,replace_existing:s.replace_existing}));this.call('POST',`/company-contexts/${this.selected.id}/reader-suggestions/bulk-preview`,{expected_context_version:this.selected.version,decisions}).subscribe({next:r=>this.bulkPreview=r,error:e=>this.fail(e)});}
+  previewBulk() {
+    const { id, version } = this.selected;
+    const items = this.bulkItems;
+    const decisions = items.map(s => ({
+      suggestion_id: s.id, decision: s.decision, replace_existing: s.replace_existing,
+    }));
+    const current = () => this.bulkOpen && this.bulkItems === items &&
+      this.selected?.id === id && this.selected?.version === version &&
+      items.length === decisions.length && items.every((s, i) =>
+        s.id === decisions[i].suggestion_id && s.decision === decisions[i].decision &&
+        s.replace_existing === decisions[i].replace_existing);
+    this.call('POST', `/company-contexts/${id}/reader-suggestions/bulk-preview`, {
+      expected_context_version: version, decisions,
+    }).subscribe({
+      next: result => {
+        if (!current()) return;
+        this.bulkPreview = result;
+        this.changeDetector.markForCheck();
+      },
+      error: error => { if (current()) this.fail(error); },
+    });
+  }
   submitBulk(){const decisions=this.bulkItems.map(s=>({suggestion_id:s.id,decision:s.decision,replace_existing:s.replace_existing}));this.call('POST',`/company-contexts/${this.selected.id}/reader-suggestions/bulk-decision`,{expected_context_version:this.selected.version,decisions}).subscribe({next:r=>{this.bulkOpen=false;this.msg(`Reviewed ${r.accepted} accepted, ${r.rejected} rejected`);this.open(this.selected!.id);},error:e=>this.fail(e)});}
   restore(r:Row){this.confirmTask='restore';this.confirmRecord=r;this.confirmMessage=`Restore revision ${r.revision} as a new revision? Previous revisions will remain available.`;}
   performRestore(r:Row){this.call('POST',`/company-contexts/${this.selected.id}/restore`,{source_revision:r.revision,expected_context_version:this.selected.version}).subscribe({next:()=>{this.msg('Restored as a new revision');this.open(this.selected!.id);},error:e=>this.fail(e)});}

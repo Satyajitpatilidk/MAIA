@@ -64,7 +64,7 @@
       }
       <div class="line">
         @if (!hasOwn) { <p>Select at least one company profile, offering, audience or own website excerpt.</p> }
-        <button class="primary" [disabled]="!hasOwn || busy || !goal.trim()" (click)="generate()">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('company_context:recommendations.generate')" class="primary" [disabled]="!hasOwn || busy || !goal.trim()" (click)="generate()">
           {{busy?'Drafting and checking claims...':'Generate '+platform+' ideas'}}
         </button>
       </div>
@@ -126,7 +126,7 @@
         } @else {
           <p>Earlier draft &middot; No Gemini claim review. Generate a new draft to run verification.</p>
         }
-        <button [disabled]="loading || busy || !!checking || !!issue(idea)" (click)="copy(idea)">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('company_context:recommendations.copy')" [disabled]="loading || busy || !!checking || !!issue(idea)" (click)="copy(idea)">
           {{checking===idea?'Checking evidence...':copied===idea.caption?'Copied':idea.claims?.length && !idea.approved_at?'Approve and copy':'Copy post'}}
         </button>
         @if (idea.quality; as quality) {
@@ -139,7 +139,7 @@
         }
         <div class="line" role="group" aria-label="Draft feedback">
           @for (choice of ['useful','revise','dismiss']; track choice) {
-            <button [disabled]="!!saving || busy || loading" [attr.aria-pressed]="idea.feedback===choice"
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('company_context:recommendations.feedback')" [disabled]="!!saving || busy || loading" [attr.aria-pressed]="idea.feedback===choice"
               (click)="feedback(idea,choice)">{{choice}}</button>
           }
         </div>

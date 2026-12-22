@@ -57,7 +57,7 @@ from app.modules.research.schemas import (
     ReviewRequest,
     TaskApprovalRequest,
 )
-from app.modules.integrations.instagram import SOURCE_REF as INSTAGRAM_SOURCE_REF, get_default_instagram_connection
+from app.modules.integrations.instagram import SOURCE_REF as INSTAGRAM_SOURCE_REF
 from app.modules.research.social_posts import POST_ANALYST, InstagramReviewSnapshot
 
 
@@ -1259,7 +1259,8 @@ def research_options(db: Session, actor: UserAccount) -> dict[str, Any]:
         max_retries=settings.RESEARCH_MAX_AGENT_RETRIES,
         db=db,
     )
-    instagram = get_default_instagram_connection(db)
+    from app.modules.identity.keyring import instagram_source
+    instagram, _, _ = instagram_source(db, get_settings())
     return {
         "connected_instagram_username": (instagram.config or {}).get("username") if instagram else None,
         "company_contexts": [

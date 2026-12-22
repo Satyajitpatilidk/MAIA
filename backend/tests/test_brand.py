@@ -166,18 +166,23 @@ def test_private(client, db_session, setup):
     assert client.get(url, headers=h).status_code == 404
     h, admin = make_user(db_session, "admin", "ADMIN")
     assert client.get(url, headers=h).status_code == 404
+    from datetime import timedelta
+    _, issuer = make_user(db_session, "grant-root", "SUPER_ADMIN")
     db_session.add(
         AdminAccessGrant(
             grantee_user_id=admin.id,
             grantee_role="ADMIN",
             target_user_id=owner.id,
-            granted_by_user_id=owner.id,
+            granted_by_user_id=issuer.id,
+            expires_at=utc_now()+timedelta(hours=1),
             scopes=["brand_profile:read"],
             created_at=utc_now(),
         )
     )
     db_session.commit()
     assert client.get(url + "/versions/" + vid, headers=h).status_code == 200
+    assert client.get(url + "/versions/" + vid + "/download", headers=h).status_code == 404
+    assert client.get(url + "/versions/" + vid + "/download").status_code == 200
     assert client.post(url + "/default", headers=h).status_code == 404
 
 

@@ -55,7 +55,7 @@
     @if (currentRun; as r) {
       <div class="row progress">
         {{ r.name }} · {{ r.status }} · {{ (r.checkpoints | keyvalue).length }} of
-        {{ r.sources.length }} sources <button (click)="controlRun(r, 'cancel')">Cancel</button>
+        {{ r.sources.length }} sources <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.cancel')" (click)="controlRun(r, 'cancel')">Cancel</button>
       </div>
     }
     @if (stale) {
@@ -270,7 +270,7 @@
             <button disabled>Search Google ↗</button>
           }
           @if (data.permissions?.includes('discover')) {
-            <button
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.reddit')"
               class="search-discussions"
               [disabled]="!exaAllowed"
               (click)="searchDiscussions()"
@@ -419,7 +419,7 @@
                 <a [href]="card.url" target="_blank" rel="noopener noreferrer">Open on Reddit ↗</a>
                 @if (data.permissions?.includes('review')) {
                   @let saved = data.bookmarks?.includes(card.url);
-                  <button [disabled]="saved" (click)="bookmark('save', card.url)">
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:lead.bookmark')" [disabled]="saved" (click)="bookmark('save', card.url)">
                     {{ saved ? '✓ Saved' : 'Save link' }}
                   </button>
                 }
@@ -453,7 +453,7 @@
               placeholder="https://www.reddit.com/r/…/comments/…"
               [(ngModel)]="linkInput"
             />
-            <button
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:lead.bookmark')"
               class="primary"
               [disabled]="!linkInput.trim()"
               (click)="bookmark('save', linkInput)"
@@ -470,7 +470,7 @@
             <a class="grow" [href]="url" target="_blank" rel="noopener noreferrer">{{ url }} ↗</a>
             <button (click)="copy(url)">Copy</button>
             @if (data.permissions?.includes('review')) {
-              <button (click)="bookmark('remove', url)">Remove</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:lead.bookmark')" (click)="bookmark('remove', url)">Remove</button>
             }
           </div>
         }
@@ -492,11 +492,11 @@
             <label>To<input type="datetime-local" [(ngModel)]="to" /></label>
           }
         }
-        <button (click)="save()">Save settings</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:configuration.edit')" (click)="save()">Save settings</button>
         @if (data.browser_only) {
           <button class="primary" (click)="show('Explore Leads')">Explore leads →</button>
         } @else {
-          <button
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.run')"
             class="primary"
             (click)="run()"
             [disabled]="!data.offerings.length || !!currentRun"
@@ -693,7 +693,7 @@
               {{ config.sources.length }} sources →
             </button>
             <button (click)="show('Query Studio')">{{ config.queries.length }} queries →</button>
-            <button (click)="suggest()">✦ Suggest sources &amp; queries</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.suggest')" (click)="suggest()">✦ Suggest sources &amp; queries</button>
           </div>
         </section>
       }
@@ -738,7 +738,7 @@
             />
             <button (click)="add(entries, query); query = ''">+ Add query</button>
           }
-          <button (click)="suggest()">✦ AI suggestions</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.suggest')" (click)="suggest()">✦ AI suggestions</button>
         </div>
         @if (isSource && groups.length) {
           <div class="row options">
@@ -780,7 +780,7 @@
                 {{ isSource && e.value.startsWith('#') ? 'X paused' : 'Explore on Reddit' }}
               </button>
             } @else if (isSource) {
-              <button [disabled]="!e.enabled" (click)="run(e.value)">Find leads</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.run')" [disabled]="!e.enabled" (click)="run(e.value)">Find leads</button>
             }
             <button (click)="entries.splice($index, 1)">Remove</button>
           </div>
@@ -825,7 +825,7 @@
           }
           <div class="row">
             <label><input type="checkbox" [(ngModel)]="campaign.enabled" /> Enable schedule</label>
-            <button class="primary" [disabled]="!campaign.name.trim()" (click)="saveCampaign()">
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:campaign.create')" class="primary" [disabled]="!campaign.name.trim()" (click)="saveCampaign()">
               Save campaign
             </button>
             @if (campaign.id) {
@@ -845,17 +845,17 @@
                 }
               </p>
               <div class="row">
-                <button (click)="controlCampaign(c, 'run')" [disabled]="!!currentRun">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:campaign.run')" (click)="controlCampaign(c, 'run')" [disabled]="!!currentRun">
                   Run now
                 </button>
-                <button (click)="controlCampaign(c, c.enabled ? 'pause' : 'resume')">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied(c.enabled ? 'opportunities:campaign.pause' : 'opportunities:campaign.resume')" (click)="controlCampaign(c, c.enabled ? 'pause' : 'resume')">
                   {{ c.enabled ? 'Pause' : 'Resume' }}
                 </button>
                 <button (click)="editCampaign(c)">Edit settings</button>
-                <button (click)="controlCampaign(c, 'duplicate')">Duplicate</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:campaign.duplicate')" (click)="controlCampaign(c, 'duplicate')">Duplicate</button>
                 <details>
                   <summary>Remove</summary>
-                  <button (click)="controlCampaign(c, 'delete')">Confirm removal</button>
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:campaign.delete')" (click)="controlCampaign(c, 'delete')">Confirm removal</button>
                 </details>
               </div>
             </div>
@@ -885,9 +885,9 @@
             <div class="row">
               <button (click)="viewRun(r)">View results</button>
               @if (['Queued', 'Running'].includes(r.status)) {
-                <button (click)="controlRun(r, 'cancel')">Cancel run</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.cancel')" (click)="controlRun(r, 'cancel')">Cancel run</button>
               } @else if (!data.browser_only && r.status !== 'Completed') {
-                <button (click)="controlRun(r, 'retry')" [disabled]="!!currentRun">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:discovery.retry')" (click)="controlRun(r, 'retry')" [disabled]="!!currentRun">
                   Retry incomplete sources
                 </button>
               }
@@ -903,7 +903,7 @@
         @for (s of data.senders | keyvalue; track s.key) {
           <div class="row entry">
             <b>{{ s.key }}</b>
-            <button
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:connect')"
               [disabled]="!data.permissions.includes('connect')"
               (click)="connect(s.key, !s.value)"
             >
@@ -949,9 +949,9 @@
           <option [ngValue]="30">Last 30 days</option>
           <option [ngValue]="90">Last 90 days</option>
         </select>
-        <button (click)="fetchReport()">Refresh</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:analytics')" (click)="fetchReport()">Refresh</button>
         @if (data.permissions.includes('export')) {
-          <button (click)="fetchReport(true)">Export aggregate JSON</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:analytics')" (click)="fetchReport(true)">Export aggregate JSON</button>
         }
       </div>
       @if (report; as stats) {
@@ -1237,14 +1237,14 @@
                     <option>Friendly</option>
                     <option>Concise</option>
                   </select>
-                  <button
+                  <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.generate')"
                     [disabled]="flow.dispatching"
                     (click)="draft(current, 'generate', sender.value, tone.value)"
                   >
                     Template reply
                   </button>
                   @if (data.ai_enabled) {
-                    <button
+                    <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.ai')"
                       [disabled]="flow.dispatching"
                       (click)="draft(current, 'ai', sender.value, tone.value)"
                     >
@@ -1261,11 +1261,11 @@
                     (input)="edited = true"
                   ></textarea>
                   <div class="row">
-                    <button (click)="draft(current, 'edit', sender.value, tone.value, reply.value)">
+                    <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.edit')" (click)="draft(current, 'edit', sender.value, tone.value, reply.value)">
                       Save edits
                     </button>
                     <button (click)="copy(reply.value)">Copy reply</button
-                    ><button (click)="draft(current, 'discard')">Discard</button>
+                    ><button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.discard')" (click)="draft(current, 'discard')">Discard</button>
                   </div>
                   <label
                     ><input #rules type="checkbox" /> I checked the original thread, community rules
@@ -1313,14 +1313,14 @@
                     </button>
                   }
                 }
-                <button (click)="draft(current, 'manual')">Record manual contact</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:review')" (click)="draft(current, 'manual')">Record manual contact</button>
               }
               <details>
                 <summary>Remove source data</summary>
                 <p>
                   Clear this conversation, notes and drafts. Contact restrictions remain in effect.
                 </p>
-                <button (click)="remove(current)">Confirm removal</button>
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:lead.delete')" (click)="remove(current)">Confirm removal</button>
               </details>
               <details>
                 <summary>Activity history</summary>

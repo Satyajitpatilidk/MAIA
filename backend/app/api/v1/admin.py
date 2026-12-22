@@ -30,7 +30,7 @@ from app.api.v1.admin_schemas import (
     ProviderConnectionUpdate,
 )
 from app.api.v1.deps import (
-    DEFAULT_ROLE_PERMISSIONS,
+    DEFAULT_ROLE_PERMISSIONS, catalog, DELEGATED, require_feature,
     CurrentUserAccount,
     has_feature_permission,
 )
@@ -61,8 +61,8 @@ from app.modules.integrations.instagram import (
     complete_facebook_login,
     consume_oauth_state,
     fetch_instagram_snapshot,
-    get_default_instagram_connection,
 )
+from app.modules.identity.keyring import instagram_source, ready as keys_ready
 from app.modules.identity.credentials import CredentialVaultError, encrypt_credential
 from app.modules.research.registry import AgentRegistry
 
@@ -135,11 +135,99 @@ def _profile_payload(
     }
 
 
+def measured_tokens(usage):
+    if not isinstance(usage, dict):
+        return None
+    def valid(value):
+        return type(value) is int and value >= 0
+    for key in ("total_tokens", "totalTokenCount"):
+        if valid(usage.get(key)):
+            return usage[key]
+    for left, right in (("input_tokens", "output_tokens"), ("prompt_tokens", "completion_tokens")):
+        if valid(usage.get(left)) and valid(usage.get(right)):
+            return usage[left] + usage[right]
+    return None
+
+
+def research_tokens(db, owner=None, provider=None):
+    from app.db.revision13.models import ResearchAgentRun as Run, ResearchIteration as Iteration
+    from itertools import groupby
+    query = select(Iteration.id, Iteration.token_usage, Run.token_usage).outerjoin(
+        Run, (Run.iteration_id == Iteration.id) & (Run.owner_user_id == Iteration.owner_user_id)
+    ).order_by(Iteration.id)
+    if owner is not None:
+        query = query.where(Iteration.owner_user_id == owner)
+    if provider is not None:
+        query = query.where(Run.provider_name == provider)
+    total = None
+    for _, group in groupby(db.execute(query.execution_options(yield_per=500)), key=lambda r: r[0]):
+        first = next(group)
+        subtotal = measured_tokens(first[1]) if provider is None else None
+        if subtotal is None:
+            from itertools import chain
+            for row in chain([first], group):
+                tokens = measured_tokens(row[2])
+                if tokens is not None:
+                    subtotal = (subtotal or 0) + tokens
+        if subtotal is not None:
+            total = (total or 0) + subtotal
+    return total
+
+
+def recommendation_tokens(db, owner=None):
+    from app.db.revision13.models import BrandSet, BrandIdea
+    total = None
+    for model, column, key in (
+        (BrandSet, BrandSet.source_references_json, "usage"),
+        (BrandIdea, BrandIdea.quality_checks_json, "retry_usage"),
+    ):
+        query = select(column[key])
+        if owner is not None:
+            query = query.where(model.owner_user_id == owner)
+        for usage in db.scalars(query.execution_options(yield_per=500)):
+            if not isinstance(usage, dict):
+                continue
+            count = usage.get("total")
+            if type(count) is int and count >= 0:
+                total = (total or 0) + count
+    return total
+
+
+def instagram_status(db):
+    from app.modules.identity.keyring import META, ready
+    from app.db.revision13.models import CredentialSelection
+    import time
+    row = db.get(CredentialSelection, META) if ready(db) else None
+    health = row.health if row else None
+    if not health:
+        return "Unknown"
+    now = time.time()
+    if any(0 < (health.get(k) or 0) <= now for k in ("expires_at", "data_access_expires_at")):
+        return "Unavailable"
+    if (health.get("checked") or 0) < now - 86400:
+        return "Unknown"
+    return "Available" if health.get("status") == "healthy" else "Unavailable"
+
+
 @router.get("/me/profile")
 def get_my_profile(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, Any]:
     profile = db.get(UserProfile, actor.id)
     preference = db.get(UserPreference, actor.id)
-    return _profile_payload(actor, profile, preference)
+    from .deps import capabilities
+    granted = capabilities(db, actor)
+    return {**_profile_payload(actor, profile, preference), "capabilities": granted,
+            "context_actions": [key.split(":", 1)[1] for key in granted
+                                if key.startswith("company_context:")]}
+
+
+@router.get("/me/usage")
+def my_usage(actor: CurrentUserAccount, db: Session = Depends(get_db)):
+    return {
+        "research_jobs": db.scalar(select(func.count(ResearchJob.id)).where(ResearchJob.owner_user_id == actor.id)),
+        "research_tokens": research_tokens(db, actor.id),
+        "recommendation_tokens": recommendation_tokens(db, actor.id),
+        "instagram_status": instagram_status(db),
+    }
 
 
 @router.patch("/me/profile")
@@ -188,7 +276,7 @@ def update_my_profile(
         )
         db.commit()
         db.refresh(actor)
-    return _profile_payload(actor, db.get(UserProfile, actor.id), db.get(UserPreference, actor.id))
+    return get_my_profile(actor, db)
 
 
 def _image_extension(content_type: str, data: bytes) -> str | None:
@@ -256,7 +344,7 @@ def get_profile_picture(actor: CurrentUserAccount, db: Session = Depends(get_db)
     return FileResponse(path, media_type=asset.content_type or "application/octet-stream", filename=asset.original_filename)
 
 
-@router.get("/notifications", response_model=list[NotificationDTO])
+@router.get("/notifications", response_model=list[NotificationDTO], dependencies=[Depends(require_feature("notifications", "read"))])
 def list_notifications(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
@@ -283,7 +371,7 @@ def list_notifications(
     return [NotificationDTO.model_validate(row) for row in rows]
 
 
-@router.get("/notifications/unread-count")
+@router.get("/notifications/unread-count", dependencies=[Depends(require_feature("notifications", "read"))])
 def notification_unread_count(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, int]:
     count = db.scalar(
         select(func.count(Notification.id)).where(
@@ -294,7 +382,7 @@ def notification_unread_count(actor: CurrentUserAccount, db: Session = Depends(g
     return {"unread_count": int(count or 0)}
 
 
-@router.post("/notifications/{notification_id}/read", response_model=NotificationDTO)
+@router.post("/notifications/{notification_id}/read", response_model=NotificationDTO, dependencies=[Depends(require_feature("notifications", "read"))])
 def mark_notification_read(
     notification_id: uuid.UUID,
     actor: CurrentUserAccount,
@@ -316,7 +404,7 @@ def mark_notification_read(
     return NotificationDTO.model_validate(row)
 
 
-@router.post("/notifications/read-all")
+@router.post("/notifications/read-all", dependencies=[Depends(require_feature("notifications", "read"))])
 def mark_all_notifications_read(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, int]:
     rows = db.scalars(
         select(Notification).where(
@@ -348,11 +436,19 @@ def get_permission_defaults(
     _require_super_admin(actor)
     from app.db.revision13.models import FeaturePermission
 
+    from app.modules.identity.permission_risk import describe
+    from .deps import decision, delegation_enabled
     role_overrides = db.scalars(select(FeaturePermission)).all()
     account_overrides = db.scalars(select(UserPermissionOverride)).all()
     return {
+        "catalog": {role: [describe(f, a) for f, a in sorted(catalog(role, True))]
+                    for role in ("USER", "ADMIN")},
+        "delegated": [f"{f}:{a}" for f, a in sorted(DELEGATED)],
+        "paused": [f"{f}:{a}" for f, a in sorted(DELEGATED) if not delegation_enabled(f"{f}:{a}")],
+        "grants_enabled": delegation_enabled("owner:read"),
         "defaults": {
-            role: [{"feature": feature, "action": action, "is_enabled": True} for feature, action in sorted(grants)]
+            role: [{"feature": feature, "action": action, "is_enabled": True} for feature, action in sorted(grants)
+                   if decision(role, (feature, action), {}, {})]
             for role, grants in DEFAULT_ROLE_PERMISSIONS.items()
         },
         "role_overrides": [
@@ -406,6 +502,11 @@ def set_user_permission_override(
     _require_super_admin(actor)
     if db.get(UserAccount, user_id) is None:
         raise HTTPException(status_code=404, detail="Account not found")
+    from app.api.v1.deps import validate_policy
+    from app.modules.identity.sessions import check_session
+    check_session(db, actor, actor.current_session_id, recent=True)
+    target = db.get(UserAccount, user_id, with_for_update=True, populate_existing=True)
+    validate_policy(target.user_role, body.feature, body.action, individual=True)
     row = db.scalar(
         select(UserPermissionOverride).where(
             UserPermissionOverride.owner_user_id == user_id,
@@ -413,6 +514,7 @@ def set_user_permission_override(
             UserPermissionOverride.action == body.action,
         )
     )
+    previous = row.is_enabled if row else None
     if row is None:
         row = UserPermissionOverride(
             owner_user_id=user_id,
@@ -434,7 +536,7 @@ def set_user_permission_override(
         "user_permission_override",
         row.id,
         subject_owner_id=user_id,
-        details={"feature": body.feature, "action": body.action, "is_enabled": body.is_enabled},
+        details={"feature": body.feature, "action": body.action, "is_enabled": body.is_enabled, "previous": previous},
     )
     db.commit()
     return {
@@ -443,6 +545,26 @@ def set_user_permission_override(
         "action": row.action,
         "is_enabled": row.is_enabled,
     }
+
+
+OPERATIONAL_EVENTS = frozenset({
+    "profile.updated", "research.created", "research.started", "research.stopped",
+    "research_job.created", "research_job.started", "research_job.stopped", "notification.read_all",
+    "job.stop_requested", "job.stopped", "support.job_stopped",
+})
+
+
+def visible_audit(actor):
+    query = select(AuditEvent)
+    return query if actor.user_role == "SUPER_ADMIN" else query.where(AuditEvent.action.in_(OPERATIONAL_EVENTS))
+
+
+def audit_view(actor, row):
+    dto = AuditLogDTO.model_validate(row)
+    if actor.user_role == "SUPER_ADMIN":
+        return dto
+    return dto.model_copy(update=dict(actor_user_id=None, subject_owner_id=None, entity_id=None,
+                                      details=None, request_id=None))
 
 
 @router.get("/admin/audit-logs", response_model=list[AuditLogDTO])
@@ -462,7 +584,9 @@ def search_audit_logs(
         raise HTTPException(status_code=422, detail="date_from must include a timezone")
     if date_to is not None and date_to.tzinfo is None:
         raise HTTPException(status_code=422, detail="date_to must include a timezone")
-    query = select(AuditEvent)
+    query = visible_audit(actor)
+    if actor.user_role != "SUPER_ADMIN" and user_id:
+        raise HTTPException(403, "Account filters require Super Admin access")
     if user_id:
         query = query.where(
             (AuditEvent.actor_user_id == user_id) | (AuditEvent.subject_owner_id == user_id)
@@ -476,9 +600,11 @@ def search_audit_logs(
     if date_to:
         query = query.where(AuditEvent.created_at <= date_to)
     rows = db.scalars(query.order_by(AuditEvent.created_at.desc()).limit(1000)).all()
+    if result and actor.user_role != "SUPER_ADMIN" and result not in {"success", "failure"}:
+        raise HTTPException(422, "Unsupported result filter")
     if result:
         rows = [row for row in rows if (row.details or {}).get("result") == result]
-    return [AuditLogDTO.model_validate(row) for row in rows[:limit]]
+    return [audit_view(actor, row) for row in rows[:limit]]
 
 
 @router.get("/admin/audit-logs/{event_id}", response_model=AuditLogDTO)
@@ -488,10 +614,10 @@ def get_audit_log(
     db: Session = Depends(get_db),
 ) -> AuditLogDTO:
     _require_admin_read(db, actor, "admin.audit")
-    row = db.get(AuditEvent, event_id)
+    row = db.scalar(visible_audit(actor).where(AuditEvent.id == event_id))
     if row is None:
         raise HTTPException(status_code=404, detail="Audit event not found")
-    return AuditLogDTO.model_validate(row)
+    return audit_view(actor, row)
 
 
 def _storage_metrics(root: Path) -> dict[str, int | str]:
@@ -536,7 +662,9 @@ def get_admin_monitoring(
             "status": "AVAILABLE" if database_status == "AVAILABLE" else "DEGRADED",
             "database": database_status,
             "cpu_usage": None,
-            "token_usage": None,
+            "token_usage": research_tokens(db) if database_status == "AVAILABLE" else None,
+            "recommendation_tokens": recommendation_tokens(db) if database_status == "AVAILABLE" else None,
+            "instagram_status": instagram_status(db) if database_status == "AVAILABLE" else "Unknown",
         },
         "job_monitoring": {
             "status": "AVAILABLE" if database_status == "AVAILABLE" else "UNAVAILABLE",
@@ -730,11 +858,12 @@ def get_provider_usage(
     count = db.scalar(
         select(func.count(ChatMessage.id)).where(ChatMessage.provider_name == row.provider_name)
     )
+    tokens = research_tokens(db, provider=row.provider_name)
     return {
         "provider_name": row.provider_name,
         "execution_count": int(count or 0),
-        "token_usage": None,
-        "token_usage_available": False,
+        "token_usage": tokens,
+        "token_usage_available": tokens is not None,
     }
 
 
@@ -984,6 +1113,22 @@ def create_integration_connection(
     return _integration_payload(row)
 
 
+def _protect_instagram_selection(db, actor, row, *, initial=False):
+    if row.integration_type != INSTAGRAM_INTEGRATION_TYPE or not keys_ready(db):
+        return
+    from app.db.revision13.models import CredentialSelection
+    from app.modules.identity.sessions import check_session
+    from app.modules.integrations.instagram import get_default_instagram_connection
+    from datetime import timedelta
+
+    check_session(db, actor, actor.current_session_id, recent=True)
+    # Preserve the legacy first-time setup after a recent live test only.
+    if initial and not db.get(CredentialSelection, "instagram") and not get_default_instagram_connection(db):
+        if not get_settings().META_ACCESS_TOKEN.get_secret_value().strip() and row.updated_at > utc_now() - timedelta(minutes=10):
+            return
+    raise HTTPException(409, "Use Administration ? API Keys to test and change Instagram access.")
+
+
 @router.patch("/admin/integrations/{connection_id}")
 def update_integration_connection(
     connection_id: uuid.UUID,
@@ -995,6 +1140,7 @@ def update_integration_connection(
     row = db.get(IntegrationConnection, connection_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Integration connection not found")
+    _protect_instagram_selection(db, actor, row)
     changes = body.model_dump(exclude_unset=True)
     if changes.get("name") is not None:
         row.name = changes["name"].strip()
@@ -1023,6 +1169,7 @@ def set_integration_credential(
     row = db.get(IntegrationConnection, connection_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Integration connection not found")
+    _protect_instagram_selection(db, actor, row)
     try:
         row.credential_ciphertext = encrypt_credential(body.secret)
     except CredentialVaultError as exc:
@@ -1063,8 +1210,8 @@ def test_integration_connection(
                 media_limit=1,
             )
         except InstagramIntegrationError as exc:
-            row.status = "UNVERIFIED"
-            row.is_default = False
+            if not row.is_default:
+                row.status = "UNVERIFIED"
             row.updated_at = utc_now()
             return _save_test(
                 db,
@@ -1114,27 +1261,29 @@ def _instagram_token_missing(settings: Settings) -> list[str]:
 @router.get("/admin/integrations/instagram/graph-token")
 def get_instagram_graph_token_status(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, Any]:
     _require_super_admin(actor)
-    missing = _instagram_token_missing(get_settings())
-    default = get_default_instagram_connection(db)
+    default, settings, source = instagram_source(db, get_settings())
+    missing = [] if default else _instagram_token_missing(settings)
     return {
         "missing_settings": missing,
-        "active_source": "facebook_login" if default else "environment" if not missing else None,
+        "active_source": source if not missing or source == "disabled" else None,
     }
 
 
 @router.post("/admin/integrations/instagram/graph-token/test")
-def test_instagram_graph_token(actor: CurrentUserAccount) -> dict[str, Any]:
+def test_instagram_graph_token(actor: CurrentUserAccount, db: Session = Depends(get_db)) -> dict[str, Any]:
     _require_super_admin(actor)
-    settings = get_settings()
-    missing = _instagram_token_missing(settings)
+    connection, settings, source = instagram_source(db, get_settings())
+    missing = [] if connection else _instagram_token_missing(settings)
+    if source == "disabled":
+        raise HTTPException(409, "Instagram is disabled in API Keys.")
     if missing:
         raise HTTPException(status_code=422, detail=f"Set valid values in .env and restart the backend: {', '.join(missing)}.")
     try:
-        snapshot = fetch_instagram_snapshot(None, settings, media_limit=1)
+        snapshot = fetch_instagram_snapshot(connection, settings, media_limit=1)
     except InstagramIntegrationError as exc:
         message = (
-            "Meta rejected the token as expired or revoked. Replace META_ACCESS_TOKEN in .env and restart the backend."
-            if exc.code == "token_expired" else str(exc)
+            "Meta rejected this token. Replace META_ACCESS_TOKEN in .env and restart the backend."
+            if exc.code == "token_expired" and source == "environment" else str(exc)
         )
         return {"outcome": "FAILED", "message": message}
     username = snapshot.profile.get("username")
@@ -1243,6 +1392,7 @@ def set_default_integration(
     row = db.get(IntegrationConnection, connection_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Integration connection not found")
+    _protect_instagram_selection(db, actor, row, initial=True)
     if not row.is_enabled or row.status != "VERIFIED":
         raise HTTPException(status_code=409, detail="Only enabled, verified connections can become the default")
     db.query(IntegrationConnection).filter(
@@ -1268,6 +1418,7 @@ def set_integration_enabled(
     row = db.get(IntegrationConnection, connection_id)
     if row is None:
         raise HTTPException(status_code=404, detail="Integration connection not found")
+    _protect_instagram_selection(db, actor, row)
     row.is_enabled = body.is_enabled
     if not body.is_enabled:
         row.is_default = False

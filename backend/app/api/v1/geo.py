@@ -23,6 +23,7 @@ from sqlalchemy import delete, func, inspect, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.identity.keyring import runtime_keys
 from app.api.v1.deps import CurrentUserAccount, has_feature_permission, require_feature
 from app.db.revision13.base import utc_now
 from app.db.revision13.models import CompanyContext, geo_predictions, geo_visits, geo_traffic
@@ -142,7 +143,7 @@ def template():
 
 
 def submit(db, actor, tasks, rows, source, company, log=False):
-    cfg = settings()
+    cfg = runtime_keys(settings(), db)
     if company and (
         not has_feature_permission(db, actor, "company_context", "read")
         or not db.scalar(

@@ -1,3 +1,5 @@
+import { inject as injectAccess } from '@angular/core';
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
@@ -10,7 +12,7 @@ import { ApiService } from '../../core/api.service';
   imports: [CommonModule, FormsModule],
   template: `
     <main class="account-page">
-      <header><div><p class="eyebrow">YOUR WORKSPACE</p><h1>Notifications</h1><p class="muted">Research and system updates for your account.</p></div><button type="button" (click)="markAll()" [disabled]="busy">Mark all as read</button></header>
+      <header><div><p class="eyebrow">YOUR WORKSPACE</p><h1>Notifications</h1><p class="muted">Research and system updates for your account.</p></div><button [class.misa-permission-hidden]="workspaceAccess.denied('notifications:message.mark_all')" type="button" (click)="markAll()" [disabled]="busy">Mark all as read</button></header>
       @if (error) {<p class="message error" role="alert">{{ error }}</p>}
       <section class="filter panel">
         <label>Category<select [(ngModel)]="category" (change)="load()"><option value="">All categories</option><option value="research_update">Research updates</option><option value="approval_request">Approval requests</option><option value="research_failure">Research failures</option><option value="discovery_update">Discovery updates</option><option value="reader_suggestion">Reader suggestions</option><option value="integration_system_alert">Integration and system alerts</option></select></label>
@@ -21,7 +23,7 @@ import { ApiService } from '../../core/api.service';
         @for (item of items; track item.id) {
           <article class="notification" [class.unread]="!item.read_at">
             <div class="notification-copy"><span class="category">{{ item.category }}</span><h2>{{ item.title }}</h2><p>{{ item.body || 'No additional details.' }}</p><time>{{ item.created_at | date:'medium' }}</time></div>
-            @if (!item.read_at) {<button type="button" (click)="markRead(item)">Mark read</button>} @else {<span class="read-label">Read</span>}
+            @if (!item.read_at) {<button [class.misa-permission-hidden]="workspaceAccess.denied('notifications:message.mark_read')" type="button" (click)="markRead(item)">Mark read</button>} @else {<span class="read-label">Read</span>}
           </article>
         } @empty {<p class="empty">No notifications match these filters.</p>}
       </section>
@@ -31,6 +33,7 @@ import { ApiService } from '../../core/api.service';
   `],
 })
 export class NotificationsComponent implements OnInit {
+  readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly api = inject(ApiService);
   items: any[] = [];

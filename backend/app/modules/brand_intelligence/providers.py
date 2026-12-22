@@ -2,6 +2,7 @@
 
 import base64, json, httpx
 from fastapi import HTTPException
+from app.modules.identity.keyring import runtime_keys
 from app.modules.competitors.discovery_provider import DiscoverySettings
 from app.modules.competitors.linkedin_analysis import configured_gemini_model
 from app.core.config import get_settings
@@ -13,7 +14,7 @@ class Gemini:
     name = "gemini"
 
     def __init__(self):
-        cfg = DiscoverySettings()
+        cfg = runtime_keys(DiscoverySettings())
         self.model = configured_gemini_model()
         self.key = (
             cfg.GEMINI_API_KEY.get_secret_value().strip()

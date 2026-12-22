@@ -140,7 +140,18 @@ def execute(key, owner, rows, log, cfg):
     target = (runs.c.id == key) & (runs.c.owner == owner) & runs.c.status.in_(ACTIVE)
     with slots, session_scope() as db:
 
+        from app.api.v1.deps import worker_allowed
+
+        source = db.scalar(select(runs.c.source_type).where(target))
+        operation = "run.lookup" if source in ("single", "list") else "run.upload"
+
+        def authorize():
+            if not worker_allowed(db, owner, "geo", "read", "manage", operation):
+                raise PermissionError("Geo access changed")
+
         def checkpoint(**values):
+            if values.get("status") != "failed":
+                authorize()
             changed = db.execute(update(runs).where(target).values(**values)).rowcount
             db.commit()
             return changed
@@ -214,6 +225,7 @@ def execute(key, owner, rows, log, cfg):
             message = next((r["reason"] for r in items if r["status"] == "unavailable"), None)
             if not checkpoint(progress=95):
                 return
+            authorize()
             # Publish the rows and terminal state atomically. Cancellation wins before this lock.
             if not db.execute(
                 update(runs)
@@ -232,6 +244,7 @@ def execute(key, owner, rows, log, cfg):
             for table, data in ((results, items), (visits, events), *extra):
                 for start in range(0, len(data), 500):
                     db.execute(table.insert(), data[start : start + 500])
+            authorize()
             db.commit()
         except Exception:
             db.rollback()

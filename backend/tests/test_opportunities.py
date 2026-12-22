@@ -101,7 +101,8 @@ def test_owner_and_review(monkeypatch):
             assert client.put(path, json=config).status_code == 404
             assert client.patch(url, json={"status":"Dismissed"}).status_code == 404
             users[1].user_role = "ADMIN"
-            assert client.get(path).status_code == 403
+            # Admin can use Opportunities but cannot discover another owner?s context.
+            assert client.get(path).status_code == 404
 
 
 def test_provider_contracts_and_archive():

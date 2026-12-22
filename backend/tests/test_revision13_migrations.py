@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import json
+from datetime import timedelta
 from io import StringIO
 import uuid
 from importlib.metadata import version
@@ -14,7 +15,7 @@ from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
@@ -43,7 +44,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 ALEMBIC_CONFIG = BACKEND_DIR / "alembic_revision13.ini"
 VERSION_TABLE = "misa_alembic_version"
 APP_TABLES = set(Revision13Base.metadata.tables)
-MIGRATION_HEAD = "r13_0020"
+MIGRATION_HEAD = "r13_0021"
 ADOPTION_GATE = {
     "confirmation": "r13_0001",
     "backup_reference": "BACKUP-TEST-123",
@@ -268,16 +269,20 @@ def _cleanup_live_identity_rows(engine, *, user_ids: tuple[uuid.UUID, ...], cont
         tables = set(inspect(connection).get_table_names())
     if not {"misa_user_accounts", "misa_audit_events"}.issubset(tables):
         return
-    params = {f"user_{index}": str(value) for index, value in enumerate(user_ids)}
+    # SQLAlchemy Uuid uses CHAR(32) on MySQL and native uniqueidentifier on SQL Server.
+    def stored_id(value):
+        return value.hex if engine.dialect.name == "mysql" else str(value)
+
+    params = {f"user_{index}": stored_id(value) for index, value in enumerate(user_ids)}
     binds = ", ".join(f":user_{index}" for index in range(len(user_ids)))
     with engine.begin() as connection:
         connection.execute(text(
             f"DELETE FROM misa_audit_events WHERE actor_user_id IN ({binds}) OR subject_owner_id IN ({binds})"
         ), params)
         if grant_id is not None and "misa_admin_access_grants" in tables:
-            connection.execute(text("DELETE FROM misa_admin_access_grants WHERE id=:grant"), {"grant": str(grant_id)})
+            connection.execute(text("DELETE FROM misa_admin_access_grants WHERE id=:grant"), {"grant": stored_id(grant_id)})
         if context_id is not None and "misa_company_contexts" in tables:
-            connection.execute(text("DELETE FROM misa_company_contexts WHERE id=:context"), {"context": str(context_id)})
+            connection.execute(text("DELETE FROM misa_company_contexts WHERE id=:context"), {"context": stored_id(context_id)})
         for name in ("misa_account_sessions","misa_account_credentials"):
             if name in tables:
                 connection.execute(text(f"DELETE FROM {name} WHERE user_id IN ({binds})"),params)
@@ -715,7 +720,9 @@ def test_live_revision13_types_constraints_and_transactions(dialect_name: str) -
                         profile={"region": "UTC-test", "labels": ["portable", "json"]},
                         created_at=now, updated_at=now,
                     )
-                    db.add_all([owner, other, context])
+                    db.add_all([owner, other])
+                    db.flush()
+                    db.add(context)
                     db.flush()
                     db.expire_all()
                     round_trip = db.get(UserAccount, owner_id)
@@ -733,13 +740,18 @@ def test_live_revision13_types_constraints_and_transactions(dialect_name: str) -
                     db.flush()
                     assert db.get(FeaturePermission, permission.id).is_enabled is True
 
-                    with pytest.raises(IntegrityError):
+                    # PyMySQL classifies MySQL CHECK violations as OperationalError.
+                    role_error = OperationalError if dialect_name == "mysql" else IntegrityError
+                    with pytest.raises(role_error) as rejected:
                         with db.begin_nested():
                             db.add(UserAccount(
                                 username="bad role", user_role="ROOT", login_id=f"bad-{owner_id.hex}",
                                 password_hash="x", is_active=1, datecreated=now, datetimepc=now,
                             ))
                             db.flush()
+                    if dialect_name == "mysql":
+                        assert rejected.value.orig.args[0] == 3819
+                        assert "ck_misa_user_role" in str(rejected.value.orig)
                     with pytest.raises(IntegrityError):
                         with db.begin_nested():
                             db.add(UserAccount(
@@ -815,7 +827,7 @@ def test_live_migration_lock_exclusion_release_and_disconnect_recovery(dialect_n
 
 
 @pytest.mark.parametrize("dialect_name", ["mssql", "mysql"])
-def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
+def test_live_owner_authorization_and_expired_grant(dialect_name: str, monkeypatch) -> None:
     configured = _test_url(dialect_name)
     if configured is None:
         pytest.skip(f"{_test_url_variable(dialect_name)} not configured; disposable database required")
@@ -823,7 +835,11 @@ def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
     url = _safe_disposable_url(environment_name, raw_url)
     engine = _live_engine(url)
     owner_id, admin_id, context_id, grant_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
-    now = utc_now()
+    issuer_id = uuid.uuid4()
+    # MySQL DATETIME can round fractions up. Test equality at a timestamp
+    # representable on every backend, independent of database round-trip time.
+    now = utc_now().replace(microsecond=0)
+    monkeypatch.setattr("app.modules.identity.access.utc_now", lambda: now)
     try:
         _migrate(url)
         with Session(engine) as db:
@@ -835,8 +851,15 @@ def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
                 id=admin_id, username="Portable Admin", user_role="ADMIN", login_id=f"admin-{admin_id.hex}",
                 password_hash="test-hash", is_active=1, datecreated=now, datetimepc=now,
             )
-            context = CompanyContext(owner_user_id=owner_id, name="private portable context")
-            db.add_all([owner, admin, context])
+            issuer = UserAccount(
+                id=issuer_id, username="Independent issuer", user_role="SUPER_ADMIN",
+                login_id=f"issuer-{issuer_id.hex}", password_hash="test-hash",
+                is_active=1, datecreated=now, datetimepc=now,
+            )
+            db.add_all([owner, admin, issuer])
+            db.flush()
+            context = CompanyContext(id=context_id, owner_user_id=owner_id, name="private portable context")
+            db.add(context)
             db.commit()
             context_id = context.id
 
@@ -853,10 +876,11 @@ def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
 
             db.add(AdminAccessGrant(
                 id=grant_id, grantee_user_id=admin_id, grantee_role="ADMIN", target_user_id=owner_id,
-                granted_by_user_id=admin_id, scopes=["company_context:read"],
-                created_at=now, expires_at=now,
+                granted_by_user_id=issuer_id, scopes=["company_context:read"],
+                created_at=now - timedelta(hours=1), expires_at=now,
             ))
             db.commit()
+            assert db.get(AdminAccessGrant, grant_id).expires_at == now
             with pytest.raises(HTTPException) as expired:
                 authorize_owner_access(
                     db, actor=admin, target_owner_id=owner_id, scope="company_context:read",
@@ -865,7 +889,7 @@ def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
             assert expired.value.status_code == 404
 
             grant = db.get(AdminAccessGrant, grant_id)
-            grant.expires_at = now.replace(year=now.year + 1)
+            grant.expires_at = now + timedelta(hours=1)
             db.commit()
             authorize_owner_access(
                 db, actor=admin, target_owner_id=owner_id, scope="company_context:read",
@@ -878,7 +902,7 @@ def test_live_owner_authorization_and_expired_grant(dialect_name: str) -> None:
             )) is not None
     finally:
         # Remove only rows created by this test from its explicitly disposable DB.
-        _cleanup_live_identity_rows(engine, user_ids=(owner_id, admin_id), context_id=context_id, grant_id=grant_id)
+        _cleanup_live_identity_rows(engine, user_ids=(owner_id, admin_id, issuer_id), context_id=context_id, grant_id=grant_id)
         engine.dispose()
 
 
@@ -980,7 +1004,7 @@ def test_sqlserver_api_workflows(dialect, request, monkeypatch, tmp_path) -> Non
             owner_path = f"/api/v1/accounts/{owner_id}"
             assert client.get(owner_path, headers=admin_headers).status_code == 404
             grant = client.post("/api/v1/admin/access-grants", headers=root_headers, json={
-                "grantee_user_id": admin_id, "target_user_id": owner_id, "scopes": ["account:read"],
+                "grantee_user_id": admin_id, "target_user_id": owner_id, "reason": "Scoped support test", "scopes": ["account:read"],
             })
             assert grant.status_code == 201, grant.text
             assert client.get(owner_path, headers=admin_headers).status_code == 200

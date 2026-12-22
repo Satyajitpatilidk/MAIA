@@ -114,11 +114,13 @@ def _start_generation(
     user_message_id: uuid.UUID,
     conversation: ChatConversation,
     provider: ChatProvider,
+    action: str = "send",
 ) -> StreamingResponse:
     settings = get_settings()
     _, model_name, _ = chat_provider_configuration(settings)
     return _stream_response(
         stream_generation(
+            action=action,
             assistant_message_id=assistant_id,
             user_message_id=user_message_id,
             conversation=conversation,
@@ -483,6 +485,7 @@ def retry_message(
     if user_message is None or user_message.owner_user_id != actor.id:
         raise HTTPException(status_code=404, detail="Original user message not found")
     return _start_generation(
+        action="retry",
         assistant_id=assistant.id,
         user_message_id=user_message.id,
         conversation=conversation,

@@ -204,7 +204,7 @@ def test_user_and_admin_cannot_access_other_users_without_scoped_grant(client, d
         json={
             "grantee_user_id": str(admin.id),
             "target_user_id": str(owner.id),
-            "scopes": ["account:read", "company_context:read"],
+            "reason": "Scoped support test", "scopes": ["account:read", "company_context:read"],
         },
         headers=_headers(super_admin),
     )
@@ -276,9 +276,7 @@ def test_super_admin_controls_role_feature_permissions(client, db_session) -> No
     user = _account(db_session, "USER", "permission-user")
     check = require_feature("reports", "read")
 
-    with pytest.raises(HTTPException) as denied:
-        check(account=admin, db=db_session)
-    assert denied.value.status_code == 403
+    assert check(account=admin, db=db_session) is admin
     assert check(account=super_admin, db=db_session) is super_admin
 
     response = client.put(
@@ -288,9 +286,7 @@ def test_super_admin_controls_role_feature_permissions(client, db_session) -> No
     )
     assert response.status_code == 200, response.text
     assert check(account=admin, db=db_session) is admin
-    with pytest.raises(HTTPException) as user_denied:
-        check(account=user, db=db_session)
-    assert user_denied.value.status_code == 403
+    assert check(account=user, db=db_session) is user
     assert client.get("/api/v1/admin/feature-permissions", headers=_headers(admin)).status_code == 403
 
     disabled = client.put(

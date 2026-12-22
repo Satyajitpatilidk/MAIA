@@ -44,7 +44,7 @@
           <p class="misa-eyebrow">YOUR WORKSPACE</p>
           <h2>Conversations</h2>
         </div>
-        <button class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">
           {{ creating ? 'Creating…' : '+ New' }}
         </button>
       </div>
@@ -53,7 +53,7 @@
       } @else if (!conversations.length) {
         <div class="empty-history">
           <p>No conversations yet.</p>
-          <button type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">Start a chat</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">Start a chat</button>
         </div>
       } @else {
         <nav class="conversation-list">
@@ -78,7 +78,7 @@
           <div class="welcome-icon">✦</div>
           <h2>Start a new conversation</h2>
           <p class="misa-muted">Choose a company for a focused chat, or start without one.</p>
-          <button class="misa-primary" type="button" [disabled]="streaming" (click)="createConversation();historyOpen=false">New conversation</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">New conversation</button>
         </div>
       } @else {
         <header class="conversation-toolbar">
@@ -86,11 +86,11 @@
             @if (renaming) {
               <input class="misa-input rename-input" [(ngModel)]="renameDraft" maxlength="240" aria-label="Conversation title"
                 (keydown.enter)="saveRename()" />
-              <button type="button" class="misa-quiet misa-small" (click)="saveRename()">Save</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:conversation.rename')" type="button" class="misa-quiet misa-small" (click)="saveRename()">Save</button>
               <button type="button" class="misa-quiet misa-small" (click)="renaming = false">Cancel</button>
             } @else {
               <h2>{{ currentConversation?.title || 'Conversation' }}</h2>
-              <button type="button" class="misa-quiet misa-small" [disabled]="streaming" (click)="beginRename()" aria-label="Rename conversation">Rename</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:conversation.rename')" type="button" class="misa-quiet misa-small" [disabled]="streaming" (click)="beginRename()" aria-label="Rename conversation">Rename</button>
             }
           </div>
           @if (currentConversation?.company_context_id) {
@@ -124,14 +124,14 @@
                 @if (message.status === 'FAILED' || message.status === 'CANCELLED') {
                   <div class="failed-state">
                     <span>{{ message.status === 'CANCELLED' ? 'Response stopped.' : 'Response failed. Your message is saved.' }}</span>
-                    <button class="misa-quiet misa-small" type="button" [disabled]="streaming" (click)="retry(message)">Retry</button>
+                    <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:retry')" class="misa-quiet misa-small" type="button" [disabled]="streaming" (click)="retry(message)">Retry</button>
                   </div>
                 }
                 @if (message.citations?.length) {
                   <div class="citation-list" aria-label="Response sources">
                     <span class="citation-label">Sources</span>
                     @for (citation of message.citations; track citation.id) {
-                      <button type="button" class="citation-chip" (click)="openCitation(citation)">
+                      <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:citation.view')" type="button" class="citation-chip" (click)="openCitation(citation)">
                         <span class="citation-number">↗</span>{{ citation.title }}
                       </button>
                     }
@@ -145,7 +145,7 @@
           }
         </div>
 
-        <form class="composer" (ngSubmit)="sendMessage()">
+        <form [class.misa-permission-hidden]="workspaceAccess.denied('chat:send')" class="composer" (ngSubmit)="sendMessage()">
           <label class="visually-hidden" for="chat-message-input">Message</label>
           <textarea id="chat-message-input" name="message" [(ngModel)]="draft" rows="3" maxlength="12000"
             [disabled]="streaming || loadingMessages || providerStatus?.configured === false" placeholder="Ask a question…"
@@ -154,7 +154,7 @@
             <span>Shift + Enter for a new line</span>
             <div>
               @if (streaming) {
-                <button class="misa-quiet" type="button" [disabled]="cancelPending || !activeAssistantId" (click)="stopGeneration()">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:cancel')" class="misa-quiet" type="button" [disabled]="cancelPending || !activeAssistantId" (click)="stopGeneration()">
                   {{ cancelPending ? 'Stopping…' : 'Stop generation' }}
                 </button>
               } @else {

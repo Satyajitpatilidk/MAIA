@@ -1,4 +1,7 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { catchError, map, of } from 'rxjs';
+import { ApiService } from './core/api.service';
 import { Routes } from '@angular/router';
 
 import { CompetitorDirectoryComponent } from './features/competitors/competitor-directory.component';
@@ -74,6 +77,14 @@ export const routes: Routes = [
   },
   {
     path: 'admin',
+    canActivate: [() => {
+      const router = inject(Router);
+      const personal = router.parseUrl('/profile');
+      return inject(ApiService).getMyProfile().pipe(
+        map(p => ['SUPER_ADMIN','ADMIN'].includes(p.user_role) || personal),
+        catchError(() => of(personal))
+      );
+    }],
     loadComponent: () => import('./features/admin/admin-center.component').then((module) => module.AdminCenterComponent),
   },
   {

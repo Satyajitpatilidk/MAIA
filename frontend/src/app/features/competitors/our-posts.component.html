@@ -19,7 +19,7 @@
   <fieldset [disabled]="busy">
     @if (panel === 'Edit') {
       <h4>{{ current ? 'Edit published post' : 'Record a published post' }}</h4>
-      <form (ngSubmit)="save()" ngNativeValidate>
+      <form [class.misa-permission-hidden]="workspaceAccess.denied(current ? 'brand_profiles:post.edit' : 'brand_profiles:post.create')" (ngSubmit)="save()" ngNativeValidate>
         <div class="controls">
           <label
             >Platform<select
@@ -100,7 +100,7 @@
           <button (click)="edit(current)">Edit post</button
           ><button class="action" (click)="observation(current)">Add snapshot</button>
         }
-        <button (click)="archive(current)">{{ current.archived ? 'Restore' : 'Archive' }}</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.archive')" (click)="archive(current)">{{ current.archived ? 'Restore' : 'Archive' }}</button>
         @if (current.url) {
           <a [href]="current.url" target="_blank" rel="noopener noreferrer">Open original</a>
         }
@@ -140,7 +140,7 @@
           <label>Description<input [(ngModel)]="alt" /></label
           ><label>Transcript<textarea [(ngModel)]="transcript"></textarea></label>
           <label
-            >Upload in display order<input
+            >Upload in display order<input [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.upload')"
               #files
               type="file"
               multiple
@@ -184,7 +184,7 @@
       <details>
         <summary>Read an insights screenshot</summary>
         <p>Choosing an image sends it to Gemini for extraction. Check the results before saving.</p>
-        <input
+        <input [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.upload')"
           #shot
           type="file"
           aria-label="Insights screenshot"
@@ -192,7 +192,7 @@
           (change)="upload(shot, true)"
         />
       </details>
-      <form (ngSubmit)="saveSnapshot()" ngNativeValidate>
+      <form [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.metrics')" (ngSubmit)="saveSnapshot()" ngNativeValidate>
         <div class="controls">
           <label
             >Measured · local time<input
@@ -242,13 +242,13 @@
           <strong>{{ a.platform }} · {{ a.account }}</strong
           >Last sync {{ (a.last | date: 'medium') || '—' }}
           @if (a.connected) {
-            <button (click)="connect(a.key, 'sync')">Sync latest</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:social.sync')" (click)="connect(a.key, 'sync')">Sync latest</button>
             @if (a.more) {
-              <button (click)="connect(a.key, 'next')">Fetch older</button>
+              <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:social.next')" (click)="connect(a.key, 'next')">Fetch older</button>
             }
-            <button (click)="connect(a.key, 'disconnect')">Disconnect</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:social.disconnect')" (click)="connect(a.key, 'disconnect')">Disconnect</button>
           } @else {
-            <button (click)="connect(a.key, 'connect')">Connect read-only</button>
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:social.connect')" (click)="connect(a.key, 'connect')">Connect read-only</button>
           }
         </article>
       } @empty {
@@ -257,7 +257,7 @@
     } @else if (panel === 'Import') {
       <h4>Import published posts</h4>
       <button (click)="template()">Download CSV template</button>
-      <button (click)="importResearch()">Review company Instagram research</button>
+      <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.research')" (click)="importResearch()">Review company Instagram research</button>
       <p>
         Up to 500 rows. Use ISO dates, decimal points, cumulative metrics and a measurement time.
         Map columns and preview before saving. No formulas.
@@ -308,7 +308,7 @@
             >
           }
         </div>
-        <button class="action" (click)="importNow()">Import selected rows</button>
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.import')" class="action" (click)="importNow()">Import selected rows</button>
       }
       @if (result) {
         <p>
@@ -321,7 +321,7 @@
         @for (b of batches; track b.batch) {
           <p>
             {{ b.at | date: 'medium' }} · {{ b.created }} posts · {{ b.added }} snapshots
-            <button [disabled]="b.reversed" (click)="reverse(b.batch)">
+            <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.reverse')" [disabled]="b.reversed" (click)="reverse(b.batch)">
               {{ b.reversed ? 'Reversed' : 'Reverse batch' }}
             </button>
           </p>

@@ -11,7 +11,7 @@ from sqlalchemy import case, select, func, and_, or_
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import CurrentUserAccount, has_feature_permission
+from app.api.v1.deps import CurrentUserAccount, has_feature_permission, require_user_action, capabilities
 from app.core.config import get_settings
 from app.core.security import verify_password
 from app.db.revision13.base import utc_now
@@ -35,7 +35,7 @@ def allowed(db, actor, action):
 
 @router.get("/security-permissions")
 def permissions(actor: CurrentUserAccount, db: Session = Depends(get_db)):
-    return dict(read=allowed(db, actor, "read"), activity=allowed(db, actor, "activity"))
+    return dict(read=allowed(db, actor, "read"), activity=allowed(db, actor, "activity"), capabilities=capabilities(db, actor))
 
 
 @router.get("/security")
@@ -51,7 +51,8 @@ def directory(
     page: int = Query(1, ge=1),
     size: int = Query(25, ge=1, le=200),
 ):
-    if not allowed(db, actor, "read"):
+    detailed = allowed(db, actor, "read")
+    if not detailed and not has_feature_permission(db, actor, "admin.users", "read"):
         raise HTTPException(403, "Security monitoring permission required")
     now = utc_now()
     sessions = (
@@ -63,12 +64,13 @@ def directory(
     )
     mode = case((C.revoked_at.is_not(None), "Revoked"), (U.is_active == 0, "Suspended"), else_="Active")
     state = case(
+        (and_(C.purpose == "initial", C.issued_at.is_(None)), "Awaiting issuance"),
         (and_(C.purpose.is_not(None), C.temporary_hash.is_(None)), "Reset required"),
         (and_(C.purpose.is_not(None), C.expires_at <= now), "Expired"),
         (and_(C.purpose.is_not(None), C.consumed_at <= now - timedelta(minutes=10)), "Expired"),
         (and_(C.purpose.is_not(None), C.consumed_at.is_not(None)), "Setup started"),
         (C.purpose == "initial", "Pending"),
-        (C.purpose == "reset", "Reset required"),
+        (C.purpose == "reset", "Pending"),
         (C.changed_at.is_not(None), "Established"),
         else_="Existing",
     )
@@ -91,6 +93,10 @@ def directory(
         C.purpose,
         sessions.label("sessions"),
     ).outerjoin(C, U.id == C.user_id)
+    if actor.user_role == "ADMIN":
+        base = base.where(U.user_role == "USER")
+    if not detailed and (seen or sort == "recent"):
+        raise HTTPException(403, "Session details permission required")
     if search.strip():
         term = "%" + search.strip() + "%"
         base = base.where(or_(U.username.ilike(term), U.login_id.ilike(term)))
@@ -116,7 +122,9 @@ def directory(
         .offset((page - 1) * size)
         .limit(size)
     ).mappings()
-    return dict(items=[dict(r) for r in rows], total=total, page=page, counts=counts)
+    basic = {"id", "username", "login_id", "user_role", "access", "status", "datecreated", "generation", "purpose"}
+    return dict(items=[dict(r) if detailed else {k: v for k, v in r.items() if k in basic} for r in rows],
+                total=total, page=page, counts=counts)
 
 
 @router.get("/security-events")
@@ -139,6 +147,10 @@ def activity(
             E.created_at > utc_now() - timedelta(days=90),
         )
     )
+    if actor.user_role == "ADMIN" and account != actor.id:
+        q = q.where(U.user_role == "USER")
+    if actor.user_role != "SUPER_ADMIN":
+        q = q.with_only_columns(E.created_at, E.action, U.login_id, maintain_column_froms=True)
     if account:
         q = q.where(E.subject_owner_id == account)
     return [dict(r) for r in db.execute(q.order_by(E.id.desc()).offset((page - 1) * 25).limit(25)).mappings()]
@@ -148,6 +160,8 @@ def activity(
 def sessions(uid: UUID, actor: CurrentUserAccount, db: Session = Depends(get_db)):
     if actor.id != uid and not allowed(db, actor, "read"):
         raise HTTPException(403, "Not permitted")
+    if actor.user_role == "ADMIN" and uid != actor.id and db.scalar(select(U.user_role).where(U.id == uid)) != "USER":
+        raise HTTPException(404, "Account not found")
     rows = db.scalars(
         select(S)
         .where(S.user_id == uid, S.purpose == "login", S.revoked_at.is_(None), S.expires_at > utc_now())
@@ -173,14 +187,15 @@ class End(BaseModel):
 
 @router.post("/{uid}/sessions/revoke")
 def end(uid: UUID, body: End, actor: CurrentUserAccount, db: Session = Depends(get_db)):
-    if uid != actor.id and actor.user_role != "SUPER_ADMIN":
-        raise HTTPException(403, "Not permitted")
+    if uid != actor.id:
+        require_user_action(db, actor, "revoke_sessions", db.scalar(select(U.user_role).where(U.id == uid)))
     if not body.reason.strip():
         raise HTTPException(422, "Provide a reason")
     user, _ = lock(db, uid)
     if uid != actor.id and user.user_role == "SUPER_ADMIN":
         raise HTTPException(403, "Protected account")
     if uid != actor.id:
+        require_user_action(db, actor, "revoke_sessions", user.user_role)
         check_session(db, actor, actor.current_session_id, recent=True)
     revoke(db, user, "session revoked", body.session_id)
     event(
@@ -200,10 +215,9 @@ class Download(BaseModel):
 def download(
     uid: UUID, body: Download, actor: CurrentUserAccount, request: Request, db: Session = Depends(get_db)
 ):
-    if actor.user_role != "SUPER_ADMIN":
-        raise HTTPException(403, "Not permitted")
-    check_session(db, actor, actor.current_session_id)
+    check_session(db, actor, actor.current_session_id, recent=True)
     user, state = lock(db, uid)
+    require_user_action(db, actor, "pdf", user.user_role)
     if (
         state.issued_by != actor.id
         or not state.temporary_hash

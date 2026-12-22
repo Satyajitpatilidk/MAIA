@@ -260,7 +260,12 @@ def suggest_competitor_instagram_accounts(
     actor: CurrentUserAccount,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    competitor = load_competitor_for_read(db, competitor_id, actor)
+    competitor = db.scalar(select(Competitor).where(
+        Competitor.id == competitor_id, Competitor.owner_user_id == actor.id
+    ))
+    if competitor is None:
+        raise HTTPException(404, "Competitor not found")
+    require_competitor_feature(db, actor, "read")
     try:
         items = search_instagram_accounts(
             company_name=competitor.name,

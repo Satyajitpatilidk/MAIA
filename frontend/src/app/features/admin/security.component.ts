@@ -1,7 +1,15 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectorRef, Component, Input, OnChanges, OnDestroy, inject } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  HostListener,
+  Input,
+  OnChanges,
+  OnDestroy,
+  inject,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Subscription } from 'rxjs';
+import { Subscription, interval } from 'rxjs';
 import { ApiService } from '../../core/api.service';
 import { DialogDirective } from '../../shared/dialog.directive';
 import { PaginationComponent, PageRequest } from '../../shared/pagination/pagination.component';
@@ -17,12 +25,27 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   @Input() mode = 'users';
   @Input() role = '';
   @Input() canAudit = false;
+  @Input() access: string[] = [];
+  can(action: string) {
+    return this.root || this.access.includes('admin.users:' + action);
+  }
+  get detailed() {
+    return this.root || this.access.includes('admin.security:read');
+  }
   api = inject(ApiService);
   cd = inject(ChangeDetectorRef);
   sub = new Subscription();
   timer?: ReturnType<typeof setTimeout>;
   result: any = { items: [], counts: {}, total: 0 };
-  statuses = ['Established', 'Pending', 'Setup started', 'Expired', 'Reset required', 'Existing'];
+  statuses = [
+    'Established',
+    'Awaiting issuance',
+    'Pending',
+    'Setup started',
+    'Expired',
+    'Reset required',
+    'Existing',
+  ];
   cards = ['', ...this.statuses];
   page = 1;
   size = 25;
@@ -53,7 +76,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     return this.role === 'SUPER_ADMIN';
   }
   get simple() {
-    return this.mode === 'users' && !this.root;
+    return this.mode === 'users' && !this.root && !this.access.includes('admin.users:read');
   }
   get total(): number {
     return Object.values<number>(this.result.counts || {}).reduce((x, y) => x + y, 0);
@@ -61,7 +84,53 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   defaults() {
     return { search: '', role: '', access: '', seen: '', status: '', sort: 'name' };
   }
+  private background?: Subscription;
+  private polling?: Subscription;
+
+  @HostListener('window:focus')
+  @HostListener('document:visibilitychange')
+  syncDirectory() {
+    if (
+      document.visibilityState !== 'visible' ||
+      this.busy ||
+      this.personal ||
+      this.simple ||
+      this.mode === 'security activity' ||
+      (this.panel && this.panel !== 'details') ||
+      (this.panel && !['Overview', 'Password'].includes(this.tab)) ||
+      (this.background && !this.background.closed)
+    )
+      return;
+
+    const params = { ...this.filters, page: this.page, size: this.size };
+    const panel = this.panel;
+    this.background = this.api.request<any>('GET', '/accounts/security', null, params).subscribe({
+      next: (result) => {
+        if (this.panel !== panel || this.busy) return;
+        this.result = result;
+        this.page = result.page;
+        if (panel === 'details') {
+          const updated = result.items.find((row: { id: string }) => row.id === this.user?.id);
+          if (updated) this.user = updated;
+          else {
+            this.cleanup();
+            this.user = null;
+            this.notice = 'The account is no longer in the current results.';
+          }
+        }
+        this.cd.markForCheck();
+      },
+      error: () => {
+        if (!this.panel)
+          this.notice = 'Status could not be refreshed. Use Refresh to check the latest status.';
+        this.cd.markForCheck();
+      },
+    });
+    this.sub.add(this.background);
+  }
+
   ngOnChanges() {
+    this.polling?.unsubscribe();
     this.sub.unsubscribe();
     this.sub = new Subscription();
     this.result = { items: [], counts: {}, total: 0 };
@@ -78,13 +147,39 @@ export class SecurityComponent implements OnChanges, OnDestroy {
         this.user = u;
         this.loadSessions();
       });
-    else this.refresh();
+    else {
+      this.refresh();
+      if (!this.simple && this.mode !== 'security activity') {
+        this.polling = interval(30000).subscribe(() => {
+          if (this.result.items.some((row: { purpose?: string }) => row.purpose))
+            this.syncDirectory();
+        });
+      }
+    }
   }
   ngOnDestroy() {
+    this.polling?.unsubscribe();
     this.sub.unsubscribe();
     this.cleanup();
   }
+  pending: (() => void) | null = null;
+  verification = '';
+  cancelVerification() {
+    this.pending = null;
+    this.verification = this.error = '';
+  }
+  verify() {
+    if (!this.pending || this.busy || !this.verification) return;
+    const retry = this.pending;
+    const password = this.verification;
+    this.verification = '';
+    this.request('POST', '/auth/reauthenticate', { password }, () => {
+      this.cancelVerification();
+      retry();
+    });
+  }
   cleanup() {
+    this.cancelVerification();
     clearTimeout(this.timer);
     this.issued = null;
     this.reveal = this.saved = this.encrypt = false;
@@ -94,6 +189,10 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   }
   close() {
     if (this.busy) return;
+    if (this.pending) {
+      this.cancelVerification();
+      return;
+    }
     if (
       this.issued &&
       !this.saved &&
@@ -109,6 +208,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   }
   request(method: string, path: string, body: any, done: (data: any) => void, params?: any) {
     if (this.busy) return;
+    this.background?.unsubscribe();
     this.error = '';
     this.busy = true;
     this.sub.add(
@@ -120,6 +220,20 @@ export class SecurityComponent implements OnChanges, OnDestroy {
         },
         error: (e) => {
           this.busy = false;
+          if (
+            e.status === 403 &&
+            e.error?.detail?.code === 'reauth_required' &&
+            (this.root || this.role === 'ADMIN') &&
+            (this.panel === 'create' || this.panel === 'confirm') &&
+            path.startsWith('/accounts') &&
+            method !== 'GET'
+          ) {
+            const payload = { ...body };
+            this.pending = () => this.request(method, path, payload, done, params);
+            this.cd.detectChanges();
+            document.getElementById('admin-confirm-password')?.focus();
+            return;
+          }
           this.error =
             typeof e.error?.detail === 'string'
               ? e.error.detail
@@ -207,16 +321,27 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     this.action = action;
     this.session = session;
     this.reason = '';
+    this.background?.unsubscribe();
     this.panel = 'confirm';
     this.error = '';
   }
   showIssued(data: any) {
+    if (data.awaiting_issuance) {
+      this.draft = { username: '', login_id: '', user_role: 'USER', hours: 24 };
+      this.cleanup();
+      this.notice = 'Account created. An authorized issuer must provide the first password.';
+      this.refresh(true);
+      return;
+    }
     this.issued = data;
     this.panel = 'issued';
     this.saved = false;
     this.error = '';
     this.draft = { username: '', login_id: '', user_role: 'USER', hours: 24 };
     this.timer = setTimeout(() => {
+      this.sub.unsubscribe();
+      this.sub = new Subscription();
+      this.busy = false;
       this.cleanup();
       this.notice = 'Credential window closed for security.';
       this.refresh();
@@ -246,7 +371,11 @@ export class SecurityComponent implements OnChanges, OnDestroy {
       this.error = 'Enter a reason.';
       return;
     }
-    if (this.action === 'Reset password' || this.action === 'Reissue credentials') {
+    if (
+      this.action === 'Issue credentials' ||
+      this.action === 'Reset password' ||
+      this.action === 'Reissue credentials'
+    ) {
       this.request(
         'POST',
         path + '/password-reset',
@@ -291,6 +420,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   }
   async copy(all: boolean) {
     const r = this.issued;
+    if (!r) return;
     try {
       await navigator.clipboard.writeText(
         all
@@ -307,12 +437,14 @@ export class SecurityComponent implements OnChanges, OnDestroy {
         this.error = '';
       }
     } catch {
-      this.error = 'Clipboard unavailable. Use Download PDF.';
+      if (this.issued === r)
+        this.error = 'Clipboard unavailable. Reveal and copy the password manually.';
     }
     this.cd.markForCheck();
   }
   pdf() {
-    if (this.busy) return;
+    if (this.busy || !this.issued) return;
+    const issued = this.issued;
     this.busy = true;
     this.error = '';
     this.sub.add(
@@ -336,7 +468,17 @@ export class SecurityComponent implements OnChanges, OnDestroy {
             this.busy = false;
             this.error = 'Could not create PDF. Check the download window and opening password.';
             try {
-              this.error = JSON.parse(await e.error.text()).detail;
+              const detail = JSON.parse(await e.error.text()).detail;
+              if (this.issued !== issued) return;
+              if (detail?.code === 'reauth_required') {
+                this.error = '';
+                this.pending = () => {
+                  if (this.issued === issued) this.pdf();
+                };
+                this.cd.detectChanges();
+                document.getElementById('admin-confirm-password')?.focus();
+              } else if (typeof detail === 'string') this.error = detail;
+              else if (detail?.message) this.error = detail.message;
             } catch {}
             this.cd.markForCheck();
           },

@@ -206,3 +206,31 @@ def test_legacy_hash_upgrade_and_account_isolation(client, db_session):
     )
     assert client.get(f"{BASE}/security-events?account={b.id}", headers=headers).status_code == 403
     assert client.get("/api/v1/auth/me", headers=headers).status_code == 200
+
+
+def test_step_up_is_scoped_and_does_not_extend_sessions(client, db_session):
+    root = _account(db_session, "SUPER_ADMIN", "verify-root")
+    limited = _account(db_session, "ADMIN", "limited")
+    first, other = _headers(root), _headers(root)
+    for row in db_session.scalars(select(AccountSession)):
+        row.created_at = utc_now() - timedelta(minutes=12)
+    db_session.commit()
+    expiry = row.expires_at
+    body = {"login_id": "pending-test", "username": "Pending", "user_role": "USER"}
+    verify = "/api/v1/auth/reauthenticate"
+    pw = {"password": "correct horse battery staple"}
+    assert client.post(BASE, headers=first, json=body).json()["detail"]["code"] == "reauth_required"
+    assert client.post(verify, headers=_headers(limited), json=pw).status_code == 403
+    assert client.post(verify, headers=first, json={"password": "wrong"}).status_code == 403
+    assert client.post(BASE, headers=first, json=body).status_code == 403
+    assert client.post(verify, headers=first, json=pw).status_code == 200
+    assert client.post(BASE, headers=other, json=body).status_code == 403
+    assert client.post(BASE, headers=first, json=body).status_code == 201
+    db_session.refresh(row)
+    assert row.expires_at == expiry
+    entry = db_session.scalar(select(AuditEvent).where(AuditEvent.action == "account.identity_confirmed"))
+    entry.created_at = utc_now() - timedelta(minutes=11)
+    db_session.commit()
+    assert client.post(BASE, headers=first, json=body).status_code == 403
+    assert client.post("/api/v1/auth/logout", headers=first).status_code == 200
+    assert client.post(verify, headers=first, json=pw).status_code == 401

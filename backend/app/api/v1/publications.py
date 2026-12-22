@@ -172,6 +172,10 @@ def match(db, company, user, e):
 
 
 def insert(db, company, user, e, batch=None):
+    from .deps import require_operation
+    require_operation(db, user, "brand_profiles", "post.create")
+    if e.snapshot:
+        require_operation(db, user, "brand_profiles", "post.metrics")
     identity, url = keys(e)
     p = Post(**scope(company, user), identity_hash=identity, url_hash=url, batch=batch, platform=e.platform,
              account=e.account, format=e.format, published_at=e.published_at, details=details(e, company, user, db))
@@ -412,6 +416,9 @@ class Batch(Body):
 @router.post("/import")
 def apply_batch(company: ID, user: User, db: DB, body: Batch):
     access(company, user, db, True)
+    from .deps import require_operation
+    if any(entry.snapshot for entry in body.entries):
+        require_operation(db, user, "brand_profiles", "post.metrics")
     batch = uuid.uuid4()
     created = added = 0
     errors = []
