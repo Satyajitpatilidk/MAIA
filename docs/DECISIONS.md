@@ -81,3 +81,9 @@ Use separate versioned analyzer, LinkedIn and Instagram prompts. Treat uploads a
 Post Recommendations has its own sidebar entry below Opportunity Intelligence and a dedicated /post-recommendations route. The Company Context and Web Crawler shortcuts pass the company ID. Resolve it against the signed-in account’s companies and keep drafts and evidence separate when switching.
 
 Use the label Company Style Guide. Use the selected company name automatically on the first save or upload. Opening the page must never create a record. Retain existing guides and the older source-based workflow under Other drafts and source tools. Keep LinkedIn and Instagram as separate creative choices.
+
+## 18 December 2026 — Confirm sensitive account changes in place
+
+After ten minutes, a signed-in Super Admin can confirm their current password inside the account dialog. Keep the form in memory. Retry the submitted action only after the server returns a successful verification for that session. Back to form cancels the retry. Incorrect passwords count toward the normal authentication throttle.
+
+Verification lasts ten minutes on that session only. It does not extend the login expiry or restore a revoked session. A full sign-in is still required if the session has ended. An identity confirmation event records the actor, timestamp and a keyed session fingerprint. Never log the password or bearer token.

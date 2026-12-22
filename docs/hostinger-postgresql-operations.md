@@ -1,5 +1,11 @@
 # Hostinger PostgreSQL Operations
 
+## API key management upgrade (19 December 2026)
+
+The guarded migration from `r13_0020` to `r13_0021` added `misa_credential_selections`. The native PostgreSQL archive `misa-pre-0021-20261219T051707Z.dump` and its verification record are in the private backup directory. The isolated PGlite rehearsal used pg_restore output without ownership or grants and normalized Windows output line endings. All 87 table counts and row digests matched the same exported snapshot of 4,937 rows before and after the table creation, removal and re-creation rehearsal.
+
+The final doctor reported up to date. The runtime role has SELECT, INSERT, UPDATE and DELETE on the new table. No selections were populated. Only the version record and the migration audit entry changed. See [API key operations](API-KEYS.md) for activation and recovery.
+
 ## Published content upgrade (18 December 2026)
 
 The authorised r13_0019 migration added four tables. Private backup misa-pre-0019-20261218T051526Z.sql.gz contains logical application schema and data, with a separate verification JSON. Windows application control blocked the native clients. Restore verification used isolated PostgreSQL via PGlite, compared row digests for all 4,883 records in 81 tables, and exercised the new DDL forward, backward and forward. The logical archive excludes server roles and grants. Restore only in an empty isolated database and reapply deployment grants separately. The hosted doctor subsequently reported up_to_date. All four runtime privilege checks passed on each new table. Existing counts changed only for one audit event. The approved guide remained v2.
@@ -79,7 +85,7 @@ The repository migration workflow requires a native backup and a successful rest
    .\venv\Scripts\python.exe -m app.cli db doctor
    ```
 
-The final doctor should report revision `r13_0019` and no missing expected application tables. The migration command validates the MISA database target, uses a migration lock, and records the supplied backup/restore verification in the audit log. Keep the SSH tunnel active for the entire doctor and migration sequence. See [MISA setup](../README-MISA.md) and [database operations](local-phase1-databases.md) for the general deployment workflow.
+The final doctor should report revision `r13_0021` and no missing expected application tables. The migration command validates the MISA database target, uses a migration lock, and records the supplied backup/restore verification in the audit log. Keep the SSH tunnel active for the entire doctor and migration sequence. See [MISA setup](../README-MISA.md) and [database operations](local-phase1-databases.md) for the general deployment workflow.
 
 ### Compatibility of the historical backup helper
 

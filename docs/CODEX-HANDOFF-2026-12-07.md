@@ -1,8 +1,84 @@
 # Codex handoff — MISA
 
-**Updated:** 18 December 2026
+**Updated:** 19 December 2026
 
 **Workspace:** `C:\Users\sp222\Desktop\marketing-intelligence-saas-phase2`
+
+## Role scopes acceptance, 19 December 2026
+
+See the [role acceptance evidence and rollback checklist](ROLE-SCOPES-PLAN.md) and the [route inventory](ROLE-ROUTE-INVENTORY.md). The working tree is based on `ver-2` commit `a2445061` and schema `r13_0021`. No deployment was made. Live Super Admin checks and a read-only PostgreSQL inventory confirmed protected stage, revision r13_0021, no overrides or grants and 21 prospective Admin additions. Live Admin and User navigation was verified on 20 December. Hosted rollout remains pending. Start with `ROLE_ROLLOUT=protected` and an empty `ROLE_DELEGATED_ACTIONS`. Review the SA access preview before broadening Admin defaults or enabling individual delegation. No additional schema migration is needed.
+
+The 19 December 2026 baseline passed 485 backend tests and 147 Angular tests with 18 backend skips. A separate MySQL 8.0.46 run passed all eight selected cases, including seven previously skipped integration checks and one previously passing URL guard. Eleven backend checks remain pending, three for PostgreSQL and eight for SQL Server. The focused role and route suite passed all 11 tests locally. The production build succeeded with size warnings for the initial bundle, app stylesheet and research stylesheet. Chromium passed four isolated logins, ownership and navigation checks, create-only onboarding, keyboard focus, narrow layout, permission revocation, role change and session expiry. The later Super Admin verification used the already running local API and frontend.
+
+### Navigation recovery, 20 December 2026
+
+In Brave a temporary database error left Administration hidden even though the profile showed Super Admin. Workspace navigation, company list and preference reads now retry once after 750 ms on HTTP 503. A login change discards old results and cancels retries. No writes are replayed. The live Super Admin directory loaded on recheck. PostgreSQL reported revision r13_0021 and only Super Admin sessions. The underlying cause of the intermittent database error remains unconfirmed.
+
+All 149 Angular tests passed. The production build succeeded with three size warnings. Four disposable browser accounts passed the role suite again, including session expiry, role changes, ownership, navigation and create-only onboarding. The later live session checks are recorded below.
+
+### Temporary password verification, 20 December 2026
+
+Brave showed the User profile with personal usage and sessions and no Administration menu. The Admin directory showed only test1 and offered Users, Monitoring and Audit. Super Admin could review both accounts. The live audit confirmed that test1 and test2 completed setup and signed in. The old directory continued to show Reset required and zero sessions until manually refreshed. No live passwords were changed by the verifier.
+
+The directory now refreshes on focus or returning to a visible tab. While the current page includes pending credentials, it also checks every 30 seconds while visible. Creation, confirmation and credential delivery forms are excluded from background refresh. Pending means a temporary password has been issued and awaits first use. Setup started means the password has been consumed. Established means the personal password has been saved. Reset required indicates the account needs another issuance. If the issuer needs to reconfirm identity during PDF delivery, only the download is retried within its original delivery window.
+
+Verification passed 25 backend identity and role tests, 150 Angular tests, and the production build with three size warnings. The isolated Chromium suite reproduced the stale status before the fix and passed afterward. It covered generation, PDF download, initial sign-in, personal password setup, status refresh, reset, invalidation of the prior session and replacement sign-in.
+
+## API keys and integrations
+
+Proposed implementation, 19 December 2026. The Super Admin (SA) should be able to identify the credential a feature actually uses, test it and change it safely. The six phases below describe future work. The cause of the reported Instagram failures remains unverified.
+
+### 1. Trace each credential to its consumer
+
+Start in backend/app/api/v1/admin.py and modules/integrations/instagram.py. The status endpoint prefers Facebook Login when a default connection exists. The Graph test passes no connection and checks the environment instead. Reproduce both paths with distinct test accounts before changing them.
+
+Map each feature to its provider, account, required settings and worker. Cover Instagram insights and Business Discovery, Gemini and OpenAI consumers, search and IPinfo. Treat local GeoLite files as data with a version date. Keep database passwords, signing secrets and the vault encryption key outside this screen.
+
+Record the effective source per feature. A configured key may be unused, and an active key may be unverified. Preserve existing precedence until an SA explicitly switches it. Pass this phase when fixtures show what each caller uses with one, both or neither source configured.
+
+### 2. Unify selection and storage
+
+Give FastAPI requests, background jobs and connection tests one credential resolver. Support environment, encrypted managed credentials and Facebook Login where applicable. Resolve the account and credential together. An explicitly disabled or unavailable source must stop the operation and explain why. Never switch accounts silently.
+
+Reuse encrypted connection records. Add versioned candidate records and one active selection per integration and scope through an additive Alembic migration. Store source, revision, verification time and sanitized health separately from ciphertext. Leave environment secrets in place. Test migration and rollback on disposable PostgreSQL and SQLite databases.
+
+Keep .env editable by operators. The dashboard selects a source and never rewrites the file. Restart the API and workers after environment changes because settings are cached. Show the loaded version and warn about inconsistent workers. A managed override remains selected until explicitly changed.
+
+### Safe changes in Administration
+
+### 3. Protect replacement and recovery
+
+Under /api/v1/admin, expose a masked inventory, active test, candidate test, activate, disable and rollback actions. Require SA authorization in FastAPI on every route and recent identity confirmation for sensitive changes. Admins may see aggregate availability only. Users retain normal feature access. Deny direct credential requests from both roles.
+
+Accept a replacement once over HTTPS. Validate provider, expected account and required capabilities with a low-cost read. Bind the result to the candidate version and expire stale tests. A simulated test cannot qualify a real credential. Keep the working credential on failure, timeout, cancellation or an outdated revision.
+
+Switch atomically after confirmation. Invalidate worker caches and verify the new selection from a real consumer. Allow explicit rollback to a still-valid previous version within a short retention window. Purge discarded secrets. Follow [OWASP secrets guidance](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html) and audit actor, time, action, source, revision and outcome. Exclude values from responses, URLs, logs, analytics and browser storage.
+
+### 4. Build the Super Admin screen
+
+Add API Keys & Integrations to Angular Administration. Show provider, feature, account, selected source, masked identifier, last successful check, expiry and usage when reported. Distinguish unknown, stale, healthy, disabled, invalid, permission denied and rate limited with text and icons. Never infer health from presence alone.
+
+Offer Test active, Replace, Switch source, Disable and View history. Label environment tests separately. Preview the affected features and account before activation. Require an explicit confirmation for an account change. Show the previous and proposed sources together without revealing either credential.
+
+Support Tab, Enter and Escape, visible focus, focus restoration, announced results and inline errors. Clear secret fields on close. Test narrow screens, keyboard navigation, session expiry during confirmation and duplicate submissions. A failed action must preserve the current selection.
+
+### Instagram recovery and release
+
+### 5. Diagnose Meta failures before renewal
+
+Facebook Login already exchanges a user token and stores a [Page token](https://www.postman.com/meta/instagram/http-request/23987686-78137ba3-2f22-4f9d-a67d-b594e7c1df01). The code can copy the user expiry to the Page record. Treat inherited dates as unverified. Use [Meta token diagnostics](https://developers.facebook.com/docs/facebook-login/guides/%20access-tokens/debugging/) on the selected token where allowed. Record validity, type, app, scopes, token expiry and data access expiry separately. Show unknown when unavailable.
+
+Verify the linked Instagram account. Test profile, media, insights and Business Discovery independently. Preserve sanitized error codes and subcodes. Error 190 alone cannot establish the cause. Show Renew only for a supported exchange with valid authorization. Use Reconnect for expired or revoked access, Review permissions for missing grants and Replace for manual tokens.
+
+Bind OAuth state to the initiating SA session, enforce short expiry and single use, and verify the returned account before switching. Keep the current connection if consent is cancelled. Evaluate System User access separately only after confirming asset eligibility and feature support.
+
+### 6. Monitor, verify and release
+
+Schedule one bounded health check per integration across workers. Alert the SA once at 14, 7, 3 and 1 days before known expiry and on invalidation. Follow [Meta rate limits](https://developers.facebook.com/docs/graph-api/overview/rate-limiting?locale=en_US). Use reported usage and retry delays, back off with jitter and cache duplicate reads within the same account and permission scope. Quota exhaustion must never trigger rotation.
+
+Automate role and session checks, secret redaction, conflicting sources, concurrent switches, disabled credentials, stale workers and rollback. Simulate valid Page tokens past user expiry, revoked access, missing scopes, throttling and network outages. Assert that tests and feature calls select the same credential.
+
+Release read-only inventory first. Compare it with existing calls, then enable changes one provider at a time. Verify an authorized test account end to end before production activation. Stop on any account mismatch, leakage or unexpected failures. Freeze changes, restore a verified selection and recheck workers. Record results and outstanding provider limitations in the handoff.
 
 ## Account security and onboarding
 
