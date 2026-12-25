@@ -1,21 +1,21 @@
 # MISA QA progress tracker
 
-22 December 2026. Release verification remains open. All 230 outstanding scenarios from the 1,288-case inventory have evidence. For 161 scenarios, including 80 buttons, the record establishes only that someone interacted with the control.
+25 December 2026. Release verification remains open. We rechecked 161 scenarios, including 80 buttons, and retained 69 earlier results. This covers the 230 outstanding cases from the 1,288-case inventory.
 
-## What the browser tests established
+## What the 161 browser checks established
 
 | Evidence | Cases | What the test covered |
 | --- | ---: | --- |
-| Interaction only | 161 | The action was recorded. Its full effect still needs verification. |
-| Scoped assertion | 42 | The test verified a specific state or request. |
-| Admin check | 12 | Local admin actions and expected errors. |
-| Simulated admin | 5 | Provider behaviour with external access blocked. |
-| Disabled or read-only | 5 | Two buttons and three fields prevented changes. |
-| Mock assertion | 2 | One reply reached a mock endpoint. Copied text matched the sample. |
-| Fixed and retested | 1 | UI-0414 created one chat per double-click after the fix. |
-| Not applicable | 2 | UI-0343 and UI-0344 use shared pagination for both authorized roles. |
+| UI state | 54 | Checked selected values, filters, validation or results. |
+| External link | 33 | Checked the URL and return path with network access blocked. |
+| Saved state | 24 | Read the result through the local API or after a reload. |
+| Failure handling | 15 | Verified the error path. Success remains open. |
+| Panel toggle | 13 | Checked opening, closing and reopening a section. |
+| Internal route | 8 | Checked the destination screen and route. |
+| Queued request | 8 | Verified submission. Worker completion remains open. |
+| Mock response | 6 | Checked the result with a simulated dependency. |
 
-Of 131 button cases, the browser clicked 127. X Paused and Search Google were disabled. The two standalone pagination buttons were absent.
+Across all 131 button cases, the browser clicked 127. X Paused and Search Google were disabled. Both authorized views used shared pagination in place of two standalone buttons.
 
 ## Chat regression fixed
 
@@ -25,11 +25,11 @@ The empty chat screen recovered after a network failure. Refreshing before the r
 
 [Code changes](outputs/misa-qa-20261221/round5/changes.diff) / [Failing test](outputs/misa-qa-20261221/round5/red.log) / [Before fix](outputs/misa-qa-20261221/round5/edge.jsonl) / [After fix](outputs/misa-qa-20261221/round5/chatisolated.jsonl)
 
-## Remaining verification
+## Coverage and remaining work
 
-Start with the InteractionOnly worksheet. For each case, compare the observed result with the expected outcome and attach the trace or screenshot before closing it.
+Chromium ran against isolated test data. Some checks preset screen state or used simulated responses. Each row in Rechecked identifies the outcome and its limits.
 
-| Feature group | Cases | Buttons and other controls to verify |
+| Feature group | Cases | Controls checked |
 | --- | ---: | --- |
 | Research | 46 | Agents, research jobs, Instagram, Reddit and post analysis |
 | Post recommendations | 39 | Style guides, the post library and drafts |
@@ -38,18 +38,18 @@ Start with the InteractionOnly worksheet. For each case, compare the observed re
 | Geo Locator | 9 | Location and traffic analysis |
 | Other screens | 7 | Chat, reports and list filters |
 
-## How to close a case
+## Permissions and session expiry
 
-Use dummy records. For each change, check the saved value after reload, confirm that cancellation leaves it unchanged and verify access as Super Admin, Admin and User. Repeat high-risk actions after revoking permission.
+Super Admin revoked and restored chat access. A User received 403 while blocked and created one chat after restoration. An Admin policy change returned 403. A stale update returned 409.
 
-Check blank and invalid inputs, double-clicks, network loss, timeouts, concurrent edits and refresh during submission. An invalid session returned to login. Natural session expiry remains untested.
+Forcing one session to expire in the test database returned that browser to login. Three other sessions stayed signed in. Natural expiry over time was not tested.
 
 ## Regression results and limits
 
-653 automated tests passed. The frontend passed 156. The backend retry passed 490 after a Windows crash. Seven additional MySQL cases passed in isolation. The 29 migration passes include 22 repeats. The temporary server shut down and cleanup finished after a log file lock.
+656 distinct automated tests passed. The frontend passed 156 and the backend passed 490 in the base run. MySQL added seven unique passes and PostgreSQL added three.
 
-Not tested. Eight SQL Server and three PostgreSQL cases require disposable databases. Live OAuth, paid providers and publishing were excluded. Use isolated test credentials for any future provider checks.
+Not tested. Windows Application Control blocked the SQL Server driver for eight cases. Success remains open for 15 failure checks and completion for eight queued actions. Live OAuth, paid APIs and publishing were excluded. Evidence links require the local QA folder.
 
-[Workbook](outputs/misa-qa-20261221/MISA-QA-Continuation.xlsx) / [230 case records](outputs/misa-qa-20261221/round5/230.csv) / [Commands](outputs/misa-qa-20261221/round5/commands.txt) / [Screenshots](outputs/misa-qa-20261221/round5/index.html) / [Evidence ZIP](outputs/misa-qa-20261221/MISA-QA-Continuation.zip)
+[Workbook](outputs/misa-qa-20261221/MISA-QA-Continuation.xlsx) / [230 case records](outputs/misa-qa-20261221/round6/230.csv) / [Commands](outputs/misa-qa-20261221/round6/commands.txt) / [Screenshots](outputs/misa-qa-20261221/round6/index.html) / [Evidence ZIP](outputs/misa-qa-20261221/MISA-QA-Round6.zip)
 
-[Frontend log](outputs/misa-qa-20261221/round5/green.log) / [Backend log](outputs/misa-qa-20261221/round5/backend2.log) / [MySQL log](outputs/misa-qa-20261221/round5/mysql.log) / [Evidence checks](outputs/misa-qa-20261221/round5/verify.log)
+[Frontend log](outputs/misa-qa-20261221/round6/frontend.log) / [Backend log](outputs/misa-qa-20261221/round6/backend.log) / [MySQL log](outputs/misa-qa-20261221/round6/mysql.log) / [Evidence checks](outputs/misa-qa-20261221/round6/verify.log)
