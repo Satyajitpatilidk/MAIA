@@ -27,7 +27,7 @@ The empty chat screen recovered after a network failure. Refreshing before the r
 
 ## Coverage and remaining work
 
-Chromium ran against isolated test data. Some checks preset screen state or used simulated responses. Each row in Rechecked identifies the outcome and its limits.
+Use ManualTests for all 1,288 controls. Record your result, evidence and bug ID in columns I–K. Retest lists 29 priorities from the 161 checks below. Chromium used isolated data and some preset screen states.
 
 | Feature group | Cases | Controls checked |
 | --- | ---: | --- |
@@ -48,7 +48,7 @@ Forcing one session to expire in the test database returned that browser to logi
 
 656 distinct automated tests passed. The frontend passed 156 and the backend passed 490 in the base run. MySQL added seven unique passes and PostgreSQL added three.
 
-Not tested. Windows Application Control blocked the SQL Server driver for eight cases. Success remains open for 15 failure checks and completion for eight queued actions. Live OAuth, paid APIs and publishing were excluded. Evidence links require the local QA folder.
+Not tested. Windows Application Control blocked the SQL Server driver for eight cases. Success remains open for 15 failure checks and completion for eight queued actions. Six checks used simulations. Live OAuth, paid APIs and publishing were excluded. Evidence links require the local QA folder.
 
 [Workbook](outputs/misa-qa-20261221/MISA-QA-Continuation.xlsx) / [230 case records](outputs/misa-qa-20261221/round6/230.csv) / [Commands](outputs/misa-qa-20261221/round6/commands.txt) / [Screenshots](outputs/misa-qa-20261221/round6/index.html) / [Evidence ZIP](outputs/misa-qa-20261221/MISA-QA-Round6.zip)
 
