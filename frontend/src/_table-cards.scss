@@ -1,0 +1,123 @@
+// Keep the same controls, event bindings and accessible column headers at every width.
+@media (max-width: 680px) {
+  app-root .content table.misa-card-table {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: left;
+
+    // Column headers remain available to screen readers. Sort controls stay on screen.
+    &:not(.sortable) > thead,
+    &.sortable > thead th:not(:has(button)) {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    &.sortable > thead {
+      display: block;
+      margin-bottom: var(--misa-space-3);
+      tr { display: flex; flex-wrap: wrap; gap: var(--misa-space-1); }
+      th {
+        position: static;
+        min-width: 0;
+        padding: 0;
+        border: 0;
+        background: transparent;
+      }
+      button {
+        padding: 8px 10px;
+        background: var(--misa-surface-muted);
+        color: var(--misa-text);
+        min-height: 40px;
+        border-radius: var(--misa-radius-control);
+      }
+      [aria-sort] button {
+        background: var(--misa-accent-bg);
+        color: var(--misa-accent-text);
+      }
+    }
+
+    > tbody {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: var(--misa-space-3);
+
+      > tr {
+        display: block;
+        min-width: 0;
+        border: 1px solid var(--misa-border);
+        border-radius: var(--misa-radius-card);
+        background: var(--misa-surface);
+        padding: 0 var(--misa-space-3);
+      }
+
+      > tr > :is(td[role="cell"], th[role="rowheader"]) {
+        position: static;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--misa-space-2);
+        min-width: 0;
+        max-width: 100%;
+        width: auto;
+        padding: var(--misa-space-3) 0;
+        background: transparent;
+        box-shadow: none;
+        border: 0;
+        color: var(--misa-text);
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+
+        + td { border-top: 1px solid var(--misa-border); }
+        > * { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+        :is(button, a, pre) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+        pre { white-space: pre-wrap; margin: 0; }
+        button { min-height: 40px; }
+        &[data-label]::before {
+          // The real <th> already supplies the accessible label.
+          content: attr(data-label) / "";
+          font-size: var(--misa-type-small);
+          font-weight: 600;
+          color: var(--misa-text-secondary);
+          margin-inline-end: auto;
+        }
+        &:first-child:not([colspan]) {
+          font-weight: 700;
+          font-size: var(--misa-type-body);
+        }
+        &:first-child, &.actions-cell, &.review, &.stacked {
+          flex-direction: column;
+          align-items: stretch;
+          gap: var(--misa-space-1);
+        }
+        &.actions-cell, &.review { gap: var(--misa-space-2); }
+        &.actions-cell > div { flex-wrap: wrap; }
+        &.evidence {
+          display: block;
+          &::before { display: block; margin-bottom: var(--misa-space-2); }
+        }
+      }
+    }
+  }
+
+  // A single comparison metric can be taller than the desktop scroll pane.
+  app-our-posts .scroll:has(> .misa-card-table) {
+    max-height: none;
+    overflow: visible;
+  }
+
+  // Wrappers used to provide a second border around the scrolling desktop table.
+  app-root .content :is(.misa-table-wrap, .table-wrap):has(> .misa-card-table) {
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+    border-radius: 0;
+    overflow: visible;
+  }
+}

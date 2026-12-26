@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
 import { ChangeDetectorRef, Component, HostListener, OnInit, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -17,7 +19,7 @@ interface InstagramGraphTokenStatus {
 @Component({
   selector: 'app-admin-center',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecurityComponent, KeysComponent, PolicyComponent],
+  imports: [RequestStateComponent, CommonModule, FormsModule, SecurityComponent, KeysComponent, PolicyComponent],
   templateUrl: './admin-center.component.html',
   styleUrl: './admin-center.component.scss',
 })
@@ -46,7 +48,12 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
   credentialInputs: Record<string, string> = {};
   agentConfig: Record<string, { timeout_seconds: number; max_retries: number }> = {};
 
-  ngOnInit(): void {
+  retryRead?: () => void;
+  ngOnInit(): void { this.loadProfile(); }
+
+  private loadProfile(): void {
+    if (this.retryRead) this.error = '';
+    this.retryRead = undefined;
     const instagramStatus = this.route.snapshot.queryParamMap.get('instagram');
     const instagramReason = this.route.snapshot.queryParamMap.get('instagram_reason') || '';
     this.api.getMyProfile().subscribe({
@@ -59,13 +66,16 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
           }, 60000);
           return;
         }
-        if(this.role!=='SUPER_ADMIN')return;
+        if (this.role !== 'SUPER_ADMIN') {
+          this.fail({status: 403});
+          return;
+        }
         this.cdr.markForCheck();
         if (instagramStatus && this.role === 'SUPER_ADMIN') this.activeTab = 'api keys';
         this.loadTab();
         if (instagramStatus) this.handleInstagramRedirect(instagramStatus, instagramReason);
       },
-      error: (error) => this.fail(error),
+      error: (error) => this.fail(error, () => this.loadProfile()),
     });
   }
 
@@ -83,6 +93,10 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
     this.api.request<typeof this.securityAccess>('GET','/accounts/security-permissions').subscribe({
       next: rights => {
         if (version !== this.accessRequest) return;
+        if (this.retryRead === this.retryAccess || this.error === 'No administration permissions assigned.') {
+          this.retryRead = undefined;
+          this.error = '';
+        }
         if (JSON.stringify(this.securityAccess) !== JSON.stringify(rights)) {
           this.securityAccess = rights;
           this.auditRows = [];
@@ -98,7 +112,7 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
         this.securityAccess = {read:false, activity:false, capabilities:[]};
         this.auditRows = [];
         this.monitoring = undefined;
-        this.fail(error);
+        this.fail(error, this.retryAccess);
       }
     });
   }
@@ -131,7 +145,13 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
     this.loadTab();
   }
 
+  private readonly retryAccess = () => {
+    this.error = '';
+    this.refreshAccess();
+  };
+
   private loadTab(): void {
+    this.retryRead = undefined;
     this.error = '';
     if (['users','account security','security activity','api keys'].includes(this.activeTab)) return;
     else if (this.activeTab === 'permissions') return;
@@ -144,6 +164,9 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
 
   private request<T>(method: string, path: string, body?: any, params?: Record<string, any>, onSuccess?: (value: T) => void): void {
     this.busy = true;
+    const tab = this.activeTab;
+    this.retryRead = undefined;
+    this.error = '';
     this.api.request<T>(method, path, body, params).subscribe({
       next: (value) => {
         this.busy = false;
@@ -152,40 +175,16 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         this.busy = false;
-        this.fail(error);
+        this.fail(error, method === 'GET' && tab === this.activeTab
+          ? () => this.request(method, path, body, params, onSuccess) : undefined);
       },
     });
   }
 
-  private fail(error: any): void {
+  private fail(error: unknown, retry?: () => void): void {
+    this.retryRead = retry;
     this.cdr.markForCheck();
-    const detail = error?.error?.detail;
-    if (typeof detail === 'string' && detail.trim()) {
-      this.error = detail;
-      return;
-    }
-    if (Array.isArray(detail)) {
-      const messages = detail
-        .map((item) => {
-          if (typeof item === 'string') return item;
-          if (!item || typeof item !== 'object') return '';
-          const message = typeof item.msg === 'string' ? item.msg : '';
-          const location = Array.isArray(item.loc) ? item.loc.filter((part: unknown) => part !== 'body').join(' → ') : '';
-          return [location, message].filter(Boolean).join(': ');
-        })
-        .filter(Boolean);
-      this.error = messages.length ? messages.join('; ') : 'The request contains invalid data.';
-      return;
-    }
-    if (detail && typeof detail === 'object') {
-      this.error = typeof detail.message === 'string'
-        ? detail.message
-        : typeof detail.msg === 'string'
-          ? detail.msg
-          : 'The request could not be completed.';
-      return;
-    }
-    this.error = typeof error?.message === 'string' && error.message.trim() ? error.message : 'Request failed';
+    this.error = requestMessage(error);
   }
 
   private notify(message: string): void {

@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
@@ -12,7 +14,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
 @Component({
   selector: 'app-discovery-landing',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [RequestStateComponent, CommonModule, FormsModule, RouterLink],
   templateUrl: './discovery-landing.component.html',
   styleUrl: './discovery-landing.component.scss',
 })
@@ -24,6 +26,7 @@ export class DiscoveryLandingComponent implements OnInit {
 
   loading = true;
   submitting = false;
+  loadFailed = false;
   error = '';
   notice = '';
 
@@ -115,6 +118,9 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   loadSessions(): void {
+    this.loadFailed = false;
+    this.loading = true;
+    this.error = '';
     this.api.listDiscoverySessions().subscribe({
       next: (rows) => {
         this.sessions = rows || [];
@@ -123,6 +129,7 @@ export class DiscoveryLandingComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(err);
         this.cdr.detectChanges();
       },
@@ -353,23 +360,6 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   private readError(err: any): string {
-    const detail = err?.error?.detail;
-    if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) {
-      const messages = detail.map((issue: any) => {
-        if (typeof issue === 'string') return issue;
-        if (!issue || typeof issue !== 'object') return '';
-        const message = typeof issue.msg === 'string' ? issue.msg : issue.message;
-        const location = Array.isArray(issue.loc)
-          ? issue.loc.filter((part: unknown) => typeof part === 'string' || typeof part === 'number').join('.')
-          : '';
-        if (typeof message !== 'string') return '';
-        return location ? `${location}: ${message}` : message;
-      }).filter(Boolean);
-      if (messages.length) return messages.join(' · ');
-    }
-    if (detail && typeof detail === 'object' && typeof detail.message === 'string') return detail.message;
-    if (typeof err?.error === 'string') return err.error;
-    return typeof err?.message === 'string' ? err.message : 'Request failed';
+    return requestMessage(err, 'Could not complete discovery.');
   }
 }

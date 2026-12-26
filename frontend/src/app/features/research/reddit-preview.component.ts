@@ -1,3 +1,4 @@
+import { requestMessage } from '../../core/request-message';
 import { Component, Input, OnChanges, OnDestroy, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { Subscription } from 'rxjs';
@@ -8,10 +9,10 @@ import { ApiService, RedditPreview } from '../../core/api.service';
   standalone: true,
   imports: [DatePipe],
   styles: [`
-    article { border-top: 1px solid var(--border, #8895a644); padding: 1rem 0; overflow-wrap: anywhere; }
+    article { border-top: 1px solid var(--border, var(--misa-border)); padding: 1rem 0; overflow-wrap: anywhere; }
     a { color: inherit; font-weight: 650; }
     p { line-height: 1.55; margin: .5rem 0; }
-    .reply { padding: .6rem 1rem; border-left: 2px solid #8895a666; margin: .6rem 0; }
+    .reply { padding: .6rem 1rem; border-left: 2px solid var(--misa-border); margin: .6rem 0; }
   `],
   template: `
     @if (message()) { <p role="status">{{ message() }}</p> }
@@ -107,7 +108,7 @@ export class RedditPreviewComponent implements OnChanges, OnDestroy {
       error: err => {
         if (err.status === 410) this.channel?.postMessage('expired');
         this.reset();
-        this.message.set(err.error?.detail || 'Reddit preview unavailable.');
+        this.message.set(requestMessage(err, 'Reddit preview unavailable.'));
       },
     });
   }

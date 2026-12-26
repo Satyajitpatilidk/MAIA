@@ -16,7 +16,9 @@
     }
   </select></label>
 </div>
-@if (error) {
+@if (error && !company) {
+  <misa-request-state [error]="error" [retryable]="!busy" (retry)="loadCompanies()" />
+} @else if (error) {
   <p role="alert">
     {{ error }}
     <button (click)="change(company)" [disabled]="!company || !!busy">Reload workspace</button>

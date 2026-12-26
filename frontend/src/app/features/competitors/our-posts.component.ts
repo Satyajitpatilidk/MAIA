@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import {
@@ -67,11 +70,12 @@ class PostPreview implements OnDestroy {
 @Component({
   selector: 'app-our-posts',
   standalone: true,
-  imports: [FormsModule, CommonModule, PostPreview],
+  imports: [RequestStateComponent, FormsModule, CommonModule, PostPreview],
   templateUrl: './our-posts.component.html',
   styleUrl: './our-posts.component.scss',
 })
 export class OurPostsComponent implements OnChanges, OnDestroy {
+  private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() company = '';
   @Input() guide: any;
@@ -170,16 +174,23 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
       this.batches = [];
       this.versions = [];
       this.release();
-      this.run(async () => {
-        await this.load();
-        if (this.linked) this.edit();
-      });
+      this.loadInitial();
     }
     if (ch.performance) {
       this.hours = this.performance ? 168 : 0;
       this.distribution = this.performance ? 'organic' : '';
       this.apply();
     }
+  }
+  loadFailed = false;
+  private loadingInitial = false;
+  loadInitial() {
+    if (this.busy) return;
+    this.loadingInitial = true;
+    this.run(async () => {
+      await this.load();
+      if (this.linked) this.edit();
+    });
   }
   ngOnDestroy() {
     this.epoch++;
@@ -200,18 +211,16 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
     if (this.busy) return;
     const epoch = this.epoch;
     this.busy = true;
+    this.loadFailed = false;
     this.error = this.message = '';
     try {
       await fn();
     } catch (e: any) {
-      const d = e.error?.detail;
-      if (epoch === this.epoch)
-        this.error =
-          typeof d === 'string'
-            ? d
-            : d?.[0]?.msg || e.message || 'Could not update the post library.';
+      if (epoch === this.epoch) this.error = requestMessage(e, 'Could not update the post library.');
     } finally {
       if (epoch === this.epoch) {
+        this.loadFailed = this.loadingInitial && !!this.error;
+        this.loadingInitial = false;
         this.busy = false;
         this.cd.markForCheck();
       }
@@ -234,6 +243,18 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
   refresh() {
     this.run(() => this.load());
   }
+  // The desktop column and the mobile metric card identify the same post.
+  comparisonHeading(p: {
+    account: string;
+    external_id?: string;
+    url?: string;
+    format: string;
+    guide?: string;
+    version?: number;
+  }): string {
+    return `${p.account ?? ''} · ${p.external_id || p.url || ''} · ${p.format ?? ''} · ${p.guide || 'Unlinked'} ${p.version ?? ''}`;
+  }
+
   sample(p: any) {
     return checkpoint(p, this.hours, this.distribution);
   }
@@ -510,8 +531,11 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
       this.batches = await this.call('/imports');
     });
   }
-  reverse(batch: string) {
-    if (confirm('Reverse this batch? Untouched new posts will be archived.'))
+  async reverse(batch: string) {
+    if (await this.requestConfirmation('Reverse this batch? Untouched new posts will be archived.', () => [
+      this.epoch, this.company, this.guide?.id, this.panel, this.busy,
+      JSON.stringify(this.batches.find(item => item.batch === batch)), ...this.selected.map(p => p.id),
+    ]))
       this.run(async () => {
         await this.call('/imports/' + batch + '/reverse', {});
         await this.load();

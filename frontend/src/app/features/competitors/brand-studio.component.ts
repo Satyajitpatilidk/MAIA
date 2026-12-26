@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import {
@@ -18,7 +21,7 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-brand-studio',
   standalone: true,
-  imports: [FormsModule, CommonModule, OurPostsComponent],
+  imports: [RequestStateComponent, FormsModule, CommonModule, OurPostsComponent],
   templateUrl: './brand-studio.component.html',
   styleUrls: [
     './explorer.component.scss',
@@ -27,6 +30,7 @@ import { ApiService } from '../../core/api.service';
   ],
 })
 export class BrandStudioComponent implements OnChanges, OnDestroy {
+  private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() contextId!: string;
   @Input() sources: Record<string, any> = {};
@@ -155,13 +159,21 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       (this.version?.id || 'new')
     );
   }
-  startGuide() {
-    if (this.dirty && !confirm('Discard unsaved Markdown?')) return;
+  guideContext() {
+    return [
+      this.epoch, this.contextId, this.tab, this.busy, this.manageMode,
+      this.profile?.id, this.profile?.version, this.version?.id,
+      this.guideName, this.guideDescription, this.markdown, this.original,
+    ];
+  }
+
+  async startGuide() {
+    if (this.dirty && !await this.requestConfirmation('Discard unsaved Markdown?', () => this.guideContext())) return;
     this.guideName = '';
     this.guideDescription = '';
     this.manageMode = 'new';
   }
-  manage(action: string) {
+  async manage(action: string) {
     if (action === 'new') {
       if (!this.guideName.trim()) return;
       this.reset();
@@ -173,10 +185,11 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     }
     if (
       ['delete', 'archive'].includes(action) &&
-      !confirm(
+      !await this.requestConfirmation(
         action === 'delete'
           ? 'Permanently delete this unused guide and its draft files?'
           : 'Archive this guide? Its history will remain available.',
+        () => this.guideContext(),
       )
     )
       return;
@@ -206,8 +219,13 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       if (!this.form.name) this.form.name = this.company;
       try {
         const saved = sessionStorage.getItem(this.surveyKey);
-        if (saved && confirm('Resume the questionnaire from this browser session?'))
-          this.form = JSON.parse(saved);
+        if (saved) {
+          const resume = await this.requestConfirmation('Resume the questionnaire from this browser session?', () => [
+            ...this.guideContext(), this.surveyKey, this.form, sessionStorage.getItem(this.surveyKey),
+          ]);
+          if (resume === null) return;
+          if (resume) this.form = JSON.parse(saved);
+        }
       } catch {
         this.autosave = 'Session recovery unavailable.';
       }
@@ -376,11 +394,18 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       this.tab = 'Company Style Guide';
       this.guideName = this.guideDescription = '';
       this.reset();
-      this.act(async () => {
-        await this.reload();
-        if (this.approved) this.tab = 'Generate ideas';
-      }, 'Loading company style…');
+      this.loadInitial();
     }
+  }
+  loadFailed = false;
+  private loadingInitial = false;
+  loadInitial() {
+    if (this.busy) return;
+    this.loadingInitial = true;
+    this.act(async () => {
+      await this.reload();
+      if (this.approved) this.tab = 'Generate ideas';
+    }, 'Loading company style…');
   }
   ngOnDestroy() {
     this.epoch++;
@@ -426,17 +451,17 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     const epoch = this.epoch;
     this.activity = activity;
     this.busy = true;
+    this.loadFailed = false;
     this.error = this.message = '';
     try {
       await fn();
     } catch (e: any) {
       if (epoch === this.epoch)
-        this.error =
-          typeof e.error?.detail === 'string'
-            ? e.error.detail
-            : 'Request failed. Check the input and reload saved work.';
+        this.error = requestMessage(e, 'Request failed. Check the input and reload saved work.');
     } finally {
       if (epoch === this.epoch) {
+        this.loadFailed = this.loadingInitial && !!this.error;
+        this.loadingInitial = false;
         this.busy = false;
         this.cd.markForCheck();
       }
@@ -501,8 +526,10 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
   refresh() {
     this.act(() => this.reload());
   }
-  choose(id: string) {
-    if (this.dirty && !confirm('Discard unsaved Markdown and change style?')) return;
+  async choose(id: string) {
+    if (this.dirty && !await this.requestConfirmation('Discard unsaved Markdown and change style?', () => [
+      ...this.guideContext(), this.brands.find(brand => brand.id === id),
+    ])) return;
     const current = this.tab;
     this.act(async () => {
       this.reset();

@@ -31,7 +31,7 @@
 }
 
 @if (error) {
-  <div class="misa-banner error" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadSessions()" />
 }
 
 @if (showConfig) {
@@ -323,8 +323,10 @@
   </div>
 
   @if (loading) {
-    <p class="misa-muted">Loading discovery history…</p>
-  } @else if (!sessions.length) {
+  <misa-request-state loading="Loading discovery history…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
+} @else if (!sessions.length) {
     <div class="empty-history">
       <h3>No discovery sessions yet</h3>
       <p class="misa-muted">Start a New Discovery from a saved Company Context or an independent company name.</p>
@@ -332,40 +334,40 @@
     </div>
   } @else {
     <div class="misa-table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Target Company</th>
-            <th>Entry Mode</th>
-            <th>Geographic Tiers</th>
-            <th>Status</th>
-            <th>Provider</th>
-            <th>Candidates (P / A / R)</th>
-            <th>Created</th>
-            <th>Action</th>
+      <table role="table" class="misa-card-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Target Company</th>
+            <th role="columnheader" scope="col">Entry Mode</th>
+            <th role="columnheader" scope="col">Geographic Tiers</th>
+            <th role="columnheader" scope="col">Status</th>
+            <th role="columnheader" scope="col">Provider</th>
+            <th role="columnheader" scope="col">Candidates (P / A / R)</th>
+            <th role="columnheader" scope="col">Created</th>
+            <th role="columnheader" scope="col">Action</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (s of sessions; track s.id) {
-            <tr>
-              <td>
+            <tr role="row">
+              <td role="cell" data-label="Target Company">
                 <strong>{{ s.seed_company_name }}</strong>
                 <div class="misa-muted">{{ s.seed_context?.industry || '—' }}</div>
               </td>
-              <td>{{ s.company_context_id ? 'Saved Context' : 'Independent' }}</td>
-              <td>{{ s.geographic_tiers?.join(', ') }}</td>
-              <td><span class="misa-pill">{{ s.status }}</span></td>
-              <td>
+              <td role="cell" data-label="Entry Mode">{{ s.company_context_id ? 'Saved Context' : 'Independent' }}</td>
+              <td role="cell" data-label="Geographic Tiers">{{ s.geographic_tiers?.join(', ') }}</td>
+              <td role="cell" data-label="Status"><span class="misa-pill">{{ s.status }}</span></td>
+              <td role="cell" data-label="Provider">
                 <span class="misa-pill" [ngClass]="s.is_simulated ? 'simulated' : ''">{{ s.provider_mode }}</span>
               </td>
-              <td>
+              <td role="cell" data-label="Candidates (P / A / R)">
                 <strong>{{ s.candidate_counts.total }}</strong>
                 <span class="misa-muted">
                   ({{ s.candidate_counts.pending }} pending · {{ s.candidate_counts.approved }} approved · {{ s.candidate_counts.rejected }} rejected)
                 </span>
               </td>
-              <td>{{ s.created_at | date: 'medium' }}</td>
-              <td>
+              <td role="cell" data-label="Created">{{ s.created_at | date: 'medium' }}</td>
+              <td role="cell" data-label="Action">
                 <button class="misa-primary misa-small" type="button" (click)="openSession(s.id)">Open Review →</button>
               </td>
             </tr>

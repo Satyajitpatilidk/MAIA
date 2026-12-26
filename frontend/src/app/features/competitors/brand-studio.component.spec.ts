@@ -69,10 +69,15 @@ describe('Brand recommendations', () => {
         expect(f.nativeElement.querySelector('textarea').placeholder).toContain(
           'Behind the scenes',
         );
+        const generate = vi.spyOn(f.componentInstance, 'generate');
         buttons()
           .find((b) => b.textContent.includes('Generate Instagram'))!
           .click();
+        // Angular stability alone does not wait for the Web Crypto digest before the POST.
+        expect(generate).toHaveBeenCalledTimes(1);
+        await generate.mock.results[0].value;
         await f.whenStable();
+        expect(request.mock.calls.filter(([method]) => method === 'POST')).toHaveLength(1);
         expect(request).toHaveBeenCalledWith(
           'POST',
           '/brand-profiles/brand/idea-sets',

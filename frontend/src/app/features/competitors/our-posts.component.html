@@ -11,7 +11,7 @@
     }
   </header>
   @if (error) {
-    <p role="alert">{{ error }}</p>
+    <misa-request-state [error]="error" [retryable]="loadFailed && !busy && !panel" (retry)="loadInitial()" />
   }
   @if (busy || message) {
     <p role="status">{{ busy ? 'Updating library…' : message }}</p>
@@ -304,7 +304,7 @@
               />
               Row {{ row.row }} · {{ row.action }} · {{ row.entry?.account }}
               {{ row.entry?.external_id }} {{ row.entry?.published_at }}
-              {{ row.entry?.caption | slice: 0 : 90 }} {{ row.error }}</label
+              {{ row.entry?.caption | slice: 0 : 90 }} {{ row.error ? 'Check this row before importing.' : '' }}</label
             >
           }
         </div>
@@ -473,38 +473,35 @@
             </p>
           }
           <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>Metric</th>
+            <table role="table" class="misa-card-table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Metric</th>
                   @for (p of selected; track p.id) {
-                    <th>
-                      {{ p.account }} · {{ p.external_id || p.url }} · {{ p.format }} ·
-                      {{ p.guide || 'Unlinked' }} {{ p.version }}
-                    </th>
+                    <th role="columnheader" scope="col">{{ comparisonHeading(p) }}</th>
                   }
                 </tr>
               </thead>
-              <tbody>
-                <tr>
-                  <th>Published</th>
+              <tbody role="rowgroup">
+                <tr role="row">
+                  <th role="rowheader" scope="row">Published</th>
                   @for (p of selected; track p.id) {
-                    <td>{{ p.published_at | date: 'medium' }} · {{ p.objective }}</td>
+                    <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">{{ p.published_at | date: 'medium' }} · {{ p.objective }}</td>
                   }
                 </tr>
-                <tr>
-                  <th>Measured</th>
+                <tr role="row">
+                  <th role="rowheader" scope="row">Measured</th>
                   @for (p of selected; track p.id) {
-                    <td>
+                    <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">
                       {{ sample(p)?.observed_at | date: 'medium' }} {{ sample(p)?.scope }}
                       {{ sample(p)?.currency }}
                     </td>
                   }
                 </tr>
-                <tr>
-                  <th>Creative</th>
+                <tr role="row">
+                  <th role="rowheader" scope="row">Creative</th>
                   @for (p of selected; track p.id) {
-                    <td>
+                    <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">
                       @if (p.assets[0]; as a) {
                         @if (images[a.id] && a.kind === 'image') {
                           <img [src]="images[a.id]" [alt]="a.alt" />
@@ -515,23 +512,23 @@
                     </td>
                   }
                 </tr>
-                <tr>
-                  <th>Idea quality</th>
+                <tr role="row">
+                  <th role="rowheader" scope="row">Idea quality</th>
                   @for (p of selected; track p.id) {
-                    <td>{{ p.score ?? '—' }}</td>
+                    <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">{{ p.score ?? '—' }}</td>
                   }
                 </tr>
-                <tr>
-                  <th>Hook</th>
+                <tr role="row">
+                  <th role="rowheader" scope="row">Hook</th>
                   @for (p of selected; track p.id) {
-                    <td>{{ p.hook || p.caption | slice: 0 : 120 }}</td>
+                    <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">{{ p.hook || p.caption | slice: 0 : 120 }}</td>
                   }
                 </tr>
                 @for (k of measures; track k) {
-                  <tr>
-                    <th>{{ k }}</th>
+                  <tr role="row">
+                    <th role="rowheader" scope="row">{{ k }}</th>
                     @for (p of selected; track p.id) {
-                      <td>{{ (value(p, k) | number: '1.0-2') ?? '—' }}</td>
+                      <td role="cell" [attr.data-label]="comparisonHeading(p)" class="stacked">{{ (value(p, k) | number: '1.0-2') ?? '—' }}</td>
                     }
                   </tr>
                 }

@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -21,11 +24,12 @@ import { PostAnalysisReport, PostAnalysisReportComponent } from './post-analysis
 @Component({
   selector: 'app-research',
   standalone: true,
-  imports: [CommonModule, FormsModule, RedditPreviewComponent, InstagramReviewComponent, PostAnalysisReportComponent],
+  imports: [RequestStateComponent, CommonModule, FormsModule, RedditPreviewComponent, InstagramReviewComponent, PostAnalysisReportComponent],
   templateUrl: './research.component.html',
   styleUrls: ['./research.component.scss', './research-workflow.scss'],
 })
 export class ResearchComponent implements OnInit, OnDestroy {
+  private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -37,6 +41,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   loading = true;
   submitting = false;
   busy = false;
+  loadFailed = false;
   error = '';
   options: any = {
     company_contexts: [],
@@ -295,9 +300,12 @@ export class ResearchComponent implements OnInit, OnDestroy {
     });
   }
 
-  applyBulkReview(): void {
+  async applyBulkReview() {
     if (!this.job || !this.bulkPreview || this.bulkApplying) return;
-    if (!window.confirm(`Confirm ${this.bulkPreview.decision} for ${this.bulkPreview.count} findings?`)) return;
+    if (!await this.requestConfirmation(`Confirm ${this.bulkPreview.decision} for ${this.bulkPreview.count} findings?`, () => [
+      this.job?.id, this.selectedIterationId, this.bulkApplying, this.bulkDecision, this.bulkNote,
+      this.bulkPreview, JSON.stringify(this.bulkPreview), ...this.selectedFindingIds,
+    ])) return;
     this.bulkApplying = true;
     this.api.applyBulkFindingReview(this.job.id, {
       finding_ids: this.bulkPreview.finding_ids,
@@ -466,7 +474,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
     return !!this.job && ['PLANNED', 'QUEUED', 'RUNNING', 'PAUSED', 'WAITING_APPROVAL'].includes(this.job.status);
   }
 
+  retryLoad(): void {
+    const id = this.route.snapshot.paramMap.get('id');
+    if (id) this.loadJob(id);
+    else this.loadCenter();
+  }
+
   loadCenter(): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     forkJoin({
@@ -485,6 +500,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(error);
         this.cdr.detectChanges();
       },
@@ -492,6 +508,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   loadJob(jobId: string): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     this.api.getResearchJob(jobId).subscribe({
@@ -508,6 +525,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
       },
       error: (error) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(error);
         this.stopPolling();
         this.cdr.detectChanges();
@@ -643,13 +661,17 @@ export class ResearchComponent implements OnInit, OnDestroy {
     this.applyFindingReview(findingId, decision);
   }
 
-  applyFindingReview(findingId: string, decision: ResearchReviewStatus): void {
+  async applyFindingReview(findingId: string, decision: ResearchReviewStatus) {
     if (!this.job) return;
     const finding = this.findingPage?.items.find((item) => item.id === findingId);
     if (
       finding?.review_status === 'ACCEPTED' &&
       decision !== 'ACCEPTED' &&
-      !window.confirm('This finding was previously accepted. Record the new review decision and preserve its review history?')
+      !await this.requestConfirmation('This finding was previously accepted. Record the new review decision and preserve its review history?', () => [
+        this.job?.id, this.selectedIterationId, this.findingDetail?.id,
+        JSON.stringify(this.findingPage?.items.find(item => item.id === findingId)),
+        ...this.selectedFindingIds,
+      ])
     ) {
       return;
     }
@@ -757,9 +779,6 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   private readError(error: any): string {
-    const detail = error?.error?.detail;
-    if (typeof detail === 'string') return detail;
-    if (detail?.message) return detail.message;
-    return error?.message || 'Research request failed.';
+    return requestMessage(error, 'Research request failed.');
   }
 }

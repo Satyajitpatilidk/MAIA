@@ -5,7 +5,7 @@
   <div class="bar"><a routerLink="/competitors">← Competitor Directory</a>
     <a [routerLink]="['/competitors', id]">Competitor profile →</a></div>
   }
-  @if (error) { <p class="error" role="alert">{{error}} <button (click)="error=''; load()">Reload</button></p> }
+  @if (error) { <misa-request-state [error]="error" [retryable]="true" (retry)="error=''; load()" retryLabel="Reload" /> }
   @if (state; as s) {
     <header>
       <small>WEBSITE INTELLIGENCE &middot; {{own?'OUR COMPANY':'COMPETITOR'}}</small>
@@ -150,7 +150,7 @@
                   <button class="title" (click)="open(p)">{{p.label}}</button>
                   <div>{{p.url}}</div> @if (p.monitor) { <strong>Monitoring </strong> } @if (p.versions[0]?.delta) { <strong>Content changed</strong> }
                   @if (recommended.has(p.url)) { <strong>Recommended · {{recommended.get(p.url)}}</strong> }
-                  @if (p.error) { <div class="error">{{p.error}}</div> }
+                  @if (p.error) { <div class="error">Page analysis failed.</div> }
                 </div>
                 <span>{{p.category}} · D{{p.depth}}</span>
                 <b [class.good]="p.status==='Collected'">{{p.status}}</b>
@@ -241,7 +241,7 @@
       } @empty { <section>Select pages in Collected data to analyze them.</section> }
     } @else {
       <section>@for (h of s.history; track $index) {
-        <p><b>{{h.status}}</b> {{h.scheduled?"Scheduled":""}} {{h.changed?"Content changed":""}} · {{h.at*1000 | date:'medium'}} · {{h.provider}} · Batch {{h.batch.slice(0,6)}}<br>{{h.url}} {{h.error}}</p>
+        <p><b>{{h.status}}</b> {{h.scheduled?"Scheduled":""}} {{h.changed?"Content changed":""}} · {{h.at*1000 | date:'medium'}} · {{h.provider}} · Batch {{h.batch.slice(0,6)}}<br>{{h.url}} {{ h.error ? 'Page analysis failed.' : '' }}</p>
       } @empty { No completed attempts yet. }</section>
     }
     <p>Local history on this backend · Depth limit 4 · 100 collected pages · 2,000 known links. Skips last until you leave this page.</p>

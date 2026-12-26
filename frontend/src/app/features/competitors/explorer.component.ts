@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, inject, DestroyRef, OnInit } from '@angular/core';
@@ -14,7 +16,7 @@ interface Page {
 }
 
 @Component({
-  standalone: true, imports: [CommonModule, FormsModule, RouterLink, PostRecommendationsComponent],
+  standalone: true, imports: [RequestStateComponent, CommonModule, FormsModule, RouterLink, PostRecommendationsComponent],
   templateUrl: './explorer.component.html', styleUrl: './explorer.component.scss'
 })
 export class ExplorerComponent implements OnInit {
@@ -148,8 +150,7 @@ export class ExplorerComponent implements OnInit {
 
   fail(e:any) {
     this.busy = false;
-    const msg = e.error?.detail;
-    this.error = typeof msg === 'string' ? msg : 'Request failed. Check the connection and try again.';
+    this.error = requestMessage(e, 'Request failed. Check the connection and try again.');
     this.cdr.markForCheck();
   }
 

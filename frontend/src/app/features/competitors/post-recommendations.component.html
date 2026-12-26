@@ -10,7 +10,7 @@
   @if (brandMode) { <p class="tools-note">Draft from supporting sources or revisit earlier source-based drafts.</p> }
   @if (!brandMode) {
   <p>Choose the material Gemini can use to draft up to three original posts. Gemini checks the copy in a separate request and rechecks corrections once if needed. No new crawl or publishing.</p>
-  @if (error) { <p class="error" role="alert">{{error}} <button (click)="load()">Reload sources</button></p> }
+  @if (error) { <misa-request-state [error]="error" [retryable]="true" (retry)="load()" retryLabel="Reload sources" /> }
   @if (recovering) { <p role="status">Checking saved drafts for your previous request. No new generation will run.</p> }
   @if (loading) { <p role="status">Checking available sources...</p> }
   @else if (groups.length) {

@@ -150,7 +150,7 @@
           </div>
         }
         @if (analysis.result) { <pre class="analysis-result">{{ analysis.result }}</pre> }
-        @if (analysis.error_message) { <div class="message error">{{ analysis.error_message }}</div> }
+        @if (analysis.error_message) { <div class="message error">This analysis could not finish. Check the uploaded images.</div> }
       </article>
     } @empty {
       <div class="panel empty-history">No LinkedIn screenshot analyses saved for this competitor yet.</div>

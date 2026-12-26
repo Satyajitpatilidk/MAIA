@@ -1,3 +1,7 @@
+@use 'controls';
+@use 'table-cards';
+@use 'design';
+
 :root {
   --misa-type-small: 0.75rem;
   --misa-type-body: 0.875rem;
@@ -12,7 +16,6 @@
   --misa-radius-control: 9px;
   --misa-radius-card: 16px;
   --misa-radius-pill: 99px;
-  --misa-primary-fill: linear-gradient(110deg, #644bc9, #2862c8);
 }
 
 :focus-visible {
@@ -21,56 +24,6 @@
   box-shadow: 0 0 0 2px var(--misa-surface) !important;
 }
 
-:root,
-:root[data-theme='light'] {
-  --misa-bg: #f6f7fc;
-  --misa-surface: #ffffff;
-  --misa-surface-glass: #ffffffd9;
-  --misa-surface-muted: #f1f3f9;
-  --misa-text: #22233d;
-  --misa-text-secondary: #535c74;
-  --misa-focus: #5037b8;
-  --misa-border: #e4e7f0;
-  --misa-input-bg: #fcfcff;
-  --misa-accent-bg: #f0edfc;
-  --misa-accent-text: #5a49b1;
-  --misa-toast-bg: #ffffff;
-  color-scheme: light;
-}
-
-:root[data-theme='dark'] {
-  --misa-bg: #111421;
-  --misa-surface: #1a2030;
-  --misa-surface-glass: #1a2030e6;
-  --misa-surface-muted: #232b3d;
-  --misa-text: #f4f6fc;
-  --misa-text-secondary: #bec6da;
-  --misa-focus: #c9bcff;
-  --misa-border: #313b50;
-  --misa-input-bg: #151a28;
-  --misa-accent-bg: #2a2452;
-  --misa-accent-text: #c9bcff;
-  --misa-toast-bg: #1a2030;
-  color-scheme: dark;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root[data-theme='system'] {
-    --misa-bg: #111421;
-    --misa-surface: #1a2030;
-    --misa-surface-glass: #1a2030e6;
-    --misa-surface-muted: #232b3d;
-    --misa-text: #f4f6fc;
-    --misa-text-secondary: #bec6da;
-    --misa-focus: #c9bcff;
-    --misa-border: #313b50;
-    --misa-input-bg: #151a28;
-    --misa-accent-bg: #2a2452;
-    --misa-accent-text: #c9bcff;
-    --misa-toast-bg: #1a2030;
-    color-scheme: dark;
-  }
-}
 
 * {
   box-sizing: border-box;
@@ -106,11 +59,11 @@ button {
 .misa-solid {
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
-  border-radius: 14px;
+  border-radius: var(--misa-radius-card);
 }
 
 .misa-eyebrow {
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   font-weight: 800;
   color: var(--misa-accent-text);
@@ -123,100 +76,10 @@ button {
   font-size: var(--misa-type-small);
 }
 
-.misa-primary, .misa-quiet, .misa-danger {
-  min-height: 40px;
-  &.misa-small { min-height: 32px; }
-  &:disabled { opacity: 0.55; cursor: not-allowed; }
-}
-
-.misa-primary {
-  border: 0;
-  border-radius: var(--misa-radius-control);
-  padding: 10px 15px;
-  font-size: var(--misa-type-small);
-  font-weight: 700;
-  background: var(--misa-primary-fill);
-  color: #fff;
-  box-shadow: 0 6px 16px rgba(98, 89, 206, 0.2);
-}
-
-
-.misa-quiet {
-  border: 0;
-  border-radius: var(--misa-radius-control);
-  padding: 10px 15px;
-  font-size: var(--misa-type-small);
-  font-weight: 700;
-  background: var(--misa-surface-muted);
-  color: var(--misa-text);
-}
-
-.misa-quiet:hover {
-  filter: brightness(0.96);
-}
-
-.misa-danger {
-  border: 0;
-  border-radius: var(--misa-radius-control);
-  padding: 10px 15px;
-  font-size: var(--misa-type-small);
-  font-weight: 700;
-  background: #fdebec;
-  color: #b52d43;
-}
-
-.misa-small {
-  padding: 7px 10px;
-  font-size: 11px;
-}
-
-.misa-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 9px;
-  border-radius: var(--misa-radius-pill);
-  background: var(--misa-accent-bg);
-  color: var(--misa-accent-text);
-  font-size: var(--misa-type-small);
-  font-weight: 800;
-  letter-spacing: 0.04em;
-}
-
-.misa-pill.direct {
-  background: #e6f7f0;
-  color: #166744;
-}
-
-.misa-pill.indirect {
-  background: #e7f0ff;
-  color: #295eb8;
-}
-
-.misa-pill.potential {
-  background: #f5effe;
-  color: #6a44b8;
-}
-
-.misa-pill.simulated {
-  background: #fff5df;
-  color: #814d06;
-}
-
-.misa-pill.rejected {
-  background: #fdebec;
-  color: #b52d43;
-}
-
-.misa-pill.pending {
-  background: #fff4e0;
-  color: #814d06;
-}
-
 .misa-table-wrap {
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
-  border-radius: 14px;
+  border-radius: var(--misa-radius-card);
   overflow: auto;
 }
 
@@ -235,55 +98,17 @@ button {
 }
 
 .misa-table-wrap th {
-  font-size: 10px;
+  font-size: 12px;
   color: var(--misa-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.08em;
   white-space: nowrap;
 }
 
-.misa-input,
-.misa-select,
-.misa-textarea {
-  border: 1px solid var(--misa-border);
-  background: var(--misa-input-bg);
-  border-radius: var(--misa-radius-control);
-  padding: 10px 11px;
-  color: var(--misa-text);
-  font-size: var(--misa-type-small);
-  min-height: 40px;
-}
-
-.misa-banner {
-  padding: var(--misa-space-3) var(--misa-space-4);
-  border-radius: 12px;
-  font-size: var(--misa-type-small);
-  line-height: 1.5;
-  margin-bottom: 16px;
-}
-
-.misa-banner.mock {
-  background: #fff8e6;
-  border: 1px solid #f0d794;
-  color: #6f4908;
-}
-
-.misa-banner.error {
-  background: #fff0f1;
-  border: 1px solid #f2b7c0;
-  color: #9b2639;
-}
-
-.misa-banner.info {
-  background: var(--misa-accent-bg);
-  border: 1px solid var(--misa-border);
-  color: var(--misa-accent-text);
-}
-
 .misa-modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(20, 18, 42, 0.55);
+  background: var(--misa-backdrop);
   backdrop-filter: blur(5px);
   z-index: 30;
   display: grid;
@@ -308,6 +133,8 @@ button {
 
 .notification-menu {
   position: relative;
+
+  > button b { margin-inline-start: var(--misa-space-1); }
 }
 
 .account-button {
@@ -331,7 +158,7 @@ button {
   padding: 12px;
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   box-shadow: 0 12px 35px rgba(37, 36, 82, 0.15);
   z-index: 10;
 }
@@ -348,7 +175,7 @@ button {
   justify-content: space-between;
   gap: 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--misa-radius-control);
   background: transparent;
   text-align: left;
   padding: 9px 7px;
@@ -362,24 +189,24 @@ button {
 }
 
 .notification-entry b {
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .notification-entry small {
   color: var(--misa-text-secondary);
-  font-size: 9px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .notification-popover p {
   padding: 9px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--misa-text-secondary);
 }
 
 .all-notifications {
   color: var(--misa-accent-text);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -403,92 +230,34 @@ app-root .app-shell {
 }
 
 // The same navigation is a fixed rail on desktop and a full-height drawer on mobile.
-app-root .sidebar {
-  position: fixed;
-  inset: 0 auto 0 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  width: 252px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: #ffffff66 transparent;
-  background: linear-gradient(165deg, #25204f, #342b70 50%, #214e86);
-  color: white;
-  padding: 20px 14px;
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 0 8px;
-    flex: none;
-    b { display: block; font-size: 13px; }
-    small { display: block; color: #dedcf9; margin-top: 4px; font-size: 11px; }
-  }
-  .close-drawer { display: none; }
-  .nav-groups { display: flex; flex-direction: column; flex: 1 0 auto; gap: 16px; padding-top: 22px; }
-  nav { display: grid; gap: 2px; }
-  nav:not(:has(.nav-item)) { display: none; }
-  h2 {
-    margin: 0 0 4px;
-    padding: 0 10px;
-    font-size: 10px;
-    letter-spacing: .11em;
-    color: #d2cef9;
-  }
-  .nav-item {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    min-height: 38px;
-    border: 0;
-    background: transparent;
-    color: #f1efff;
-    padding: 8px 10px;
-    border-radius: var(--misa-radius-control);
-    text-align: left;
-    font-size: 13px;
-    line-height: 1.35;
-    span { flex: 0 0 16px; text-align: center; }
-    &:hover { background: #ffffff12; }
-    &.active { background: #ffffff21; color: white; font-weight: 600; }
-  }
-  button:focus-visible { --misa-focus: white; --misa-surface: #25204f; }
-  .account-nav { margin-top: auto; padding-top: 12px; border-top: 1px solid #ffffff38; }
-
-  @media (max-width: 1000px) {
-    width: 205px;
-    padding-inline: 9px;
-    .nav-item { font-size: 12px; padding-inline: 8px; gap: 6px; }
-  }
-  @media (max-width: 680px) {
-    width: 100%;
-    padding: 12px 14px;
-    &:not(.open) {
-      position: relative;
-      .nav-groups { display: none; }
-    }
-    &.open {
-      z-index: 40;
-      height: 100dvh;
-      padding-bottom: calc(16px + env(safe-area-inset-bottom));
-      .close-drawer {
-        display: block;
-        margin-left: auto;
-        width: 44px;
-        height: 44px;
-        background: #ffffff18;
-        border: 0;
-        border-radius: var(--misa-radius-control);
-        color: inherit;
-        font-size: 24px;
-      }
-    }
-    .brand { padding: 0; }
-    .nav-item { min-height: 44px; font-size: var(--misa-type-body); gap: 12px; }
-  }
-}
 
 .misa-permission-hidden { display: none !important; }
+
+app-root input::placeholder,
+app-root textarea::placeholder {
+  color: var(--misa-text-secondary);
+  opacity: 1;
+}
+
+:root {
+  --misa-ok-bg:#e6f7f0; --misa-ok-text:#166744; --misa-warn-bg:#fff4e0; --misa-warn-text:#814d06;
+  --misa-bad-bg:#fdebec; --misa-bad-text:#b52d43; --misa-info-bg:#e7f0ff; --misa-info-text:#295eb8;
+}
+:root[data-theme='dark'] {
+  --misa-ok-bg:#12372a; --misa-ok-text:#8fe0bb; --misa-warn-bg:#3b2d0c; --misa-warn-text:#f5d27a;
+  --misa-bad-bg:#42171f; --misa-bad-text:#ffb3bd; --misa-info-bg:#152c52; --misa-info-text:#a9c8ff;
+}
+@media (prefers-color-scheme: dark) { :root[data-theme='system'] {
+  --misa-ok-bg:#12372a; --misa-ok-text:#8fe0bb; --misa-warn-bg:#3b2d0c; --misa-warn-text:#f5d27a;
+  --misa-bad-bg:#42171f; --misa-bad-text:#ffb3bd; --misa-info-bg:#152c52; --misa-info-text:#a9c8ff;
+} }
+
+app-root {
+  .login-page { background:radial-gradient(ellipse at 20% 15%, var(--misa-accent-bg), var(--misa-bg) 60%); }
+  .sidebar a.nav-item { text-decoration:none; }
+
+  @media (max-width:680px) {
+    /* one header on phones: the drawer holds the brand */
+    .sidebar:not(.open) { display:none; }
+  }
+}

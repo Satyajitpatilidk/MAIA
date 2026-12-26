@@ -46,6 +46,23 @@ describe('ChatComponent', () => {
     }).compileComponents();
   });
 
+  it('keeps the conversation panel out of loading and denied states', () => {
+    const pending = new Subject<never[]>();
+    TestBed.overrideProvider(ApiService, {
+      useValue: { ...api, listChatConversations: () => pending },
+    });
+    const fixture = TestBed.createComponent(ChatComponent);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    expect(root.querySelector('misa-request-state [role=status]')).toBeTruthy();
+    expect(root.querySelector('.conversation-panel')).toBeNull();
+    pending.error({ status: 403 });
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Access denied');
+    expect(root.querySelector('[role=alert] button')).toBeNull();
+    expect(root.querySelector('.conversation-panel')).toBeNull();
+  });
+
   it('allows only one pending creation and lets the user retry after an error', () => {
     const original = api.createChatConversation;
     const pending = new Subject<{ id: string; title: string }>();

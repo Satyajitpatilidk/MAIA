@@ -5,9 +5,7 @@ import { ApiService } from './core/api.service';
 import { Routes } from '@angular/router';
 
 import { CompetitorDirectoryComponent } from './features/competitors/competitor-directory.component';
-import { CompetitorProfileComponent } from './features/competitors/competitor-profile.component';
 import { DiscoveryLandingComponent } from './features/discovery/discovery-landing.component';
-import { DiscoverySessionComponent } from './features/discovery/discovery-session.component';
 
 @Component({
   selector: 'app-company-contexts-route-host',
@@ -17,66 +15,74 @@ import { DiscoverySessionComponent } from './features/discovery/discovery-sessio
 export class CompanyContextsRouteHostComponent {}
 
 export const routes: Routes = [
-  { path: 'geo-locator', loadComponent: () => import('./features/geo-locator/geo.component').then(m => m.GeoComponent) },
+  { path: 'geo-locator', title: 'Geo Locator · MISA', loadComponent: () => import('./features/geo-locator/geo.component').then(m => m.GeoComponent) },
   {
-    path: 'post-recommendations',
+    path: 'post-recommendations', title: 'Post Recommendations · MISA',
     loadComponent: () => import('./features/post-recommendations/posts-page.component')
       .then(module => module.PostsPageComponent)
   },
   {
-    path: 'opportunity-intelligence',
+    path: 'opportunity-intelligence', title: 'Opportunity Intelligence · MISA',
     loadComponent: () => import('./features/opportunity-intelligence/opportunities.component')
       .then(module => module.OpportunitiesComponent)
   },
   { path: '', redirectTo: 'company-contexts', pathMatch: 'full' },
   {
-    path: 'company-contexts/:id/website-intelligence',
+    path: 'company-contexts/:id/website-intelligence', title: 'Website Intelligence · MISA',
     data: { ownCompany: true },
     loadComponent: () => import('./features/competitors/explorer.component').then(m => m.ExplorerComponent),
   },
-  { path: 'company-contexts', component: CompanyContextsRouteHostComponent },
-  { path: 'competitors', component: CompetitorDirectoryComponent },
+  { path: 'company-contexts', title: 'Company Contexts · MISA', component: CompanyContextsRouteHostComponent },
+  { path: 'competitors', title: 'Competitor Directory · MISA', component: CompetitorDirectoryComponent },
   {
-    path: 'competitors/:id/linkedin',
+    path: 'competitors/:id/linkedin', title: 'LinkedIn Analysis · MISA',
     loadComponent: () => import('./features/competitors/linkedin-analysis.component').then((module) => module.LinkedInAnalysisComponent),
   },
   {
-    path: 'competitors/:id/website-intelligence',
+    path: 'competitors/:id/website-intelligence', title: 'Website Intelligence · MISA',
     loadComponent: () => import('./features/competitors/explorer.component').then(m => m.ExplorerComponent),
   },
-  { path: 'competitors/:id', component: CompetitorProfileComponent },
-  { path: 'competitor-discovery', component: DiscoveryLandingComponent },
-  { path: 'competitor-discovery/:id', component: DiscoverySessionComponent },
   {
-    path: 'chat',
+    path: 'competitors/:id', title: 'Competitor Profile · MISA',
+    loadComponent: () => import('./features/competitors/competitor-profile.component')
+      .then(module => module.CompetitorProfileComponent),
+  },
+  { path: 'competitor-discovery', title: 'Competitor Discovery · MISA', component: DiscoveryLandingComponent },
+  {
+    path: 'competitor-discovery/:id', title: 'Discovery Session · MISA',
+    loadComponent: () => import('./features/discovery/discovery-session.component')
+      .then(module => module.DiscoverySessionComponent),
+  },
+  {
+    path: 'chat', title: 'AI Chat · MISA',
     loadComponent: () => import('./features/chat/chat.component').then((module) => module.ChatComponent),
   },
   {
-    path: 'chat/:id',
+    path: 'chat/:id', title: 'AI Chat · MISA',
     loadComponent: () => import('./features/chat/chat.component').then((module) => module.ChatComponent),
   },
   {
-    path: 'research',
+    path: 'research', title: 'Research Center · MISA',
     loadComponent: () => import('./features/research/research.component').then((module) => module.ResearchComponent),
   },
   {
-    path: 'research/:id',
+    path: 'research/:id', title: 'Research Center · MISA',
     loadComponent: () => import('./features/research/research.component').then((module) => module.ResearchComponent),
   },
   {
-    path: 'agents',
+    path: 'agents', title: 'Research Agents · MISA',
     loadComponent: () => import('./features/agents/agents.component').then((module) => module.AgentsComponent),
   },
   {
-    path: 'reports',
+    path: 'reports', title: 'Reports & Analysis · MISA',
     loadComponent: () => import('./features/reports/reports.component').then((module) => module.ReportsComponent),
   },
   {
-    path: 'files',
+    path: 'files', title: 'Files & Downloads · MISA',
     loadComponent: () => import('./features/reports/reports.component').then((module) => module.ReportsComponent),
   },
   {
-    path: 'admin',
+    path: 'admin', title: 'Administration · MISA',
     canActivate: [() => {
       const router = inject(Router);
       const personal = router.parseUrl('/profile');
@@ -88,11 +94,11 @@ export const routes: Routes = [
     loadComponent: () => import('./features/admin/admin-center.component').then((module) => module.AdminCenterComponent),
   },
   {
-    path: 'notifications',
+    path: 'notifications', title: 'Notifications · MISA',
     loadComponent: () => import('./features/account/notifications.component').then((module) => module.NotificationsComponent),
   },
   {
-    path: 'profile',
+    path: 'profile', title: 'My Profile · MISA',
     loadComponent: () => import('./features/account/profile.component').then((module) => module.ProfileComponent),
   },
   { path: '**', redirectTo: 'company-contexts' },

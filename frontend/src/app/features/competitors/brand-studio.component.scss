@@ -32,7 +32,7 @@ button.primary:active {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 4px;
   padding: 4px;
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   background: var(--misa-surface-muted);
   button {
     text-transform: none;
@@ -47,7 +47,7 @@ button.primary:active {
       color: var(--misa-accent-text);
       background: var(--misa-surface);
       border-color: var(--misa-border);
-      box-shadow: 0 2px 5px #17254b12;
+      box-shadow: 0 2px 5px var(--misa-shadow);
     }
   }
 }
@@ -99,7 +99,7 @@ button.primary:active {
 .choice,
 .platforms button,
 .analysis {
-  border-radius: 14px;
+  border-radius: var(--misa-radius-card);
   border: 1px solid var(--misa-border);
   background: var(--misa-input-bg);
   padding: 18px;
@@ -143,10 +143,10 @@ summary {
   color: var(--misa-accent-text);
 }
 .error {
-  color: #982239;
-  background: #fff0f1;
+  color: var(--misa-bad-text);
+  background: var(--misa-bad-bg);
   padding: 12px;
-  border-radius: 8px;
+  border-radius: var(--misa-radius-control);
 }
 .editor {
   font: 14px/1.6 monospace;
@@ -199,19 +199,19 @@ pre {
 .platform-icon {
   display: grid;
   place-items: center;
-  border-radius: 9px;
+  border-radius: var(--misa-radius-control);
   width: 36px;
   height: 36px;
-  color: white;
+  color: var(--misa-on-primary);
   font:
     bold 22px Arial,
     sans-serif;
 }
 .linkedin {
-  background: #0a66c2;
+  background: var(--misa-linkedin);
 }
 .instagram {
-  background: linear-gradient(135deg, #6438b5, #b02d63);
+  background: var(--misa-instagram);
 }
 .generate {
   align-items: end;
@@ -282,7 +282,7 @@ pre {
   grid-template-columns: 18px 1fr;
   gap: 7px 9px;
   border: 1px solid var(--misa-border);
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   padding: 14px;
   margin: 0;
   background: var(--misa-surface);
@@ -330,13 +330,13 @@ button:focus-visible {
   display: grid;
   gap: 2px;
   padding: 10px 16px;
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   text-align: center;
   background: var(--misa-accent-bg);
   color: var(--misa-accent-text);
 }
 .score.strong {
-  color: light-dark(#086347, #6ee7b7);
+  color: var(--misa-ok-text);
   background: color-mix(in srgb, currentColor 9%, transparent);
 }
 .score b {
@@ -366,7 +366,7 @@ button:focus-visible {
 .tip,
 .comparison {
   padding: 14px;
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   background: var(--misa-surface-muted);
 }
 .actions {
@@ -411,10 +411,10 @@ button:focus-visible {
   background: var(--misa-surface);
   color: var(--misa-text);
   border: 1px solid var(--misa-border);
-  border-radius: 16px;
+  border-radius: var(--misa-radius-card);
 }
 .survey::backdrop {
-  background: #11163377;
+  background: var(--misa-backdrop);
 }
 .survey label {
   display: block;

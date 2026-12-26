@@ -8,11 +8,13 @@
 </section>
 
 @if (error) {
-  <div class="agent-alert" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadAgents()" />
 }
 
 @if (loading) {
-  <section class="agent-panel agent-loading" aria-live="polite">Loading registered agents…</section>
+  <misa-request-state loading="Loading research agents…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
 } @else {
   <section class="agent-list" aria-label="Registered research agents">
     @for (agent of agents; track agent.name) {

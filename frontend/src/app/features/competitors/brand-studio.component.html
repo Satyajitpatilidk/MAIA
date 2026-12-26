@@ -10,7 +10,7 @@
     }
   </nav>
   @if (error) {
-    <p role="alert" class="error">{{ error }}</p>
+    <misa-request-state [error]="error" [retryable]="loadFailed && !busy && !dirty" (retry)="loadInitial()" />
   }
   @if (message || busy) {
     <p class="feedback" role="status">{{ busy ? activity : message }}</p>
@@ -488,7 +488,7 @@
         </div>
         <progress [value]="j.progress_percent" max="100"></progress>
         @if (j.error) {
-          <p role="alert">{{ j.error }}</p>
+          <p role="alert">The analysis could not finish. Check the sources and retry.</p>
         }
         @if (j.coverage.capped) {
           <p>Frame limit reached. Coverage is partial.</p>

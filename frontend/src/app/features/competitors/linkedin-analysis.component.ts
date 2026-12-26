@@ -1,3 +1,4 @@
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -127,7 +128,7 @@ export class LinkedInAnalysisComponent implements OnInit, OnDestroy {
       },
       error: err => {
         this.savingLink = false;
-        this.linkError = typeof err.error?.detail === 'string' ? err.error.detail : 'Could not save the LinkedIn company link.';
+        this.linkError = requestMessage(err, 'Could not save the LinkedIn company link.');
         this.cdr.markForCheck();
       }
     });
@@ -336,7 +337,6 @@ Treat multiple screenshots as one post. Describe the visual hierarchy, format, i
   }
 
   private readError(err: any): string {
-    const detail = err?.error?.detail;
-    return typeof detail === 'string' ? detail : 'Could not load or start LinkedIn analysis.';
+    return requestMessage(err, 'Could not load or start LinkedIn analysis.');
   }
 }

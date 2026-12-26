@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
@@ -12,7 +14,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
 @Component({
   selector: 'app-competitor-directory',
   standalone: true,
-  imports: [DialogDirective, CommonModule, FormsModule, RouterLink],
+  imports: [RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './competitor-directory.component.html',
   styleUrl: './competitor-directory.component.scss',
 })
@@ -25,6 +27,7 @@ export class CompetitorDirectoryComponent implements OnInit {
   viewMode: 'table' | 'cards' = 'table';
   loading = false;
   saving = false;
+  loadFailed = false;
   error = '';
   notice = '';
 
@@ -137,6 +140,7 @@ export class CompetitorDirectoryComponent implements OnInit {
   }
 
   loadDirectory(): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     this.api
@@ -164,7 +168,8 @@ export class CompetitorDirectoryComponent implements OnInit {
         },
         error: (err) => {
           this.loading = false;
-          this.error = this.readError(err);
+          this.loadFailed = true;
+        this.error = this.readError(err);
           this.cdr.detectChanges();
         },
       });
@@ -353,6 +358,6 @@ export class CompetitorDirectoryComponent implements OnInit {
   }
 
   private readError(err: any): string {
-    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+    return requestMessage(err);
   }
 }

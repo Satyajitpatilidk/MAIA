@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
@@ -31,7 +33,7 @@ interface ChatMessage {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [RequestStateComponent, CommonModule, FormsModule],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.scss',
 })
@@ -49,6 +51,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   streaming = false;
   cancelPending = false;
   renaming = false;
+  loadFailed = false;
   error = '';
   notice = '';
   providerStatus: any = null;
@@ -81,6 +84,7 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   loadInitial(): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     forkJoin({
@@ -104,6 +108,7 @@ export class ChatComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(err);
         this.cdr.detectChanges();
       },
@@ -246,7 +251,7 @@ export class ChatComponent implements OnInit, OnDestroy {
       await navigator.clipboard.writeText(message.content);
       this.notice = 'Response copied.';
     } catch (error) {
-      this.error = error instanceof Error ? `Copy failed: ${error.message}` : 'Copy failed.';
+      this.error = 'Copy failed. Check clipboard permissions and try again.';
     }
     this.cdr.detectChanges();
   }
@@ -336,7 +341,7 @@ export class ChatComponent implements OnInit, OnDestroy {
         ? `Read-only tool used: ${payload.name}`
         : `Tool ${payload.name} could not complete.`;
     } else if (event.event === 'error') {
-      this.error = payload.message || 'The response could not be completed.';
+      this.error = 'The response could not be completed.';
     } else if (event.event === 'cancelled') {
       const assistant = this.messages.find((item) => item.id === payload.message_id);
       if (assistant) assistant.status = 'CANCELLED';
@@ -388,6 +393,6 @@ export class ChatComponent implements OnInit, OnDestroy {
   }
 
   private readError(err: any): string {
-    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+    return requestMessage(err);
   }
 }

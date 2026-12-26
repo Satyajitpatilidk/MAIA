@@ -62,7 +62,7 @@ button[aria-current],
 button[aria-current]:hover:not(:disabled) {
   background: var(--misa-primary-fill);
   border-color: transparent;
-  color: white;
+  color: var(--misa-on-primary);
 }
 :disabled {
   opacity: 0.48;

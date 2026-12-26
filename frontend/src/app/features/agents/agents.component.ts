@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
@@ -13,7 +15,7 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
 @Component({
   selector: 'app-agents',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink],
+  imports: [RequestStateComponent, CommonModule, FormsModule, RouterLink],
   templateUrl: './agents.component.html',
   styleUrl: './agents.component.scss',
 })
@@ -26,6 +28,7 @@ export class AgentsComponent implements OnInit {
 
   loading = true;
   submitting = false;
+  loadFailed = false;
   error = '';
   agents: ResearchAgentStatus[] = [];
   options: any = { company_contexts: [], sources: [], competitors: [], research_focus: [] };
@@ -54,7 +57,12 @@ export class AgentsComponent implements OnInit {
   city = '';
   readonly indiaStates = INDIA_STATE_CITIES;
 
-  ngOnInit(): void {
+  ngOnInit(): void { this.loadAgents(); }
+
+  loadAgents(): void {
+    this.loadFailed = false;
+    this.loading = true;
+    this.error = '';
     forkJoin({
       agents: this.api.listResearchAgents(),
       options: this.api.getResearchOptions(),
@@ -93,6 +101,7 @@ export class AgentsComponent implements OnInit {
       },
       error: (error) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(error);
         this.cdr.detectChanges();
       },
@@ -308,10 +317,7 @@ export class AgentsComponent implements OnInit {
   }
 
   private readError(error: any): string {
-    const detail = error?.error?.detail;
-    if (typeof detail === 'string') return detail;
-    if (detail?.message) return detail.message;
-    return error?.message || 'Agent request failed.';
+    return requestMessage(error, 'Agent request failed.');
   }
 
   private setDefaultFocus(): void {

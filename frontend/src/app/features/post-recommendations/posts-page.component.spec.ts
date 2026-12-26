@@ -1,3 +1,4 @@
+import { confirmation, useTestDialogs } from '../../shared/confirmation.testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideRouter, Router } from '@angular/router';
@@ -9,6 +10,7 @@ import { PostsPageComponent } from './posts-page.component';
 import { routes } from '../../app.routes';
 
 describe('Post Recommendations workspace', () => {
+  useTestDialogs();
   const request = vi.fn((method: string, path: string, body?: any) => {
     if (path.endsWith('/posts')) return of({ sources: {}, runs: [], notes: [] });
     if (method === 'POST' && path.endsWith('/brand-profiles'))
@@ -64,26 +66,28 @@ describe('Post Recommendations workspace', () => {
     studio().markdown = 'Unsaved edits';
     harness.detectChanges();
     const select = harness.routeNativeElement!.querySelector('select')!;
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
-    try {
-      const switchCompany = () => {
-        select.value = 'b';
-        select.dispatchEvent(new Event('change'));
-        harness.detectChanges();
-      };
-      switchCompany();
-      expect(select.value).toBe('a');
-      expect(TestBed.inject(Router).url).toBe('/post-recommendations?company=a');
-      expect(studio().markdown).toBe('Unsaved edits');
-      switchCompany();
-      await vi.waitFor(() => expect(studio().contextId).toBe('b'));
-      expect(studio().markdown).toBe('');
-      expect(select.value).toBe('b');
-      expect(confirm).toHaveBeenCalledTimes(2);
-      expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
-    } finally {
-      confirm.mockRestore();
-    }
+    const switchCompany = () => {
+      select.value = 'b';
+      select.dispatchEvent(new Event('change'));
+      harness.detectChanges();
+      const prompt = confirmation();
+      expect(prompt.dialog.textContent).toContain('Discard unsaved company style guide edits and switch companies?');
+      return prompt;
+    };
+    const first = switchCompany();
+    first.cancel.click();
+    await harness.fixture.whenStable();
+    expect(select.value).toBe('a');
+    expect(TestBed.inject(Router).url).toBe('/post-recommendations?company=a');
+    expect(studio().markdown).toBe('Unsaved edits');
+    const second = switchCompany();
+    expect(second.dialog).not.toBe(first.dialog);
+    second.confirm.click();
+    await vi.waitFor(() => expect(studio().contextId).toBe('b'));
+    expect(studio().markdown).toBe('');
+    expect(select.value).toBe('b');
+    expect(document.querySelector('misa-confirmation')).toBeNull();
+    expect(request.mock.calls.every(([method]) => method === 'GET')).toBe(true);
   });
 
   it('uses the selected company name on first save', async () => {

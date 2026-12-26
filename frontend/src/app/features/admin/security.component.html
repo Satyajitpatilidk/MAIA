@@ -21,13 +21,13 @@
     </div>
   </header>
   @if (!panel && error) {
-    <p class="bad" role="alert">{{ error }}</p>
+    <misa-request-state [error]="error" [retryable]="!!retryRead && !busy" (retry)="retryRead?.()" />
   }
   @if (notice) {
     <p role="status">{{ notice }}</p>
   }
   @if (busy && !panel) {
-    <p role="status">Loading…</p>
+    <misa-request-state loading="Loading…" />
   }
   @if (personal) {
     <details>
@@ -143,43 +143,43 @@
       </button>
     </form>
     <div class="scroll" role="region" aria-label="Accounts" tabindex="0">
-      <table>
-        <thead>
-          <tr>
-            <th>Account</th>
-            <th>Role</th>
-            <th>Access</th>
+      <table role="table" class="misa-card-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Account</th>
+            <th role="columnheader" scope="col">Role</th>
+            <th role="columnheader" scope="col">Access</th>
             @if (!simple) {
-              <th>Password</th>
+              <th role="columnheader" scope="col">Password</th>
               @if (detailed) {
-                <th>Last login</th>
-                <th>Sessions</th>
+                <th role="columnheader" scope="col">Last login</th>
+                <th role="columnheader" scope="col">Sessions</th>
               }
-              <th class="review">Details</th>
+              <th role="columnheader" scope="col" class="review">Details</th>
             }
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (u of result.items; track u.id) {
-            <tr>
-              <td>
+            <tr role="row">
+              <td role="cell" data-label="Account">
                 <b>{{ u.username }}</b><small>{{ u.login_id }}</small>
               </td>
-              <td>{{ u.user_role }}</td>
-              <td>
+              <td role="cell" data-label="Role">{{ u.user_role }}</td>
+              <td role="cell" data-label="Access">
                 <span [attr.data-kind]="u.access">{{
                   u.access || (u.is_active ? 'Active' : 'Inactive')
                 }}</span>
               </td>
               @if (!simple) {
-                <td>
+                <td role="cell" data-label="Password">
                   <span [attr.data-kind]="u.status">{{ u.status }}</span>
                 </td>
                 @if (detailed) {
-                  <td>{{ (u.last_login | date: 'medium') || 'No record' }}</td>
-                  <td>{{ u.sessions }}</td>
+                  <td role="cell" data-label="Last login">{{ (u.last_login | date: 'medium') || 'No record' }}</td>
+                  <td role="cell" data-label="Sessions">{{ u.sessions }}</td>
                 }
-                <td class="review">
+                <td role="cell" data-label="Details" class="review">
                   <button
                     [disabled]="busy"
                     [attr.aria-label]="'Review ' + u.login_id"
@@ -191,9 +191,11 @@
               }
             </tr>
           } @empty {
-            <tr>
-              <td colspan="7">{{ busy ? 'Loading accounts…' : 'No matching accounts' }}</td>
-            </tr>
+            @if (!busy && !error) {
+              <tr role="row">
+                <td role="cell" colspan="7"><misa-request-state empty="No matching accounts" /></td>
+              </tr>
+            }
           }
         </tbody>
       </table>
@@ -242,7 +244,7 @@
       >
     </article>
   } @empty {
-    <p>No recorded events on this page.</p>
+    @if (!busy && !error) { <misa-request-state empty="No recorded events on this page." /> }
   }
   <div class="line">
     <button [disabled]="eventPage === 1 || busy" (click)="history(-1)">Previous</button> Page
@@ -263,7 +265,7 @@
       }
     </article>
   } @empty {
-    <p>No active sessions.</p>
+    @if (!busy && !error) { <misa-request-state empty="No active sessions." /> }
   }
   @if (
     sessions.length && (personal || (can('revoke_sessions') && user.user_role !== 'SUPER_ADMIN'))

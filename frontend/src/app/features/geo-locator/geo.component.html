@@ -1,3 +1,4 @@
+<misa-request-state [loading]="settingsLoading ? 'Loading settings…' : ''" [error]="settingsError" [retryable]="true" (retry)="loadSettings()" />
 <header class="row between">
   <div>
     <small class="kicker">VISITOR INTELLIGENCE</small>
@@ -32,9 +33,7 @@
   <p class="page-message" role="status">Loading {{ activeList }}…</p>
 }
 @if (view !== 1 && pageError[activeList]) {
-  <div class="error page-message" role="alert">
-    {{ pageError[activeList] }} <button (click)="retry[activeList]?.()">Retry</button>
-  </div>
+  <misa-request-state [error]="pageError[activeList]" [retryable]="!!retry[activeList]" (retry)="retry[activeList]?.()" />
 }
 @if (view === 0) {
   <section class="card">
@@ -243,7 +242,7 @@
         </div>
       </div>
       @if (r.error) {
-        <p class="error" role="alert">{{ r.error }}</p>
+        <p class="error" role="alert">This lookup could not be completed.</p>
       }
       @if (r.counts?.unique != null) {
         <div class="grid metrics">
@@ -341,12 +340,12 @@
             role="region"
             aria-label="Geographic results"
           >
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" class="ordinal">No.</th>
+            <table role="table" class="misa-card-table sortable">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col" class="ordinal">No.</th>
                   @for (col of columns; track col[0]) {
-                    <th
+                    <th role="columnheader" scope="col"
                       [attr.aria-sort]="
                         sort === col[0] ? (desc ? 'descending' : 'ascending') : null
                       "
@@ -356,37 +355,37 @@
                       </button>
                     </th>
                   }
-                  <th>Actions</th>
+                  <th role="columnheader" scope="col">Actions</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody role="rowgroup">
                 @for (row of r.results; track row.id) {
-                  <tr (click)="details(row)">
-                    <td class="ordinal">{{ pages.results.offset + $index + 1 | number }}</td>
-                    <td>
+                  <tr role="row" (click)="details(row)">
+                    <td role="cell" data-label="No." class="ordinal">{{ pages.results.offset + $index + 1 | number }}</td>
+                    <td role="cell" [attr.data-label]="columns[0][1]">
                       <button class="link" (click)="$event.stopPropagation(); details(row)">
                         {{ row.ip }}
                       </button>
                     </td>
-                    <td>{{ flag(row.country) }} {{ row.country || '—' }}</td>
-                    <td>{{ row.region || '—' }}</td>
-                    <td>{{ row.city || '—' }}</td>
-                    <td>{{ row.visit_count || '—' }}</td>
-                    <td>
+                    <td role="cell" [attr.data-label]="columns[1][1]">{{ flag(row.country) }} {{ row.country || '—' }}</td>
+                    <td role="cell" [attr.data-label]="columns[2][1]">{{ row.region || '—' }}</td>
+                    <td role="cell" [attr.data-label]="columns[3][1]">{{ row.city || '—' }}</td>
+                    <td role="cell" [attr.data-label]="columns[4][1]">{{ row.visit_count || '—' }}</td>
+                    <td role="cell" [attr.data-label]="columns[5][1]">
                       <span class="badge" [style.--tone]="badges[row.confidence]?.color">{{
                         badges[row.confidence]?.label || row.confidence
                       }}</span>
                     </td>
-                    <td>
+                    <td role="cell" [attr.data-label]="columns[6][1]">
                       <span class="badge" [style.--tone]="badges[row.status]?.color">{{
                         badges[row.status]?.label || row.status
                       }}</span>
                     </td>
-                    <td><button (click)="$event.stopPropagation(); copy(row.ip)">Copy</button></td>
+                    <td role="cell" data-label="Actions"><button (click)="$event.stopPropagation(); copy(row.ip)">Copy</button></td>
                   </tr>
                 } @empty {
-                  <tr>
-                    <td colspan="9">
+                  <tr role="row">
+                    <td role="cell" colspan="9">
                       No matching public addresses. Review the input issues or change your filters.
                     </td>
                   </tr>

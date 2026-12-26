@@ -84,7 +84,7 @@ select {
   color: inherit;
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
-  border-radius: 10px;
+  border-radius: var(--misa-radius-control);
   min-height: 44px;
   padding: 8px 14px;
 }
@@ -113,13 +113,13 @@ button:disabled,
 .bar div {
   grid-column: 1/-1;
   background: var(--misa-surface-muted);
-  border-radius: 6px;
+  border-radius: var(--misa-radius-inset);
 }
 .bar i {
   display: block;
   height: 7px;
   min-width: 2px;
-  border-radius: 6px;
+  border-radius: var(--misa-radius-inset);
   background: var(--tone, var(--geo-blue));
 }
 .bar b {
@@ -159,7 +159,7 @@ th {
 }
 .badge {
   display: inline-block;
-  border-radius: 18px;
+  border-radius: var(--misa-radius-pill);
   padding: 5px 10px;
   background: color-mix(in srgb, currentColor 8%, transparent);
   font-weight: 600;
@@ -195,7 +195,7 @@ th {
 }
 .segments {
   height: 12px;
-  border-radius: 5px;
+  border-radius: var(--misa-radius-inset);
   overflow: hidden;
 }
 .legend {

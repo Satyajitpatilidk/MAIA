@@ -1,3 +1,6 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { DestroyRef } from '@angular/core';
+import { requestMessage } from '../../core/request-message';
 import { ChangeDetectorRef, Component, inject, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -9,7 +12,7 @@ type Company = { id: string; name: string };
 
 @Component({
   standalone: true,
-  imports: [FormsModule, RouterLink, PostRecommendationsComponent],
+  imports: [RequestStateComponent, FormsModule, RouterLink, PostRecommendationsComponent],
   styles: [`
     :host { display:block; color:var(--misa-text); overflow-wrap:anywhere; }
     .bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; }
@@ -48,9 +51,9 @@ type Company = { id: string; name: string };
       }
     </div>
     @if (loading) {
-      <p role="status">Loading companies…</p>
+      <misa-request-state loading="Loading companies…" />
     } @else if (error) {
-      <p role="alert">{{ error }}</p>
+      <misa-request-state [error]="error" [retryable]="true" (retry)="loadCompanies()" />
     } @else if (!companies.length) {
       <section>
         <h2>Start with a company</h2>
@@ -67,6 +70,7 @@ type Company = { id: string; name: string };
 })
 export class PostsPageComponent {
   private approvedSwitch?: string;
+  private navigationVersion = 0;
   private readonly recommendations = viewChild(PostRecommendationsComponent);
   private readonly route = inject(ActivatedRoute);
   private router = inject(Router);
@@ -77,17 +81,25 @@ export class PostsPageComponent {
   loading = true;
   error = '';
 
+  private readonly api = inject(ApiService);
+  private readonly destroy = inject(DestroyRef);
   constructor() {
     // Resolve bookmarks and browser navigation only against the signed-in user's companies.
     this.route.queryParamMap.pipe(takeUntilDestroyed())
-      .subscribe((params) => {
+      .subscribe(async (params) => {
+        const version = ++this.navigationVersion;
         const requested = params.get('company');
         const next = requested || this.companies[0]?.id;
         const current = this.selected[0]?.id;
         // History navigation can change the company without touching the selector.
         const confirmed = next === this.approvedSwitch;
         this.approvedSwitch = undefined;
-        if (!confirmed && current && current !== next && this.recommendations()?.confirmCompanySwitch() === false) {
+        const prompt = !confirmed && current && current !== next
+          ? this.recommendations()?.confirmCompanySwitch(() => this.switchContext(next))
+          : undefined;
+        const accepted = prompt ? await prompt : true;
+        if (this.destroy.destroyed || version !== this.navigationVersion) return;
+        if (!accepted) {
           void this.router.navigate([], {
             relativeTo: this.route,
             queryParams: { company: this.requested },
@@ -99,18 +111,23 @@ export class PostsPageComponent {
         this.requested = requested;
         this.select();
       });
-    inject(ApiService)
-      .listContexts()
-      .pipe(takeUntilDestroyed())
+    this.loadCompanies();
+  }
+
+  loadCompanies() {
+    this.error = '';
+    this.loading = true;
+    this.api.listContexts()
+      .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (rows) => {
           this.loading = false;
           this.companies = rows;
           this.select();
         },
-        error: () => {
+        error: (error) => {
           this.loading = false;
-          this.error = 'Unable to load Company Contexts. Check access and reload.';
+          this.error = requestMessage(error, 'Unable to load Company Contexts.');
           this.cd.markForCheck();
         },
       });
@@ -122,11 +139,17 @@ export class PostsPageComponent {
       : this.companies.slice(0, 1);
     this.cd.markForCheck();
   }
-  change(company: string, control?: HTMLSelectElement) {
+  private switchContext(target?: string) {
+    return [this.navigationVersion, this.selected[0]?.id, this.companies.find(c => c.id === target)];
+  }
+
+  async change(company: string, control?: HTMLSelectElement) {
     if (this.selected[0]?.id === company) return;
-    if (this.recommendations()?.confirmCompanySwitch() === false) {
+    const prompt = this.recommendations()?.confirmCompanySwitch(() => this.switchContext(company));
+    if (prompt) {
       if (control) control.value = this.selected[0]?.id ?? '';
-      return;
+      if (!await prompt) return;
+      if (control) control.value = company;
     }
     this.approvedSwitch = company;
     this.router.navigate(['/post-recommendations'], { queryParams: { company } });

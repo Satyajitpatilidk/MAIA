@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import {
@@ -72,7 +74,7 @@ type Report = {
 @Component({
   selector: 'app-geo-traffic',
   standalone: true,
-  imports: [
+  imports: [RequestStateComponent,
     FormsModule,
     DecimalPipe,
     DatePipe,
@@ -165,10 +167,10 @@ export class TrafficComponent implements OnChanges, OnDestroy {
           .sort()
           .map((value) => ({ label: value, value })),
       ];
-    } catch {
+    } catch (e) {
       if (this.version === version) {
         this.report = undefined;
-        this.error = 'Traffic could not be loaded. Try again.';
+        this.error = requestMessage(e, 'Traffic could not be loaded. Try again.');
       }
     } finally {
       if (this.version === version) {

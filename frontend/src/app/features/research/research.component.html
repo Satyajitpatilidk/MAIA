@@ -12,11 +12,13 @@
 </section>
 
 @if (error) {
-  <div class="misa-banner error" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="retryLoad()" />
 }
 
 @if (loading) {
-  <section class="misa-glass loading-card" aria-live="polite">Loading private research data…</section>
+  <misa-request-state loading="Loading research…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
 } @else if (!job) {
       @if (options.discovery_provider; as discovery) {
         <section class="misa-banner discovery-note" [class.mock-banner]="discovery.is_simulated_default">
@@ -314,7 +316,7 @@
             @if (task.status === 'COMPLETED') {
               <app-reddit-preview [job]="job.id" [iteration]="iteration.id" />
             } @else {
-              <p role="status">{{ task.error_message || (task.status === 'RUNNING' ? 'Searching discussions...' : task.status) }}</p>
+              <p role="status">{{ task.error_message ? 'The search failed.' : (task.status === 'RUNNING' ? 'Searching discussions...' : task.status) }}</p>
             }
           }
         }
@@ -351,7 +353,7 @@
                 @if (task.approval_required) { <span>User approval required</span> }
                 @if (task.retry_count) { <span>Retries: {{ task.retry_count }}</span> }
               </div>
-              @if (task.error_message) { <p class="task-error">{{ task.error_message }}</p> }
+              @if (task.error_message) { <p class="task-error">This task could not finish.</p> }
               <div class="task-actions">
                 @if (job.status === 'WAITING_APPROVAL' && task.status === 'WAITING_APPROVAL' && currentIteration.id === job.current_iteration_detail?.id) {
                   <button [class.misa-permission-hidden]="workspaceAccess.denied('research:approve')" class="misa-primary misa-small" type="button" [disabled]="busy" (click)="approveTask(task.id, true)">Approve task</button>

@@ -16,7 +16,7 @@
   <div class="misa-banner info" role="status">{{ notice }}</div>
 }
 @if (error) {
-  <div class="misa-banner error" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadDirectory()" />
 }
 
 <section class="misa-glass filter-bar">
@@ -105,9 +105,9 @@
 </section>
 
 @if (loading) {
-  <div class="misa-glass empty-box">
-    <p class="misa-muted">Loading approved competitors…</p>
-  </div>
+  <misa-request-state loading="Loading competitors…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
 } @else if (!items.length && hasFilters && !error) {
   <div class="misa-glass empty-box" role="status">
     <h2>No competitors match these filters</h2>
@@ -128,25 +128,25 @@
 } @else {
   @if (viewMode === 'table') {
     <div class="misa-table-wrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Competitor</th>
-            <th>Classification</th>
-            <th>Geographic Tier</th>
-            <th>Website</th>
-            <th>Location</th>
-            <th>Industry</th>
-            <th>Product overlap</th>
-            <th>Added</th>
-            <th>Last Researched</th>
-            <th>Actions</th>
+      <table role="table" class="misa-card-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Competitor</th>
+            <th role="columnheader" scope="col">Classification</th>
+            <th role="columnheader" scope="col">Geographic Tier</th>
+            <th role="columnheader" scope="col">Website</th>
+            <th role="columnheader" scope="col">Location</th>
+            <th role="columnheader" scope="col">Industry</th>
+            <th role="columnheader" scope="col">Product overlap</th>
+            <th role="columnheader" scope="col">Added</th>
+            <th role="columnheader" scope="col">Last Researched</th>
+            <th role="columnheader" scope="col">Actions</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (item of items; track item.id) {
-            <tr>
-              <td>
+            <tr role="row">
+              <td role="cell" data-label="Competitor">
                 <div class="name-cell">
                   <button class="name-link" [title]="item.name" type="button" (click)="openProfile(item.id)">{{ displayName(item) }}</button>
                   @if (item.is_simulated) {
@@ -155,37 +155,37 @@
                 </div>
                 <div class="misa-muted">{{ contextName(item.company_context_id) }}</div>
               </td>
-              <td>
+              <td role="cell" data-label="Classification">
                 <span class="misa-pill" [ngClass]="classificationClass(item.classification)">
                   {{ item.classification || 'UNCLASSIFIED' }}
                 </span>
               </td>
-              <td>{{ item.geographic_tier || '—' }}</td>
-              <td>
+              <td role="cell" data-label="Geographic Tier">{{ item.geographic_tier || '—' }}</td>
+              <td role="cell" data-label="Website">
                 @if (item.website) {
                   <a class="ext-link" [href]="item.website" target="_blank" rel="noreferrer">{{ item.website }}</a>
                 } @else {
                   <span class="misa-muted">—</span>
                 }
               </td>
-              <td>{{ formatLocation(item.location) }}</td>
-              <td>{{ item.industry || '—' }}</td>
-              <td>
+              <td role="cell" data-label="Location">{{ formatLocation(item.location) }}</td>
+              <td role="cell" data-label="Industry">{{ item.industry || '—' }}</td>
+              <td role="cell" data-label="Product overlap">
                 @for (name of item.product_service_overlap || []; track name) {
                   <span class="misa-pill product-pill">{{ name }}</span>
                 } @empty {
                   <span class="misa-muted">—</span>
                 }
               </td>
-              <td>{{ item.created_at | date: 'mediumDate' }}</td>
-              <td>
+              <td role="cell" data-label="Added">{{ item.created_at | date: 'mediumDate' }}</td>
+              <td role="cell" data-label="Last Researched">
                 @if (item.last_researched_at) {
                   {{ item.last_researched_at | date: 'mediumDate' }}
                 } @else {
                   <span class="misa-muted">Not yet researched</span>
                 }
               </td>
-              <td class="actions-cell">
+              <td role="cell" data-label="Actions" class="actions-cell">
                 <div class="primary-actions">
                   <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-quiet misa-small" type="button" (click)="openEditModal(item)">Edit</button>
                   <button class="misa-primary misa-small" type="button" (click)="openProfile(item.id)">Profile →</button>

@@ -48,4 +48,4 @@
 
 .post-list, .controls, .post, .objective, .facts > div { min-width: 0; overflow-wrap: anywhere; }
 .controls > *, .objective textarea { max-width: 100%; }
-.post { border: 1px solid var(--misa-border); border-radius: 12px; }
+.post { border: 1px solid var(--misa-border); border-radius: var(--misa-radius-panel); }

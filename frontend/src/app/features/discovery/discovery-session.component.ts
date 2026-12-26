@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
@@ -11,7 +13,7 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-discovery-session',
   standalone: true,
-  imports: [DialogDirective, CommonModule, FormsModule, RouterLink],
+  imports: [RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './discovery-session.component.html',
   styleUrl: './discovery-session.component.scss',
 })
@@ -25,6 +27,7 @@ export class DiscoverySessionComponent implements OnInit {
   loading = true;
   running = false;
   saving = false;
+  loadFailed = false;
   error = '';
   notice = '';
 
@@ -55,6 +58,7 @@ export class DiscoverySessionComponent implements OnInit {
   }
 
   loadSession(): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     this.api.getDiscoverySession(this.sessionId).subscribe({
@@ -66,6 +70,7 @@ export class DiscoverySessionComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(err);
         this.cdr.detectChanges();
       },
@@ -235,6 +240,6 @@ export class DiscoverySessionComponent implements OnInit {
   }
 
   private readError(err: any): string {
-    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+    return requestMessage(err);
   }
 }

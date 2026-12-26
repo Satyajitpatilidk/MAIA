@@ -1,10 +1,10 @@
 section,
 dialog {
-  border: 1px solid var(--misa-border, #d7dbe8);
+  border: 1px solid var(--misa-border);
   padding: 18px;
-  border-radius: 16px;
-  background: var(--misa-surface, #fff);
-  color: var(--misa-text, #242440);
+  border-radius: var(--misa-radius-card);
+  background: var(--misa-surface);
+  color: var(--misa-text);
   font-size: 14px;
   overflow-wrap: anywhere;
 }
@@ -23,7 +23,7 @@ h2 {
   font-size: 20px;
 }
 p {
-  color: var(--misa-text-secondary, #51536a);
+  color: var(--misa-text-secondary);
   line-height: 1.55;
 }
 .rules {
@@ -32,7 +32,7 @@ p {
   padding: 5px;
 }
 article {
-  border-bottom: 1px solid var(--misa-border, #ddd);
+  border-bottom: 1px solid var(--misa-border);
   padding: 10px 0;
 }
 span {
@@ -40,14 +40,14 @@ span {
 }
 small {
   margin-left: 8px;
-  color: var(--misa-accent-text, #5237aa);
+  color: var(--misa-accent-text);
 }
 strong,
 [role='alert'] {
-  color: #ae2837;
+  color: var(--misa-bad-text);
 }
 .ok {
-  color: #13704f;
+  color: var(--misa-ok-text);
 }
 .tools {
   justify-content: flex-start;
@@ -67,13 +67,13 @@ textarea {
   max-width: 100%;
   min-width: 0;
   padding: 9px;
-  border-radius: 8px;
-  border: 1px solid #c9c9d8;
+  border-radius: var(--misa-radius-control);
+  border: 1px solid var(--misa-border);
 }
 button {
-  background: #f2f0fc;
+  background: var(--misa-accent-bg);
   border: 0;
-  color: #443581;
+  color: var(--misa-accent-text);
   cursor: pointer;
   margin: 2px;
   font-weight: 600;
@@ -81,21 +81,21 @@ button {
 button:hover:enabled,
 button[aria-pressed='true'],
 button[type='submit'] {
-  color: white;
-  background: #5444b8;
+  color: var(--misa-on-primary);
+  background: var(--misa-primary-fill);
 }
 button:disabled {
   cursor: default;
 }
 :focus-visible {
-  outline: 3px solid #7055dd;
+  outline: 3px solid var(--misa-accent-text);
   outline-offset: 2px;
 }
 dialog {
   width: min(410px, 85vw);
 }
 dialog::backdrop {
-  background: #12112b73;
+  background: var(--misa-backdrop);
 }
 footer {
   justify-content: flex-end;
@@ -109,8 +109,8 @@ footer {
 }
 .metrics div,
 .module {
-  border: 1px solid var(--misa-border, #d7dbe8);
-  border-radius: 12px;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-panel);
   padding: 12px;
 }
 .metrics b {
@@ -135,25 +135,25 @@ summary {
 [data-risk] {
   display: inline-block;
   padding: 3px 6px;
-  border-radius: 6px;
-  background: #eeeafb;
+  border-radius: var(--misa-radius-inset);
+  background: var(--misa-accent-bg);
 }
 [data-risk='Critical'] {
-  background: #ffe2e5;
-  color: #941d36;
+  background: var(--misa-bad-bg);
+  color: var(--misa-bad-text);
 }
 [data-risk='High'],
 .warning {
-  background: #fff0d9;
-  color: #86460e;
+  background: var(--misa-warn-bg);
+  color: var(--misa-warn-text);
 }
 [data-risk='Low'] {
-  background: #ddf6ea;
-  color: #16593f;
+  background: var(--misa-ok-bg);
+  color: var(--misa-ok-text);
 }
 .warning {
   padding: 10px;
-  border-radius: 8px;
+  border-radius: var(--misa-radius-control);
 }
 .effects {
   max-height: 20vh;

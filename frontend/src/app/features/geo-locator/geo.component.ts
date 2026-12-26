@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import {
@@ -42,7 +45,7 @@ function initialPage(section: Section) {
 @Component({
   selector: 'app-geo',
   standalone: true,
-  imports: [
+  imports: [RequestStateComponent,
     TrafficComponent,
     CountedFilterComponent,
     PaginationComponent,
@@ -55,6 +58,7 @@ function initialPage(section: Section) {
   styleUrl: './geo.component.scss',
 })
 export class GeoComponent implements OnInit, OnDestroy {
+  private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
@@ -208,10 +212,7 @@ export class GeoComponent implements OnInit, OnDestroy {
       if (!this.destroyed && version === this.versions[section]) apply(data);
     } catch (e: any) {
       if (this.destroyed || version !== this.versions[section]) return;
-      this.pageError[section] =
-        typeof e.error?.detail === 'string'
-          ? e.error.detail
-          : 'Could not load this page. Please try again.';
+      this.pageError[section] = requestMessage(e, 'Could not load this page. Please try again.');
       this.retry[section] = retry;
     } finally {
       if (version === this.versions[section]) {
@@ -299,15 +300,28 @@ export class GeoComponent implements OnInit, OnDestroy {
       return 'Unavailable';
     }
   }
-  async ngOnInit() {
+  settingsLoading = false;
+  settingsError = '';
+  async ngOnInit() { await this.loadSettings(); }
+
+  async loadSettings() {
+    if (this.settingsLoading) return;
+    this.settingsLoading = true;
+    this.settingsError = '';
     await this.safe(async () => {
       this.cfg = await this.call('GET', '/settings');
     });
+    this.settingsError = this.error;
+    this.error = '';
     try {
       this.companies = await firstValueFrom(this.api.listContexts());
       this.refresh();
-    } catch {
+    } catch (e) {
       this.companies = [];
+      this.settingsError ||= requestMessage(e, 'Companies could not be loaded.');
+    } finally {
+      this.settingsLoading = false;
+      this.refresh();
     }
   }
   ngOnDestroy() {
@@ -327,15 +341,7 @@ export class GeoComponent implements OnInit, OnDestroy {
     try {
       await fn();
     } catch (e: any) {
-      const msg = e.error?.detail;
-      this.error =
-        typeof msg === 'string'
-          ? msg
-          : Array.isArray(msg)
-            ? msg.map((x) => x.msg).join('. ')
-            : e.status === 403
-              ? 'Permission required.'
-              : e.message || 'Request failed. Please try again.';
+      this.error = requestMessage(e);
     } finally {
       this.refresh();
     }
@@ -516,7 +522,9 @@ export class GeoComponent implements OnInit, OnDestroy {
     });
   }
   async erase(r: any) {
-    if (!confirm('Permanently delete this run and its visit data?')) return;
+    if (!await this.requestConfirmation('Permanently delete this run and its visit data?', () => [
+      this.company, this.view, this.run?.id, r.id, this.history.includes(r), JSON.stringify(r),
+    ])) return;
     await this.safe(async () => {
       await this.call('DELETE', '/runs/' + r.id);
       if (this.run?.id === r.id) {
@@ -579,13 +587,15 @@ export class GeoComponent implements OnInit, OnDestroy {
     });
   }
   async save() {
+    if (
+      (this.wide || this.overlaps) &&
+      !await this.requestConfirmation('This correction may affect several networks. Save it for future runs?', () => [
+        this.company, this.view, this.panel.nativeElement.open, this.draft,
+        JSON.stringify(this.draft), JSON.stringify(this.networks),
+      ])
+    ) return;
     await this.safe(async () => {
       const { id, ...body } = this.draft;
-      if (
-        (this.wide || this.overlaps) &&
-        !confirm('This correction may affect several networks. Save it for future runs?')
-      )
-        return;
       await this.call(id ? 'PATCH' : 'POST', id ? '/overrides/' + id : '/overrides', body);
       this.panel.nativeElement.close();
       await this.loadRules();
@@ -593,7 +603,9 @@ export class GeoComponent implements OnInit, OnDestroy {
     });
   }
   async removeRule(id: string) {
-    if (confirm('Remove this correction for future runs?'))
+    if (await this.requestConfirmation('Remove this correction for future runs?', () => [
+      this.company, this.view, JSON.stringify(this.rules.find(rule => rule.id === id)),
+    ]))
       await this.safe(async () => {
         await this.call('DELETE', '/overrides/' + id);
         await this.loadRules();

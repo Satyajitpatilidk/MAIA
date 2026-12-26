@@ -1,3 +1,6 @@
+import { CommandPaletteComponent } from './shared/command-palette.component';
+import { RequestStateComponent } from './shared/request-state.component';
+import { requestMessage } from './core/request-message';
 import { WorkspaceAccess } from './core/workspace-access';
 import { DialogDirective } from './shared/dialog.directive';
 import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, HostListener, inject, ViewChild } from '@angular/core';
@@ -11,7 +14,7 @@ import { ThemeMode } from './core/api.service';
 
 type Row = any;
 @Component({
-  selector: 'app-root', standalone: true, imports: [DialogDirective, CommonModule, FormsModule, RouterOutlet],
+  selector: 'app-root', standalone: true, imports: [CommandPaletteComponent, RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterOutlet],
   templateUrl: './app.html', styleUrls: ['./app.scss', './company-contexts.scss']
 })
 export class App implements AfterViewChecked {
@@ -61,6 +64,22 @@ export class App implements AfterViewChecked {
   @ViewChild('closeDrawer') private closeDrawer?: ElementRef<HTMLButtonElement>;
   @ViewChild('sidebar') private sidebar?: ElementRef<HTMLElement>;
 
+  paletteOpen = false;
+
+  @HostListener('document:keydown', ['$event'])
+  jumpShortcut(event: KeyboardEvent) {
+    if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'k' || !this.sidebar) return;
+    event.preventDefault();
+    if (!event.repeat) this.openPalette();
+  }
+
+  openPalette() {
+    if (this.paletteOpen || document.querySelector('dialog[open], [role="dialog"]:not([hidden])')) return;
+    this.accountOpen = this.notificationOpen = false;
+    if (this.mobileNavOpen) this.closeNavigation();
+    this.paletteOpen = true;
+  }
+
   openNavigation() {
     this.accountOpen = this.notificationOpen = false;
     this.mobileNavOpen = true;
@@ -105,6 +124,8 @@ export class App implements AfterViewChecked {
     }
     sessionStorage.removeItem('misa_session_ended');
     this.applyTheme(this.theme);
+    document.documentElement.dataset['light']=this.lightStyle;
+    document.documentElement.dataset['dark']=this.darkStyle;
     this.syncSectionFromUrl(this.router?.url || '/company-contexts');
     this.router?.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((ev)=>{
       this.syncSectionFromUrl(ev.urlAfterRedirects);
@@ -152,6 +173,22 @@ export class App implements AfterViewChecked {
       document.documentElement.setAttribute('data-theme', mode);
     }
   }
+  lightStyle = localStorage.getItem('misa_light_style') || 'classic';
+  darkStyle = localStorage.getItem('misa_dark_style') || 'midnight';
+  // Saved in this browser only, so the profile API's theme values stay unchanged.
+  setStyle(mode: 'light' | 'dark', style: string) {
+    if (mode === 'light') this.lightStyle = style; else this.darkStyle = style;
+    localStorage.setItem(`misa_${mode}_style`, style);
+    document.documentElement.dataset[mode] = style;
+  }
+
+  go(event: MouseEvent, section: Parameters<App['navigateTo']>[0]) {
+    // Let the browser handle open-in-new-tab clicks.
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    this.navigateTo(section);
+  }
+
   navigateTo(section: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile'){
     this.activeSection = section;
     this.closeNavigation();
@@ -218,7 +255,7 @@ export class App implements AfterViewChecked {
   headers(){ return new HttpHeaders({Authorization:`Bearer ${this.token}`}); }
   call(method:string,path:string,body?:any,query=''){ return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}); }
   msg(text:string){ this.notice=text; this.changeDetector.detectChanges(); setTimeout(()=>{this.notice='';this.changeDetector.detectChanges();},3500); }
-  fail(e:any){ this.error=e?.status===0 ? 'Could not connect to MISA. Check the API and database connection, then retry.' : e?.error?.detail?.message || e?.error?.detail || e?.message || 'Request failed'; this.changeDetector.detectChanges(); }
+  fail(e: any) { this.error = requestMessage(e); this.changeDetector.detectChanges(); }
   setupToken='';
   setupName='';
   setupPassword='';
@@ -243,11 +280,11 @@ export class App implements AfterViewChecked {
     this.busy=true;
     this.http.post(this.api+'/auth/password-setup',{setup_token:this.setupToken,password:this.setupPassword,confirmation:this.confirmPassword}).subscribe({
       next:()=>{this.busy=false;this.clearSetup();this.signInMessage='Password saved. Sign in with your personal password.';this.changeDetector.markForCheck();},
-      error:e=>{this.busy=false;if(e.status===401)this.clearSetup();this.error=e.error?.detail||'Unable to save your password.';this.changeDetector.markForCheck();}
+      error:e=>{this.busy=false;if(e.status===401)this.clearSetup();this.error=requestMessage(e, 'Unable to save your password.');this.changeDetector.markForCheck();}
     });
   }
   login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;this.busy=false;this.changeDetector.markForCheck();return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
-  logout(){if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+  logout(){this.paletteOpen=false;if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
   readonly companySections = [
     'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
     'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'
@@ -260,7 +297,7 @@ export class App implements AfterViewChecked {
   };
   growthSection = 'growth_target';
   loadingCompanies = false;
-  libraryError = false;
+  libraryMessage = '';
   overviewError = false;
   private libraryRequest = 0;
   private detailRequest = 0;
@@ -269,7 +306,7 @@ export class App implements AfterViewChecked {
     const request = ++this.libraryRequest;
     const detailAtStart = this.detailRequest;
     this.loadingCompanies = true;
-    this.libraryError = false;
+    this.libraryMessage = '';
     const query = this.search ? '?search=' + encodeURIComponent(this.search) : '';
     this.workspaceRead('/company-contexts', query).subscribe({
       next: rows => {
@@ -291,8 +328,8 @@ export class App implements AfterViewChecked {
       error: e => {
         if (request !== this.libraryRequest) return;
         this.loadingCompanies = false;
-        this.libraryError = true;
-        this.fail(e);
+        this.libraryMessage = requestMessage(e, 'Companies could not be loaded.');
+        this.changeDetector.detectChanges();
       }
     });
   }

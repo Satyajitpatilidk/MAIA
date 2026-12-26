@@ -10,11 +10,11 @@
     @if (report.cohorts.length) {
       <p class="misa-muted">Each row covers posts of the same format published in the same calendar week. These are raw counts.</p>
       <div class="table-wrap">
-        <table>
-          <thead><tr><th scope="col">Format</th><th scope="col">Week of</th><th scope="col">Posts</th><th scope="col">Median likes</th><th scope="col">Median comments</th></tr></thead>
-          <tbody>
+        <table role="table" class="misa-card-table">
+          <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Format</th><th role="columnheader" scope="col">Week of</th><th role="columnheader" scope="col">Posts</th><th role="columnheader" scope="col">Median likes</th><th role="columnheader" scope="col">Median comments</th></tr></thead>
+          <tbody role="rowgroup">
             @for (group of report.cohorts; track group.format + group.week_start) {
-              <tr><td>{{ group.format }}</td><td>{{ group.week_start }}</td><td>{{ group.post_count }}</td><td>{{ group.median_likes | number }}</td><td>{{ group.median_comments | number }}</td></tr>
+              <tr role="row"><td role="cell" data-label="Format">{{ group.format }}</td><td role="cell" data-label="Week of">{{ group.week_start }}</td><td role="cell" data-label="Posts">{{ group.post_count }}</td><td role="cell" data-label="Median likes">{{ group.median_likes | number }}</td><td role="cell" data-label="Median comments">{{ group.median_comments | number }}</td></tr>
             }
           </tbody>
         </table>

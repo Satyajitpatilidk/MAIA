@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -17,11 +20,12 @@ import { PaginationComponent, PageRequest } from '../../shared/pagination/pagina
 @Component({
   selector: 'app-security',
   standalone: true,
-  imports: [CommonModule, FormsModule, PaginationComponent, DialogDirective],
+  imports: [RequestStateComponent, CommonModule, FormsModule, PaginationComponent, DialogDirective],
   templateUrl: './security.component.html',
   styleUrl: './security.component.scss',
 })
 export class SecurityComponent implements OnChanges, OnDestroy {
+  private readonly requestConfirmation = injectConfirmation();
   @Input() mode = 'users';
   @Input() role = '';
   @Input() canAudit = false;
@@ -187,7 +191,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     this.session = null;
     this.change = { current_password: '', password: '', confirmation: '' };
   }
-  close() {
+  async close() {
     if (this.busy) return;
     if (this.pending) {
       this.cancelVerification();
@@ -196,7 +200,9 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     if (
       this.issued &&
       !this.saved &&
-      !confirm('Close without saving? You will need to reissue the credentials.')
+      !await this.requestConfirmation('Close without saving? You will need to reissue the credentials.', () => [
+        this.panel, this.issued, this.issued?.id, this.user?.id, this.saved, this.busy, this.pending,
+      ])
     )
       return;
     this.cleanup();
@@ -206,9 +212,11 @@ export class SecurityComponent implements OnChanges, OnDestroy {
       this.refresh();
     }
   }
+  retryRead?: () => void;
   request(method: string, path: string, body: any, done: (data: any) => void, params?: any) {
     if (this.busy) return;
     this.background?.unsubscribe();
+    this.retryRead = undefined;
     this.error = '';
     this.busy = true;
     this.sub.add(
@@ -234,10 +242,8 @@ export class SecurityComponent implements OnChanges, OnDestroy {
             document.getElementById('admin-confirm-password')?.focus();
             return;
           }
-          this.error =
-            typeof e.error?.detail === 'string'
-              ? e.error.detail
-              : 'Request failed. Refresh before retrying.';
+          this.retryRead = method === 'GET' ? () => this.request(method, path, body, done, params) : undefined;
+          this.error = requestMessage(e, 'Request failed. Refresh before retrying.');
           this.cd.markForCheck();
         },
       }),
@@ -477,8 +483,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
                 };
                 this.cd.detectChanges();
                 document.getElementById('admin-confirm-password')?.focus();
-              } else if (typeof detail === 'string') this.error = detail;
-              else if (detail?.message) this.error = detail.message;
+              } else this.error = requestMessage({status: e.status, error: {detail}}, this.error);
             } catch {}
             this.cd.markForCheck();
           },

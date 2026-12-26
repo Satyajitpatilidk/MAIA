@@ -76,10 +76,10 @@ button[aria-expanded='true'] {
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 5px;
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   border: 1px solid var(--misa-border);
   background: var(--misa-surface);
-  box-shadow: 0 10px 30px #10133626;
+  box-shadow: 0 10px 30px var(--misa-shadow);
 }
 [role='listbox'].above {
   top: auto;
@@ -89,7 +89,7 @@ button[aria-expanded='true'] {
   padding: 7px;
   min-height: 44px;
   cursor: pointer;
-  border-radius: 8px;
+  border-radius: var(--misa-radius-control);
   gap: 7px;
 }
 [role='option']:hover {

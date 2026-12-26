@@ -1,0 +1,328 @@
+// Theme values are defined once. System follows the platform without JS listeners.
+@mixin palette($background, $surface, $muted, $text, $secondary, $line, $input,
+               $tint, $accent, $start, $end, $sidebar, $header, $stripe) {
+  --misa-bg: #{$background};
+  --misa-surface: #{$surface};
+  --misa-surface-muted: #{$muted};
+  --misa-surface-glass: color-mix(in srgb, var(--misa-surface) 94%, transparent);
+  --misa-toast-bg: var(--misa-surface);
+  --misa-text: #{$text};
+  --misa-text-secondary: #{$secondary};
+  --misa-border: #{$line};
+  --misa-input-bg: #{$input};
+  --misa-accent-bg: #{$tint};
+  --misa-accent-text: #{$accent};
+  --misa-focus: var(--misa-accent-text);
+  --misa-primary-fill: linear-gradient(100deg, #{$start}, #{$end});
+  --misa-brand-fill: var(--misa-primary-fill);
+  --misa-side: #{$sidebar};
+  --misa-heading-fill: linear-gradient(115deg, #{$header});
+  --misa-card-stripe: linear-gradient(90deg, #{$stripe});
+}
+
+:root {
+  color-scheme: light;
+  --misa-workspace: #0e7490;
+  --misa-linkedin-text: var(--misa-linkedin);
+  --misa-market: #6d44d6;
+  --misa-growth: #c02e6b;
+  --misa-library: #a04c07;
+  @include palette(
+    #faf9ff, #ffffff, #f1eefc, #241f3d, #575170,
+    #e6e1f7, #ffffff, #ede8ff, #5b36c9, #6a43d9, #a8327a,
+    linear-gradient(180deg,#f1edff,#fdf0f8),
+    (#ddd3ff,#fbd5ee 55%,#dbe4ff), (#7c3aed,#ec4899,#6366f1)
+  );
+}
+:root[data-light='sand'] {
+  @include palette(
+    #fffaf7, #ffffff, #fdefe7, #3a221c, #6e5047,
+    #f6ddd0, #ffffff, #ffe8dd, #a93a1c, #bd4424, #a8326a,
+    linear-gradient(180deg,#ffece2,#fff6e6),
+    (#ffd9c4,#ffe3a3 55%,#ffd3dc), (#f97316,#f59e0b,#f43f5e)
+  );
+}
+:root[data-light='mint'] {
+  @include palette(
+    #f5fcff, #ffffff, #e8f6fa, #0f2b36, #40606c,
+    #cfeaf2, #ffffff, #d9f5fb, #0b6b85, #0e7490, #4f46c8,
+    linear-gradient(180deg,#e0f8fc,#f1edff),
+    (#c5f3fa,#e9e4ff 55%,#ffe4ee), (#06b6d4,#8b5cf6,#f472b6)
+  );
+}
+
+@mixin night {
+  color-scheme: dark;
+  --misa-workspace: #67e8f9;
+  --misa-linkedin-text: #91caff;
+  --misa-market: #c4b5fd;
+  --misa-growth: #f9a8d4;
+  --misa-library: #fcd34d;
+  & {
+    @include palette(
+      #0f1220, #171b2d, #202539, #eceefa, #aeb4cc,
+      #2c324a, #121626, #25284f, #b7b9ff, #5753c9, #8b3a9e,
+      #12152a,
+      (#1e1b4b,#4c1d95 60%,#831843), (#818cf8,#c084fc,#f472b6)
+    );
+  }
+  &[data-dark='graphite'] {
+    @include palette(
+      #121314, #1b1d1f, #25282b, #edeef0, #adb1b8,
+      #33373c, #161819, #1c2c42, #9fc2f5, #2f65b5, #5a4bc4,
+      #17191b,
+      (#1f2328,color-mix(in srgb,#5a4bc4 16%,#2b333d),#2b333d), (#06b6d4,#8b5cf6,#f472b6)
+    );
+  }
+  &[data-dark='black'] {
+    @include palette(
+      #070708, #111113, #1b1b1f, #f0f0f2, #a9a9b3,
+      #27272d, #0b0b0d, #211c36, #c2b5fb, #6650c4, #9a3673,
+      #0c0c0e,
+      (#131118,color-mix(in srgb,#9a3673 16%,#221b39),#221b39), (#06b6d4,#8b5cf6,#f472b6)
+    );
+  }
+
+}
+
+:root[data-theme='dark'] { @include night; }
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] { @include night; }
+}
+
+app-root .sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  width: 252px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--misa-border) transparent;
+  background: var(--misa-side);
+  color: var(--misa-text);
+  border: 1px solid var(--misa-border);
+  padding: 20px 14px;
+
+  @media (min-width: 681px) {
+    inset: 12px auto 12px 12px;
+    width: 240px;
+    border-radius: 24px;
+    box-shadow: 0 8px 28px var(--misa-shadow);
+  }
+
+
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    padding: 0 8px;
+    flex: none;
+    b { display: block; font-size: 13px; }
+    small { display: block; color: var(--misa-text-secondary); margin-top: 4px; font-size: 12px; }
+  }
+  .close-drawer { display: none; }
+  .nav-groups { display: flex; flex-direction: column; flex: 1 0 auto; gap: 16px; padding-top: 22px; }
+  nav { display: grid; gap: 2px; }
+  nav:not(:has(.nav-item)) { display: none; }
+  h2 {
+    margin: 0 0 4px;
+    padding: 0 10px;
+    font-size: 12px;
+    letter-spacing: .11em;
+    color: var(--misa-text-secondary);
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 38px;
+    border: 0;
+    background: transparent;
+    color: var(--misa-text);
+    padding: 8px 10px;
+    border-radius: var(--misa-radius-control);
+    text-align: left;
+    font-size: 13px;
+    line-height: 1.35;
+    span { flex: 0 0 16px; text-align: center; }
+    &:hover { background: var(--misa-accent-bg); }
+    &.active { background: var(--misa-primary-fill); color: var(--misa-on-primary); font-weight: 600; }
+  }
+  .account-nav { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--misa-border); }
+
+  @media (max-width: 1000px) {
+    width: 193px;
+    padding-inline: 9px;
+    .nav-item { font-size: 12px; padding-inline: 8px; gap: 6px; }
+  }
+  @media (max-width: 680px) {
+    width: 100%;
+    padding: 12px 14px;
+    &:not(.open) {
+      position: relative;
+      .nav-groups { display: none; }
+    }
+    &.open {
+      z-index: 40;
+      height: 100dvh;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom));
+      .close-drawer {
+        display: block;
+        margin-left: auto;
+        width: 44px;
+        height: 44px;
+        background: var(--misa-surface);
+        border: 0;
+        border-radius: var(--misa-radius-control);
+        color: inherit;
+        font-size: 24px;
+      }
+    }
+    .brand { padding: 0; }
+    .nav-item { min-height: 44px; font-size: var(--misa-type-body); gap: 12px; }
+  }
+}
+
+app-root .content {
+  :is(header, div, section):has(> div > h1), header:has(> h1) {
+    background: var(--misa-heading-fill);
+    border: 1px solid var(--misa-border);
+    padding: clamp(16px, 3vw, 28px);
+    border-radius: var(--misa-radius-dialog);
+    color: var(--misa-text);
+    min-width: 0;
+    overflow-wrap: anywhere;
+
+    :is(h1, p, small, .eyebrow, .misa-eyebrow) { color: inherit; }
+  }
+
+  button:is(.primary, .quiet, .misa-primary, .misa-quiet) {
+    border-radius: var(--misa-radius-pill);
+    font-weight: 600;
+  }
+
+  :is(.context-card, .card, .misa-card, .panel) {
+    border-radius: var(--misa-radius-dialog);
+  }
+
+  :is(.context-card, .card, .misa-card) {
+    background: var(--misa-card-stripe) top / 100% 4px no-repeat, var(--misa-surface);
+    box-shadow: 0 4px 18px var(--misa-shadow);
+  }
+
+  .company-icon {
+    color: var(--misa-accent-text);
+    background: var(--misa-accent-bg);
+    border-radius: var(--misa-radius-card);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes misa-enter {
+    from { opacity: 0; translate: 0 6px; }
+  }
+  app-root .context-card { animation: misa-enter .3s ease-out backwards; }
+}
+
+app-root .top-actions .jump-open {
+  display: inline-flex;
+  gap: var(--misa-space-2);
+  align-items: center;
+  color: var(--misa-text-secondary);
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-control);
+  white-space: nowrap;
+  kbd { font: inherit; }
+  @media (max-width: 960px) {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+    span, kbd { display: none; }
+  }
+}
+
+.jump-status {
+  position: absolute;
+  top: 100%;
+  background: var(--misa-surface);
+  padding: var(--misa-space-2);
+}
+.jump-dialog {
+  width: min(520px, 92vw);
+  margin: 10dvh auto auto;
+  max-height: 80dvh;
+  padding: 0;
+  color: var(--misa-text);
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-card);
+  &::backdrop { background: var(--misa-backdrop); backdrop-filter: blur(3px); }
+  > div { padding: var(--misa-space-3); }
+  input {
+    width: 100%;
+    font-size: 1rem;
+    padding: var(--misa-space-3);
+    background: var(--misa-input-bg);
+    color: var(--misa-text);
+    border: 1px solid var(--misa-border);
+    border-radius: var(--misa-radius-control);
+  }
+  ul { list-style: none; margin: var(--misa-space-2) 0; padding: 4px; max-height: 48dvh; overflow: auto; }
+  li button {
+    width: 100%;
+    text-align: left;
+    padding: var(--misa-space-3);
+    border: 0;
+    border-radius: var(--misa-radius-control);
+    background: transparent;
+    color: inherit;
+    &:is(:hover, :focus-visible) {
+      background: var(--misa-accent-bg);
+      color: var(--misa-accent-text);
+    }
+  }
+}
+
+app-root .sidebar {
+  nav[aria-labelledby="nav-workspace"] { --misa-icon: var(--misa-workspace); }
+  nav[aria-labelledby="nav-market"] { --misa-icon: var(--misa-market); }
+  nav[aria-labelledby="nav-growth"] { --misa-icon: var(--misa-growth); }
+  nav[aria-labelledby="nav-library"] { --misa-icon: var(--misa-library); }
+
+  @each $page in company-contexts, chat, competitor-discovery, competitors, research, agents, geo-locator, opportunity-intelligence, post-recommendations, reports, files, admin, notifications, profile {
+    a[href="/#{$page}"] .nav-icon { mask-image: url('/icons/#{$page}.svg'); }
+  }
+
+  .nav-item .nav-icon {
+    height: 18px;
+    flex-basis: 18px;
+    background: currentColor;
+    mask-size: contain;
+    mask-repeat: no-repeat;
+    mask-position: center;
+  }
+
+  .nav-item:not(.active) .nav-icon { color: var(--misa-icon, var(--misa-accent-text)); }
+}
+
+// Keep the horizontal scroll container and the header together on long tables.
+// Below 681px the card layout controls both labels and sortable headers.
+@media (min-width: 681px) {
+  app-root .content :is(.table-wrap, .scroll, .misa-table-wrap):has(> table.misa-card-table) {
+    max-height: 70dvh;
+    overflow: auto;
+  }
+  app-root .content table.misa-card-table > thead th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--misa-surface);
+    &.review { z-index: 2; }
+  }
+}

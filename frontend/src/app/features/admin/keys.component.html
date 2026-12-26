@@ -9,8 +9,9 @@
     you switch back.
   </p>
   <p role="status" class="notice">{{ busy ? 'Working?' : message }}</p>
+  @if (busy && !selected) { <misa-request-state loading="Loading API keys…" /> }
   @if (error && !selected) {
-    <p role="alert">{{ error }}</p>
+    <misa-request-state [error]="error" [retryable]="loadFailed && !busy" (retry)="load()" />
   }
   @if (data; as info) {
     @if (!info.ready) {

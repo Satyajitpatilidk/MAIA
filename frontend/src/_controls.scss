@@ -1,0 +1,127 @@
+// Shared visual rules. Feature styles retain layout and compact/mobile overrides.
+:root {
+  --misa-radius-inset: 6px;
+  --misa-radius-panel: 12px;
+  --misa-radius-dialog: 20px;
+  --misa-control-height: 40px;
+  --misa-control-padding: 10px 12px;
+  --misa-on-primary: #fff;
+  --misa-backdrop: rgb(20 18 42 / 55%);
+  --misa-shadow: rgb(35 32 80 / 8%);
+  --misa-shadow-strong: rgb(20 18 42 / 22%);
+  --misa-brand-fill: linear-gradient(135deg, #7651de, #2862c8);
+  --misa-linkedin: #0a66c2;
+  --misa-instagram: linear-gradient(135deg, #6438b5, #b02d63);
+  --misa-reddit: #e56c40;
+}
+
+.misa-primary, .misa-quiet, .misa-danger,
+button.primary, label.primary.file-button, button.quiet, .switch-button,
+.agent-primary, .agent-select, .run-button,
+app-notifications button, app-profile button, app-admin-center .panel button:where(:not(app-policy *)) {
+  min-height: var(--misa-control-height);
+  padding: var(--misa-control-padding);
+  border: 0;
+  border-radius: var(--misa-radius-control);
+  font-size: var(--misa-type-small);
+  font-weight: 700;
+
+  &:disabled { opacity: .55; cursor: not-allowed; }
+  &.misa-small, &.small { min-height: 32px; padding: 7px 10px; }
+}
+
+.misa-primary, button.primary, label.primary.file-button, .agent-primary, .run-button, app-profile button {
+  background: var(--misa-primary-fill);
+  color: var(--misa-on-primary);
+}
+
+.misa-quiet, button.quiet, .agent-select, app-notifications button {
+  background: var(--misa-surface-muted);
+  color: var(--misa-text);
+  &:hover:enabled { background: var(--misa-accent-bg); color: var(--misa-accent-text); }
+}
+
+.misa-input, .misa-select, .misa-textarea,
+.form-grid :is(input, select, textarea), .login-card input,
+.dialog-form :is(input, select, textarea), .bulk-row select,
+app-notifications .filter :is(input, select),
+app-reports :is(.field-label, .toolbar) :is(input, select),
+app-keys :is(input, select), app-policy :is(input, select, textarea) {
+  border: 1px solid var(--misa-border);
+  background: var(--misa-input-bg);
+  border-radius: var(--misa-radius-control);
+  padding: var(--misa-control-padding);
+  color: var(--misa-text);
+  font-size: var(--misa-type-small);
+  min-height: var(--misa-control-height);
+}
+
+app-root input:is([type="checkbox"], [type="radio"]) {
+  accent-color: var(--misa-accent-text);
+  min-height: auto;
+  padding: 0;
+}
+
+.form-grid textarea { resize: vertical; }
+
+// Underlined section navigation, distinct from segmented view selectors.
+.tabs button, .desktop-tabs button {
+  white-space: nowrap;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  padding: 12px;
+  color: var(--misa-text-secondary);
+  font-size: var(--misa-type-small);
+  &:hover:enabled { color: var(--misa-accent-text); }
+  &:is(.current, .selected, [aria-selected="true"]) {
+    color: var(--misa-accent-text);
+    border-bottom-color: currentColor;
+    font-weight: 700;
+  }
+}
+
+.misa-pill, .pill, .mock-badge, .status-chip, app-reports .simulated, .role-badge, app-security [data-kind], .product-pill, .format-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--misa-space-1);
+  padding: 4px 9px;
+  border-radius: var(--misa-radius-pill);
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+  font-size: var(--misa-type-small);
+  font-weight: 700;
+}
+
+.misa-banner, .error-banner, .error-inline, .notice-banner,
+.agent-alert, .login-error, app-admin-center .feedback,
+app-opportunities :is([role="alert"], .warning, [role="status"]:not(:empty)),
+app-profile .message, app-notifications .message.error, app-linkedin-analysis .message {
+  padding: var(--misa-space-3) var(--misa-space-4);
+  border-radius: var(--misa-radius-panel);
+  font-size: var(--misa-type-small);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.misa-banner {
+  margin-bottom: var(--misa-space-4);
+  background: var(--misa-surface-muted);
+}
+app-opportunities [role="status"]:not(:empty), .misa-banner.info, .misa-pill.indirect {
+  background: var(--misa-info-bg);
+  color: var(--misa-info-text);
+}
+.misa-pill.direct, .notice-banner, .feedback.success, .message.success {
+  background: var(--misa-ok-bg);
+  color: var(--misa-ok-text);
+}
+app-opportunities .warning, .misa-pill.simulated, .misa-pill.pending, .misa-banner.mock, .mock-banner {
+  background: var(--misa-warn-bg);
+  color: var(--misa-warn-text);
+}
+app-opportunities [role="alert"], .misa-pill.rejected, .misa-danger, .misa-banner.error, .login-error,
+.feedback.error, .message.error, .agent-alert, .error-banner, .error-inline {
+  background: var(--misa-bad-bg);
+  color: var(--misa-bad-text);
+}

@@ -7,11 +7,13 @@
   <div class="misa-banner info" role="status">{{ notice }}</div>
 }
 @if (error) {
-  <div class="misa-banner error" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadProfile()" />
 }
 
 @if (loading) {
-  <div class="misa-glass empty-box"><p class="misa-muted">Loading competitor profile…</p></div>
+  <misa-request-state loading="Loading competitor profile…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
 } @else if (data && competitor) {
   <section class="misa-glass profile-hero">
     <div class="avatar-box">{{ competitor.name.slice(0, 1).toUpperCase() }}</div>
@@ -265,15 +267,15 @@
       <h3>Explicitly Approved Crawl URLs ({{ data.website_analysis.approved_crawl_urls.length }})</h3>
       @if (data.website_analysis.approved_crawl_urls.length) {
         <div class="misa-table-wrap">
-          <table>
-            <thead><tr><th>URL</th><th>Scope</th><th>Status</th><th>Approved At</th></tr></thead>
-            <tbody>
+          <table role="table" class="misa-card-table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">URL</th><th role="columnheader" scope="col">Scope</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Approved At</th></tr></thead>
+            <tbody role="rowgroup">
               @for (u of data.website_analysis.approved_crawl_urls; track u.id) {
-                <tr>
-                  <td>{{ u.url }}</td>
-                  <td>{{ u.scope }}</td>
-                  <td><span class="misa-pill">{{ u.status }}</span></td>
-                  <td>{{ u.approved_at | date: 'medium' }}</td>
+                <tr role="row">
+                  <td role="cell" data-label="URL">{{ u.url }}</td>
+                  <td role="cell" data-label="Scope">{{ u.scope }}</td>
+                  <td role="cell" data-label="Status"><span class="misa-pill">{{ u.status }}</span></td>
+                  <td role="cell" data-label="Approved At">{{ u.approved_at | date: 'medium' }}</td>
                 </tr>
               }
             </tbody>
@@ -355,16 +357,16 @@
 
         @if (data.sources_evidence.url_approvals.length) {
           <div class="misa-table-wrap" style="margin-top: 14px;">
-            <table>
-              <thead><tr><th>Approved URL</th><th>Scope</th><th>Status</th><th>Approved At</th><th>Action</th></tr></thead>
-              <tbody>
+            <table role="table" class="misa-card-table">
+              <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Approved URL</th><th role="columnheader" scope="col">Scope</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Approved At</th><th role="columnheader" scope="col">Action</th></tr></thead>
+              <tbody role="rowgroup">
                 @for (u of data.sources_evidence.url_approvals; track u.id) {
-                  <tr>
-                    <td>{{ u.url }}</td>
-                    <td>{{ u.scope }}</td>
-                    <td><span class="misa-pill" [ngClass]="u.status === 'REVOKED' ? 'rejected' : 'direct'">{{ u.status }}</span></td>
-                    <td>{{ u.approved_at | date: 'medium' }}</td>
-                    <td>
+                  <tr role="row">
+                    <td role="cell" data-label="Approved URL">{{ u.url }}</td>
+                    <td role="cell" data-label="Scope">{{ u.scope }}</td>
+                    <td role="cell" data-label="Status"><span class="misa-pill" [ngClass]="u.status === 'REVOKED' ? 'rejected' : 'direct'">{{ u.status }}</span></td>
+                    <td role="cell" data-label="Approved At">{{ u.approved_at | date: 'medium' }}</td>
+                    <td role="cell" data-label="Action">
                       @if (u.status === 'APPROVED') {
                         <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:crawl.revoke')" class="misa-danger misa-small" type="button" (click)="revokeCrawlUrl(u.id)">Revoke</button>
                       } @else {
@@ -382,20 +384,20 @@
       <h3 style="margin-top: 22px;">Supporting Evidence ({{ data.sources_evidence.evidence.length }})</h3>
       @if (data.sources_evidence.evidence.length) {
         <div class="misa-table-wrap">
-          <table>
-            <thead><tr><th>Reference</th><th>Mode</th><th>Excerpt</th><th>Captured</th></tr></thead>
-            <tbody>
+          <table role="table" class="misa-card-table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Reference</th><th role="columnheader" scope="col">Mode</th><th role="columnheader" scope="col">Excerpt</th><th role="columnheader" scope="col">Captured</th></tr></thead>
+            <tbody role="rowgroup">
               @for (ev of data.sources_evidence.evidence; track ev.id) {
-                <tr>
-                  <td>
+                <tr role="row">
+                  <td role="cell" data-label="Reference">
                     <strong>{{ ev.title || ev.source_reference }}</strong>
                     <div class="misa-muted">{{ ev.source_reference }}</div>
                   </td>
-                  <td>
+                  <td role="cell" data-label="Mode">
                     <span class="misa-pill" [ngClass]="ev.is_simulated ? 'simulated' : ''">{{ ev.provider_mode }}</span>
                   </td>
-                  <td>{{ ev.excerpt || '—' }}</td>
-                  <td>{{ ev.captured_at | date: 'medium' }}</td>
+                  <td role="cell" data-label="Excerpt">{{ ev.excerpt || '—' }}</td>
+                  <td role="cell" data-label="Captured">{{ ev.captured_at | date: 'medium' }}</td>
                 </tr>
               }
             </tbody>

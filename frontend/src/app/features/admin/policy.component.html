@@ -4,9 +4,9 @@
     <button (click)="load()" [disabled]="busy">Refresh</button>
   </header>
   @if (!pending && error) {
-    <p role="alert">{{ error }}</p>
+    <misa-request-state [error]="error" [retryable]="loadFailed && !busy" (retry)="load()" />
   }
-  <p role="status">{{ busy ? 'Loading...' : notice }}</p>
+  @if (busy) { <misa-request-state loading="Loading…" /> } @else { <p role="status">{{ notice }}</p> }
   @if (queue) {
     @for (job of jobs; track job.id) {
       <article>

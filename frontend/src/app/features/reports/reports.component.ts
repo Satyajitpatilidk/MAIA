@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
@@ -13,7 +15,7 @@ type ExportFormat = 'PDF' | 'DOCX' | 'XLSX' | 'CSV';
 @Component({
   selector: 'app-reports',
   standalone: true,
-  imports: [DialogDirective, CommonModule, FormsModule],
+  imports: [RequestStateComponent, DialogDirective, CommonModule, FormsModule],
   templateUrl: './reports.component.html',
   styleUrl: './reports.component.scss',
 })
@@ -27,6 +29,7 @@ export class ReportsComponent implements OnInit {
   mode: 'reports' | 'files' = 'reports';
   loading = true;
   submitting = false;
+  loadFailed = false;
   error = '';
   notice = '';
   options: any = { jobs: [], report_types: [], formats: [] };
@@ -60,6 +63,7 @@ export class ReportsComponent implements OnInit {
 
   refresh(): void {
     this.error = '';
+    this.loadFailed = false;
     this.loading = true;
     if (this.mode === 'files') {
       this.loadFiles();
@@ -90,6 +94,7 @@ export class ReportsComponent implements OnInit {
 
   loadFiles(): void {
     this.error = '';
+    this.loadFailed = false;
     this.loading = true;
     this.api
       .listFiles({
@@ -330,9 +335,10 @@ export class ReportsComponent implements OnInit {
   }
 
   private fail(error: any): void {
+    this.loadFailed = this.loading;
     this.loading = false;
     this.submitting = false;
-    this.error = error?.error?.detail || error?.message || 'The request could not be completed.';
+    this.error = requestMessage(error, 'The request could not be completed.');
     this.cdr.detectChanges();
   }
 }

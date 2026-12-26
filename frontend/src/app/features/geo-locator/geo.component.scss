@@ -1,10 +1,10 @@
 :host {
-  --geo-purple: light-dark(#5b3bb3, #c4b5fd);
-  --geo-green: light-dark(#06704b, #6ee7b7);
-  --geo-amber: light-dark(#945500, #ffcc66);
-  --geo-red: light-dark(#bb3545, #ffa0a9);
-  --geo-slate: light-dark(#566178, #bec6da);
-  --geo-blue: light-dark(#305baa, #9ec5ff);
+  --geo-purple: var(--misa-accent-text);
+  --geo-green: var(--misa-ok-text);
+  --geo-amber: var(--misa-warn-text);
+  --geo-red: var(--misa-bad-text);
+  --geo-slate: var(--misa-text-secondary);
+  --geo-blue: var(--misa-info-text);
   display: block;
   color: var(--misa-text);
   font-size: var(--misa-type-body);
@@ -64,7 +64,7 @@ dialog {
   border-radius: var(--misa-radius-card);
   background: var(--misa-surface);
   color: inherit;
-  box-shadow: 0 3px 12px #24254a05;
+  box-shadow: 0 3px 12px var(--misa-shadow);
 }
 small,
 p,
@@ -82,6 +82,7 @@ a,
   font-weight: 650;
 }
 .kicker {
+  font-size: var(--misa-type-small);
   letter-spacing: 0.14em;
   display: block;
   margin-bottom: 6px;
@@ -127,7 +128,7 @@ button:hover:not(:disabled),
   background: var(--misa-accent-bg);
 }
 button.primary:not(:disabled) {
-  color: white;
+  color: var(--misa-on-primary);
   background: var(--misa-primary-fill);
 }
 nav button,
@@ -153,7 +154,7 @@ nav .active {
 .hint,
 .privacy,
 .error {
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   padding: 12px;
   line-height: 1.65;
 }
@@ -174,7 +175,7 @@ nav .active {
   background: var(--misa-input-bg);
   text-align: center;
   padding: 26px;
-  border-radius: 14px;
+  border-radius: var(--misa-radius-card);
   margin-bottom: 16px;
 }
 .grid,
@@ -278,7 +279,7 @@ tbody tr {
   align-items: center;
   gap: 6px;
   padding: 5px 10px;
-  border-radius: 20px;
+  border-radius: var(--misa-radius-pill);
   color: var(--tone, var(--misa-text-secondary));
   background: color-mix(in srgb, currentColor 8%, var(--misa-surface));
   font-weight: 650;
@@ -306,7 +307,7 @@ dialog {
   margin: auto;
 }
 dialog::backdrop {
-  background: #14173380;
+  background: var(--misa-backdrop);
 }
 dialog h3,
 dialog button {

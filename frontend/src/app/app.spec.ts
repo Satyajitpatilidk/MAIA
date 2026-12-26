@@ -73,7 +73,7 @@ describe('App', () => {
     expect(sidebar.textContent).toContain('Opportunity Intelligence');
     for (const nav of sidebar.querySelectorAll('nav')) {
       expect(nav.getAttribute('aria-label') || nav.getAttribute('aria-labelledby')).toBeTruthy();
-      expect(nav.querySelector('button')).toBeTruthy();
+      expect(nav.querySelector('.nav-item')).toBeTruthy();
     }
   });
 

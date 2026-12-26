@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -49,7 +51,7 @@ interface Inventory {
 @Component({
   selector: 'app-keys',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [RequestStateComponent, CommonModule, FormsModule],
   templateUrl: './keys.component.html',
   styleUrl: './keys.component.scss',
 })
@@ -94,7 +96,10 @@ export class KeysComponent implements OnInit {
   ngOnInit() {
     this.load();
   }
+  loadFailed = false;
   load() {
+    this.loadFailed = false;
+    this.error = '';
     this.busy = true;
     this.api.request<Inventory>('GET', '/admin/keys').subscribe({
       next: (data) => {
@@ -103,8 +108,9 @@ export class KeysComponent implements OnInit {
         this.error = '';
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.error = 'Unable to load API keys. Refresh and try again.';
+      error: (error) => {
+        this.loadFailed = true;
+        this.error = requestMessage(error, 'Unable to load API keys.');
         this.busy = false;
         this.cdr.markForCheck();
       },
@@ -178,13 +184,8 @@ export class KeysComponent implements OnInit {
       },
       error: (e) => {
         this.busy = false;
-        const detail = e.error?.detail;
-        this.reauth = detail?.code === 'reauth_required';
-        this.error = this.reauth
-          ? 'Confirm your identity to continue.'
-          : typeof detail === 'string'
-            ? detail
-            : 'Request failed. Check the fields and try again.';
+        this.reauth = e.error?.detail?.code === 'reauth_required';
+        this.error = requestMessage(e, 'Request failed. Check the fields and try again.');
         this.cdr.detectChanges();
         this.panel.nativeElement.querySelector<HTMLInputElement>('#confirm-key')?.focus();
       },

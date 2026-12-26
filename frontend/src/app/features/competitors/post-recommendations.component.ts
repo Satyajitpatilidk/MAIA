@@ -1,3 +1,6 @@
+import { injectConfirmation } from '../../shared/confirmation.component';
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { ChangeDetectorRef, Component, DestroyRef, Input, OnInit, inject, viewChild } from '@angular/core';
@@ -34,17 +37,20 @@ interface Run {
 @Component({
   selector: 'app-post-recommendations',
   standalone: true,
-  imports: [FormsModule, DatePipe, BrandStudioComponent],
+  imports: [RequestStateComponent, FormsModule, DatePipe, BrandStudioComponent],
   templateUrl: './post-recommendations.component.html',
   styleUrls: ['./explorer.component.scss','./post-recommendations.component.scss']
 })
 export class PostRecommendationsComponent implements OnInit {
+  private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly studio = viewChild(BrandStudioComponent);
 
-  confirmCompanySwitch(): boolean {
-    return !this.studio()?.dirty ||
-      window.confirm('Discard unsaved company style guide edits and switch companies?');
+  confirmCompanySwitch(selection: () => readonly unknown[]) {
+    if (!this.studio()?.dirty) return undefined;
+    return this.requestConfirmation('Discard unsaved company style guide edits and switch companies?', () => [
+      this.contextId, this.studio(), ...(this.studio()?.guideContext() ?? []), ...selection(),
+    ]);
   }
 
   @Input() standalonePage = false;
@@ -184,8 +190,7 @@ export class PostRecommendationsComponent implements OnInit {
   }
   private fail(e:any) {
     this.busy = this.loading = false;
-    this.error = typeof e.error?.detail === 'string' ? e.error.detail :
-      'Recommendations unavailable. Check the API and database connection, then reload sources.';
+    this.error = requestMessage(e, 'Recommendations unavailable. Reload sources.');
     this.cdr.markForCheck();
   }
   feedback(idea:Idea, verdict:string) {
@@ -227,9 +232,8 @@ export class PostRecommendationsComponent implements OnInit {
         this.copied = idea.caption;
       } catch { this.error = 'Clipboard unavailable. Check browser permissions and retry.'; }
     } catch (e:any) {
-      const message = e.error?.detail;
       if (e.status === 404 || e.status === 409) {
-        idea.warning = typeof message === 'string' ? message : 'Evidence changed. Reload sources.';
+        idea.warning = requestMessage(e, 'Evidence changed. Reload sources.');
       } else {
         this.error = 'Could not verify current evidence. Nothing copied. Check your connection and retry.';
       }

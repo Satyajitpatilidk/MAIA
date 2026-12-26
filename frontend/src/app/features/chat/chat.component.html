@@ -1,4 +1,5 @@
-<section class="chat-page">
+@let waitingForChat = !selectedConversationId && (loading || loadFailed);
+<section class="chat-page" [class.chat-pending]="waitingForChat">
   <header class="chat-heading">
     <div>
       <p class="misa-eyebrow">AI ASSISTANT</p>
@@ -26,8 +27,9 @@
   @if (providerStatus && !providerStatus.configured) {
     <div class="misa-banner error" role="alert">Chat is unavailable until a provider adapter is configured. Ask your administrator to connect an AI provider.</div>
   }
+  @if (loading) { <misa-request-state loading="Loading chat…" /> }
   @if (error) {
-    <div class="misa-banner error" role="alert">{{ error }}</div>
+    <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadInitial()" />
   }
   @if (notice) {
     <div class="chat-notice" role="status">{{ notice }}</div>
@@ -48,9 +50,7 @@
           {{ creating ? 'Creating…' : '+ New' }}
         </button>
       </div>
-      @if (loading) {
-        <p class="misa-muted">Loading chat…</p>
-      } @else if (!conversations.length) {
+      @if (!loading && !loadFailed && !conversations.length) {
         <div class="empty-history">
           <p>No conversations yet.</p>
           <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">Start a chat</button>
@@ -72,8 +72,9 @@
       }
     </aside>
 
+    @if (!waitingForChat) {
     <section class="conversation-panel" aria-label="Chat conversation">
-      @if (!selectedConversationId && !loading) {
+      @if (!selectedConversationId) {
         <div class="welcome-state">
           <div class="welcome-icon">✦</div>
           <h2>Start a new conversation</h2>
@@ -165,5 +166,6 @@
         </form>
       }
     </section>
+    }
   </div>
 </section>

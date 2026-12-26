@@ -7,11 +7,13 @@
   <div class="misa-banner info" role="status">{{ notice }}</div>
 }
 @if (error) {
-  <div class="misa-banner error" role="alert">{{ error }}</div>
+  <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="loadSession()" />
 }
 
 @if (loading) {
-  <div class="misa-glass empty-box"><p class="misa-muted">Loading discovery session…</p></div>
+  <misa-request-state loading="Loading discovery session…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
 } @else if (session) {
   <section class="misa-glass session-hero">
     <div>
@@ -49,7 +51,7 @@
     </div>
   }
   @if (session.error_message) {
-    <div class="misa-banner error" role="alert"><strong>Latest discovery error:</strong> {{ session.error_message }}</div>
+    <div class="misa-banner error" role="alert"><strong>Latest discovery error:</strong> Check your sources and retry the incomplete tiers.</div>
   }
 
   <div class="summary-grid">
@@ -68,17 +70,17 @@
       </div>
       @if (session.tier_runs?.length) {
         <div class="misa-table-wrap" style="margin-top: 12px;">
-          <table>
-            <thead><tr><th>Tier</th><th>Status</th><th>Mode</th><th>Attempt</th><th>Candidates</th><th>Error</th></tr></thead>
-            <tbody>
+          <table role="table" class="misa-card-table">
+            <thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Tier</th><th role="columnheader" scope="col">Status</th><th role="columnheader" scope="col">Mode</th><th role="columnheader" scope="col">Attempt</th><th role="columnheader" scope="col">Candidates</th><th role="columnheader" scope="col">Error</th></tr></thead>
+            <tbody role="rowgroup">
               @for (r of session.tier_runs; track r.id) {
-                <tr>
-                  <td>{{ r.tier }}</td>
-                  <td><span class="misa-pill">{{ r.status }}</span></td>
-                  <td><span class="misa-pill simulated">{{ r.provider_mode }}</span></td>
-                  <td>#{{ r.attempt_count }}</td>
-                  <td>{{ r.candidate_count }}</td>
-                  <td>{{ r.error_message || '—' }}</td>
+                <tr role="row">
+                  <td role="cell" data-label="Tier">{{ r.tier }}</td>
+                  <td role="cell" data-label="Status"><span class="misa-pill">{{ r.status }}</span></td>
+                  <td role="cell" data-label="Mode"><span class="misa-pill simulated">{{ r.provider_mode }}</span></td>
+                  <td role="cell" data-label="Attempt">#{{ r.attempt_count }}</td>
+                  <td role="cell" data-label="Candidates">{{ r.candidate_count }}</td>
+                  <td role="cell" data-label="Error">{{ r.error_message ? 'Tier failed' : '—' }}</td>
                 </tr>
               }
             </tbody>

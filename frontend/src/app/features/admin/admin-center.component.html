@@ -3,7 +3,7 @@
     <div><p class="eyebrow">WORKSPACE MANAGEMENT</p><h1>Administration</h1><p>Manage accounts, integrations and execution health.</p></div>
     <span class="role-badge">{{ role || 'Checking authorization…' }}</span>
   </header>
-  @if (error) { <div class="feedback error" role="alert">{{ error }}</div> }
+  @if (error) { <misa-request-state [error]="error" [retryable]="!!retryRead && !busy" (retry)="retryRead?.()" /> }
   @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
   <label class="section-picker">Administration section
     <select [ngModel]="activeTab" (ngModelChange)="selectTab($event)" class="misa-select">
@@ -17,7 +17,7 @@
       <button type="button" [class.selected]="activeTab === tab" [attr.aria-pressed]="activeTab === tab" (click)="selectTab(tab)">{{ tab === 'api keys' ? 'API Keys' : (tab | titlecase) }}</button>
     } }
   </nav>
-  @if (busy) { <p class="muted" role="status">Loading…</p> }
+  @if (busy) { <misa-request-state loading="Loading…" /> }
 
   @if(canOpenTab(activeTab) && (activeTab==='users'||activeTab==='account security'||activeTab==='security activity')){
     <app-security [access]="securityAccess.capabilities" [mode]="activeTab" [role]="role" [canAudit]="role==='SUPER_ADMIN'||securityAccess.activity"/>
@@ -52,8 +52,8 @@
         <input aria-label="Filter by result" placeholder="Result" [(ngModel)]="auditFilter.result">
         <button type="button" (click)="loadAudit()">Filter</button>
       </div>
-      <div class="table-wrap" tabindex="0" role="region" aria-label="Audit log"><table><thead><tr><th>Date</th><th>Actor</th><th>Action</th><th>Resource</th><th>Details</th></tr></thead>
-        <tbody>@for (row of auditRows; track row.id) {<tr><td>{{ row.created_at | date:'medium' }}</td><td>{{ row.actor_user_id || (role==='SUPER_ADMIN'?'System':'Restricted') }}</td><td>{{ row.action }}</td><td>{{ row.entity_type || '—' }}</td><td><pre>{{ row.details | json }}</pre></td></tr>} @empty {<tr><td colspan="5">No audit records found.</td></tr>}</tbody>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Audit log"><table role="table" class="misa-card-table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Date</th><th role="columnheader" scope="col">Actor</th><th role="columnheader" scope="col">Action</th><th role="columnheader" scope="col">Resource</th><th role="columnheader" scope="col">Details</th></tr></thead>
+        <tbody role="rowgroup">@for (row of auditRows; track row.id) {<tr role="row"><td role="cell" data-label="Date">{{ row.created_at | date:'medium' }}</td><td role="cell" data-label="Actor">{{ row.actor_user_id || (role==='SUPER_ADMIN'?'System':'Restricted') }}</td><td role="cell" data-label="Action">{{ row.action }}</td><td role="cell" data-label="Resource">{{ row.entity_type || '—' }}</td><td role="cell" data-label="Details" class="stacked"><pre>{{ row.details | json }}</pre></td></tr>} @empty { @if (!busy && !error) {<tr role="row"><td role="cell" colspan="5"><misa-request-state empty="No audit records found." /></td></tr>} }</tbody>
       </table></div>
     </section>
   }
@@ -150,7 +150,7 @@
           <button type="button" (click)="saveAgentConfig(agent)">Save version</button>
           <details><summary>Configuration history</summary><ul class="plain-list">@for (version of agent.configuration_history || []; track version.version) {<li>v{{ version.version }} · {{ version.timeout_seconds }}s · {{ version.max_retries }} retries</li>}</ul></details>
         </article>
-      } @empty {<p class="muted">No agent configuration data is available.</p>}
+      } @empty { @if (!busy && !error) {<misa-request-state empty="No agent configuration data is available." />} }
     </section>
   }
 </section>

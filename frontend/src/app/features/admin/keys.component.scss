@@ -2,7 +2,7 @@
   display: block;
   min-width: 0;
   font-size: 14px;
-  color: var(--misa-text, #252540);
+  color: var(--misa-text);
 }
 .grid {
   display: grid;
@@ -12,9 +12,9 @@
 article,
 details,
 dialog {
-  background: var(--misa-surface, #fff);
-  border: 1px solid var(--misa-border, #d9ddeb);
-  border-radius: 16px;
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-card);
   padding: 18px;
   overflow-wrap: anywhere;
 }
@@ -49,38 +49,38 @@ dl {
 }
 dt,
 p {
-  color: var(--misa-text-secondary, #555976);
+  color: var(--misa-text-secondary);
 }
 dd {
   margin: 0;
 }
 strong,
 button {
-  background: #efeffa;
-  color: #443a85;
-  border-radius: 8px;
+  background: var(--misa-surface-muted);
+  color: var(--misa-accent-text);
+  border-radius: var(--misa-radius-control);
   padding: 9px 12px;
   border: none;
   font-size: 13px;
   font-weight: 600;
 }
 .good {
-  color: #07513d;
-  background: #dcf7eb;
+  color: var(--misa-ok-text);
+  background: var(--misa-ok-bg);
 }
 .warn {
-  color: #804300;
-  background: #fff1cf;
+  color: var(--misa-warn-text);
+  background: var(--misa-warn-bg);
 }
 .danger,
 [role='alert'] {
-  color: #a22636;
-  background: #ffeaee;
+  color: var(--misa-bad-text);
+  background: var(--misa-bad-bg);
 }
 .primary,
 button:hover:enabled {
-  background: #5343ba;
-  color: white;
+  background: var(--misa-primary-fill);
+  color: var(--misa-on-primary);
 }
 button:disabled {
   opacity: 0.6;
@@ -90,7 +90,7 @@ summary {
   cursor: pointer;
 }
 :focus-visible {
-  outline: 3px solid #7056ec;
+  outline: 3px solid var(--misa-accent-text);
   outline-offset: 3px;
 }
 fieldset {
@@ -102,10 +102,10 @@ fieldset {
 aside,
 .notice:not(:empty) {
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--misa-radius-control);
   margin-bottom: 10px;
-  background: #f1f0ff;
-  color: #372e86;
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
 }
 aside div,
 details {
@@ -117,7 +117,7 @@ dialog {
   color: inherit;
 }
 dialog::backdrop {
-  background: #10163875;
+  background: var(--misa-backdrop);
 }
 label,
 input,
@@ -128,11 +128,7 @@ select {
 }
 input,
 select {
-  border: 1px solid #bfc2d6;
-  padding: 10px;
-  border-radius: 8px;
   margin-top: 6px;
-  font: inherit;
 }
 label,
 footer {

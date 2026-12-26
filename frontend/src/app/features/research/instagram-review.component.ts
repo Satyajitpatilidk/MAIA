@@ -1,3 +1,4 @@
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { CommonModule } from '@angular/common';
@@ -123,7 +124,7 @@ export class InstagramReviewComponent implements OnChanges {
       error: error => {
         if (collectionKey !== this.collectionKey) return;
         this.busy = false;
-        this.error = typeof error?.error?.detail === 'string' ? error.error.detail : 'Could not start the post analysis.';
+        this.error = requestMessage(error, 'Could not start the post analysis.');
         this.cdr.detectChanges();
       },
     });

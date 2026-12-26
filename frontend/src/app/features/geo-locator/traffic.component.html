@@ -78,7 +78,7 @@
   <button (click)="reset()">Reset filters</button>
 </div>
 @if (error) {
-  <p role="alert">{{ error }} <button (click)="load(page)">Retry</button></p>
+  <misa-request-state [error]="error" [retryable]="!loading" (retry)="load(page)" />
 }
 @if (loading) {
   <p role="status">Loading {{ unit }}…</p>
@@ -171,22 +171,22 @@
         (requested)="load($event)"
       />
       <div #records class="scroll" role="region" aria-label="Traffic records" tabindex="0">
-        <table>
-          <thead>
-            <tr>
-              <th>{{ unit === 'requests' ? 'Row' : 'Session' }}</th>
-              <th>First seen · UTC</th>
-              <th>Website</th>
-              <th>Traffic type</th>
-              <th>Client</th>
-              <th>Verification</th>
-              <th>{{ unit === 'requests' ? 'HTTP' : 'Requests' }}</th>
+        <table role="table" class="misa-card-table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">{{ unit === 'requests' ? 'Row' : 'Session' }}</th>
+              <th role="columnheader" scope="col">First seen · UTC</th>
+              <th role="columnheader" scope="col">Website</th>
+              <th role="columnheader" scope="col">Traffic type</th>
+              <th role="columnheader" scope="col">Client</th>
+              <th role="columnheader" scope="col">Verification</th>
+              <th role="columnheader" scope="col">{{ unit === 'requests' ? 'HTTP' : 'Requests' }}</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (item of data.items; track item.ordinal) {
-              <tr>
-                <td>
+              <tr role="row">
+                <td role="cell" [attr.data-label]="unit === 'requests' ? 'Row' : 'Session'">
                   <button
                     [attr.aria-expanded]="selected === item"
                     (click)="selected = selected === item ? undefined : item"
@@ -194,20 +194,20 @@
                     #{{ item.ordinal }} {{ selected === item ? '−' : '+' }}
                   </button>
                 </td>
-                <td>{{ (item.first_seen | date: 'MMM d, HH:mm:ss' : 'UTC') || 'Unavailable' }}</td>
-                <td>{{ item.host }}</td>
-                <td>
+                <td role="cell" data-label="First seen · UTC">{{ (item.first_seen | date: 'MMM d, HH:mm:ss' : 'UTC') || 'Unavailable' }}</td>
+                <td role="cell" data-label="Website">{{ item.host }}</td>
+                <td role="cell" data-label="Traffic type">
                   <span class="badge" [style.color]="labels[item.kind].color">{{
                     labels[item.kind].label
                   }}</span>
                 </td>
-                <td>{{ item.client }}</td>
-                <td>{{ checkLabels[item.verification] }}</td>
-                <td>{{ unit === 'requests' ? item.status : item.details.requests }}</td>
+                <td role="cell" data-label="Client">{{ item.client }}</td>
+                <td role="cell" data-label="Verification">{{ checkLabels[item.verification] }}</td>
+                <td role="cell" [attr.data-label]="unit === 'requests' ? 'HTTP' : 'Requests'">{{ unit === 'requests' ? item.status : item.details.requests }}</td>
               </tr>
               @if (selected === item) {
-                <tr>
-                  <td colspan="7" class="evidence">
+                <tr role="row">
+                  <td role="cell" data-label="Evidence" colspan="7" class="evidence">
                     <strong>{{ item.details.reason }}</strong>
                     <p>
                       {{ item.details.ip || 'No public IP' }} · {{ item.device_type }} ·

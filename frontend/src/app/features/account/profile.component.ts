@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { SecurityComponent } from '../admin/security.component';
 import { finalize } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -8,11 +10,11 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-profile',
   standalone: true,
-  imports: [CommonModule, FormsModule, SecurityComponent],
+  imports: [RequestStateComponent, CommonModule, FormsModule, SecurityComponent],
   template: `
     <main class="profile-page">
       <header><div><p class="eyebrow">PERSONAL SETTINGS</p><h1>My Profile</h1><p class="muted">Update your contact details and workspace preferences.</p></div></header>
-      @if (error) {<p class="message error" role="alert">{{ error }}</p>} @if (notice) {<p class="message success" role="status">{{ notice }}</p>}
+      <misa-request-state [error]="error" [retryable]="!profile" (retry)="loadProfile()" [loading]="loadingProfile ? 'Loading profile…' : ''"  /> @if (notice) {<p class="message success" role="status">{{ notice }}</p>}
       @if (profile) {
         @if (usage) {
           <section class="panel">
@@ -49,7 +51,7 @@ import { ApiService } from '../../core/api.service';
       }
     </main>`,
   styles: [`
-    :host{display:block;color:var(--misa-text,#252540)}.profile-page{display:grid;gap:16px}h1{margin:4px 0;font-size:28px}.eyebrow{font-size:10px;letter-spacing:.1em;color:var(--misa-accent-text);font-weight:800}.muted{color:var(--misa-text-secondary);font-size:12px}.panel{padding:21px;border:1px solid var(--misa-border);border-radius:15px;background:var(--misa-surface-glass)}.identity{display:flex;align-items:center;gap:14px;margin-bottom:20px}.identity img,.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}.avatar{display:grid;place-items:center;background:#ede8ff;color:#6148bd;font-size:24px;font-weight:700}.upload{position:relative;overflow:hidden;padding:9px 12px;border-radius:8px;background:#eeeaff;color:#5748ad;font-size:11px;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid label{display:grid;gap:6px;color:var(--misa-text-secondary);font-size:11px;font-weight:700}.form-grid input,.form-grid select{border:1px solid var(--misa-border);border-radius:8px;padding:10px;background:var(--misa-input-bg);color:var(--misa-text)}.form-grid input:disabled{background:var(--misa-surface-muted);color:var(--misa-text-secondary)}fieldset{display:flex;gap:16px;flex-wrap:wrap;border:1px solid #eeeef5;border-radius:10px;margin:20px 0;padding:13px}legend{padding:0 6px;font-size:11px;font-weight:700;color:var(--misa-text-secondary)}.check{display:flex;align-items:center;gap:7px;font-size:11px;color:var(--misa-text-secondary)}button{border:0;border-radius:8px;padding:10px 14px;background:var(--misa-primary-fill);color:#fff;font-size:11px;font-weight:700;cursor:pointer}.message{padding:10px;border-radius:8px;font-size:11px}.error{background:#fff0f1;color:#ad4054}.success{background:#eaf8f1;color:#287a5a}@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
+    :host{display:block;color:var(--misa-text)}.profile-page{display:grid;gap:16px}h1{margin:4px 0;font-size:28px}.eyebrow{font-size:12px;letter-spacing:.1em;color:var(--misa-accent-text);font-weight:800}.muted{color:var(--misa-text-secondary);font-size:12px}.panel{padding:21px;border:1px solid var(--misa-border);border-radius:var(--misa-radius-card);background:var(--misa-surface-glass)}.identity{display:flex;align-items:center;gap:14px;margin-bottom:20px}.identity img,.avatar{width:64px;height:64px;border-radius:50%;object-fit:cover}.avatar{display:grid;place-items:center;background:var(--misa-accent-bg);color:var(--misa-accent-text);font-size:24px;font-weight:700}.upload{position:relative;overflow:hidden;padding:9px 12px;border-radius:var(--misa-radius-control);background:var(--misa-accent-bg);color:var(--misa-accent-text);font-size:12px;font-weight:700;cursor:pointer}.upload input{position:absolute;inset:0;opacity:0;cursor:pointer}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.form-grid label{display:grid;gap:6px;color:var(--misa-text-secondary);font-size:12px;font-weight:700}.form-grid input:disabled{background:var(--misa-surface-muted);color:var(--misa-text-secondary)}fieldset{display:flex;gap:16px;flex-wrap:wrap;border:1px solid var(--misa-border);border-radius:var(--misa-radius-control);margin:20px 0;padding:13px}legend{padding:0 6px;font-size:12px;font-weight:700;color:var(--misa-text-secondary)}.check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--misa-text-secondary)}@media(max-width:600px){.form-grid{grid-template-columns:1fr}}
   `],
 })
 export class ProfileComponent implements OnInit, OnDestroy {
@@ -61,6 +63,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
   error = '';
   notice = '';
   busy = false;
+  loadingProfile = false;
   readonly categories = [
     { key: 'research_update', label: 'Research updates' },
     { key: 'approval_request', label: 'Approval requests' },
@@ -75,14 +78,24 @@ export class ProfileComponent implements OnInit, OnDestroy {
       next: usage => this.usage = usage,
       error: () => this.usage = undefined,
     });
-    this.api.getMyProfile().pipe(finalize(() => this.cdr.markForCheck())).subscribe({
+    this.loadProfile();
+  }
+
+  loadProfile(): void {
+    if (this.loadingProfile) return;
+    this.error = '';
+    this.loadingProfile = true;
+    this.api.getMyProfile().pipe(finalize(() => {
+      this.loadingProfile = false;
+      this.cdr.markForCheck();
+    })).subscribe({
       next: (profile) => {
         profile.preferences.notification_preferences ??= {};
         for (const { key } of this.categories) profile.preferences.notification_preferences[key] ??= true;
         this.profile = profile;
         if (profile.profile_picture_url) this.loadPicture();
       },
-      error: (error) => this.error = error?.error?.detail || 'Could not load profile',
+      error: (error) => this.error = requestMessage(error, 'Could not load profile'),
     });
   }
 
@@ -95,7 +108,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       preferences: this.profile.preferences,
     }).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: (profile) => { this.profile = profile; this.busy = false; this.notice = 'Profile preferences saved'; this.error = ''; },
-      error: (error) => { this.busy = false; this.error = error?.error?.detail || 'Could not save profile'; },
+      error: (error) => { this.busy = false; this.error = requestMessage(error, 'Could not save profile'); },
     });
   }
 
@@ -104,7 +117,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
     if (!file) return;
     this.api.uploadMyProfilePicture(file).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
       next: () => { this.profile.profile_picture_url = '/api/v1/me/profile/picture'; this.loadPicture(); this.notice = 'Profile picture uploaded'; },
-      error: (error) => this.error = error?.error?.detail || 'Could not upload profile picture',
+      error: (error) => this.error = requestMessage(error, 'Could not upload profile picture'),
     });
   }
 
@@ -114,7 +127,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
         if (this.pictureUrl) URL.revokeObjectURL(this.pictureUrl);
         this.pictureUrl = URL.createObjectURL(image);
       },
-      error: (error) => this.error = error?.error?.detail || 'Could not load profile picture',
+      error: (error) => this.error = requestMessage(error, 'Could not load profile picture'),
     });
   }
 

@@ -14,14 +14,14 @@
 }
 
 .agent-eyebrow {
-  color: #827cae;
-  font-size: 10px;
+  color: var(--misa-accent-text);
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: .14em;
 }
 
 .agent-muted {
-  color: #85869d;
+  color: var(--misa-text-secondary);
   font-size: 12px;
 }
 
@@ -35,15 +35,15 @@
 .agent-card,
 .agent-panel {
   padding: 20px;
-  border: 1px solid #e9eaf3;
-  border-radius: 15px;
-  background: #ffffffd9;
-  box-shadow: 0 6px 24px #3437700a;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-card);
+  background: var(--misa-surface-glass);
+  box-shadow: 0 6px 24px var(--misa-shadow);
 }
 
 .agent-card.selected {
-  border-color: #8d79e2;
-  box-shadow: 0 0 0 2px #8d79e21c;
+  border-color: var(--misa-accent-text);
+  box-shadow: 0 0 0 2px var(--misa-accent-bg);
 }
 
 .agent-card-heading {
@@ -61,41 +61,21 @@
 }
 
 .agent-card p {
-  color: #73748b;
+  color: var(--misa-text-secondary);
   font-size: 12px;
   line-height: 1.5;
 }
 
 .agent-status {
   flex: none;
-  color: #258361;
-  font-size: 10px;
+  color: var(--misa-ok-text);
+  font-size: 12px;
   font-weight: 700;
 }
 
 .agent-status.unavailable,
 .agent-reason {
-  color: #b26b20 !important;
-}
-
-.agent-select,
-.agent-primary {
-  border: 0;
-  border-radius: 8px;
-  padding: 9px 13px;
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.agent-select {
-  background: #f0eff8;
-  color: #595779;
-}
-
-.agent-select:disabled,
-.agent-primary:disabled {
-  cursor: not-allowed;
-  opacity: .55;
+  color: var(--misa-warn-text) !important;
 }
 
 .agent-form {
@@ -118,8 +98,8 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
-  color: #666780;
-  font-size: 11px;
+  color: var(--misa-text-secondary);
+  font-size: 12px;
   font-weight: 700;
 }
 
@@ -127,23 +107,23 @@
 .agent-field select,
 .agent-field textarea {
   width: 100%;
-  border: 1px solid #e6e6f0;
-  border-radius: 8px;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-control);
   padding: 10px;
-  background: #fcfcff;
-  color: #34354f;
+  background: var(--misa-input-bg);
+  color: var(--misa-text);
   font: inherit;
 }
 
 .agent-field-hint {
-  color: #85869d;
-  font-size: 10px;
+  color: var(--misa-text-secondary);
+  font-size: 12px;
   font-weight: 400;
 }
 
 .agent-field-error {
-  color: #ad4054;
-  font-size: 10px;
+  color: var(--misa-bad-text);
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -165,21 +145,21 @@
   align-items: center;
   gap: 7px;
   padding: 9px 11px;
-  border: 1px solid #ededf4;
-  border-radius: 8px;
-  color: #686981;
-  font-size: 11px;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-control);
+  color: var(--misa-text-secondary);
+  font-size: 12px;
 }
 
 .agent-choices small {
-  color: #898aa0;
+  color: var(--misa-text-secondary);
 }
 
 .agent-approved-urls {
   display: grid;
   gap: 6px;
   margin: 0 0 10px 24px;
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
@@ -191,9 +171,9 @@
   display: grid;
   gap: 12px;
   padding: 14px;
-  border: 1px solid #e9eaf3;
-  border-radius: 12px;
-  background: #fbfaff;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-panel);
+  background: var(--misa-surface-muted);
 }
 
 .instagram-saved-account,
@@ -210,9 +190,9 @@
   justify-content: space-between;
   gap: 16px;
   padding: 12px;
-  border: 1px solid #ededf4;
-  border-radius: 9px;
-  background: white;
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-control);
+  background: var(--misa-surface);
 }
 
 .instagram-suggestion p {
@@ -221,16 +201,16 @@
 
 .instagram-suggestion a,
 .instagram-saved-account a {
-  color: #4e58a4;
+  color: var(--misa-accent-text);
   overflow-wrap: anywhere;
 }
 
 .agent-note {
   padding: 10px 12px;
-  border-radius: 8px;
-  background: #f4f1ff;
-  color: #6254a8;
-  font-size: 11px;
+  border-radius: var(--misa-radius-control);
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+  font-size: 12px;
 }
 
 .agent-form-footer {
@@ -239,26 +219,15 @@
   justify-content: space-between;
   gap: 14px;
   padding-top: 14px;
-  border-top: 1px solid #eeeef5;
+  border-top: 1px solid var(--misa-border);
 }
 
-.agent-primary {
-  flex: none;
-  background: linear-gradient(110deg, #7057d9, #3978e8);
-  color: #fff;
-}
+.agent-primary {flex: none;}
 
-.agent-alert {
-  margin-bottom: 14px;
-  padding: 12px 14px;
-  border-radius: 9px;
-  background: #fff0f1;
-  color: #ad4054;
-  font-size: 12px;
-}
+.agent-alert {margin-bottom: 14px;}
 
 .agent-loading {
-  color: #85869d;
+  color: var(--misa-text-secondary);
   font-size: 12px;
 }
 

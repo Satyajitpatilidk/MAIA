@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { PostRecommendationsComponent } from '../competitors/post-recommendations.component';
@@ -197,7 +199,7 @@ export function googleRedditSearch(
   selector: 'app-opportunities',
   providers: [GoogleCooldown],
   standalone: true,
-  imports: [PostRecommendationsComponent, FormsModule, DatePipe, DecimalPipe, KeyValuePipe],
+  imports: [RequestStateComponent, PostRecommendationsComponent, FormsModule, DatePipe, DecimalPipe, KeyValuePipe],
   templateUrl: './opportunities.component.html',
   styleUrl: './opportunities.component.scss',
 })
@@ -373,11 +375,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
           this.previews = response.results;
         }
       } catch (error: any) {
-        const detail = error.error?.detail;
-        this.previewError =
-          typeof detail === 'string'
-            ? detail
-            : 'Search unavailable. Try again or open Reddit directly.';
+        this.previewError = requestMessage(error, 'Search unavailable. Try again or open Reddit directly.');
       }
     });
   }
@@ -589,17 +587,14 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     try {
       await fn();
     } catch (e: any) {
-      const detail = e.error?.detail;
-      this.error =
-        typeof detail === 'string'
-          ? detail
-          : detail?.[0]?.msg || e.message || 'Unable to complete request.';
+      this.error = requestMessage(e, 'Unable to complete request.');
     } finally {
       this.busy = '';
       this.cd.markForCheck();
     }
   }
-  ngOnInit() {
+  ngOnInit() { this.loadCompanies(); }
+  loadCompanies() {
     this.work('Loading companies', async () => {
       this.companies = await firstValueFrom(this.api.listContexts());
       if (this.companies.length) {
@@ -671,10 +666,14 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
   }
   private readonly recommendations = viewChild(PostRecommendationsComponent);
 
-  change(id: string, control?: HTMLSelectElement) {
-    if (id !== this.company && this.recommendations()?.confirmCompanySwitch() === false) {
+  async change(id: string, control?: HTMLSelectElement) {
+    const prompt = id !== this.company && this.recommendations()?.confirmCompanySwitch(() => [
+      this.company, this.companies.find(c => c.id === id), this.tab, this.selected, this.busy,
+    ]);
+    if (prompt) {
       if (control) control.value = this.company;
-      return;
+      if (!await prompt) return;
+      if (control) control.value = id;
     }
     this.work('Opening company', () => this.load(id));
   }

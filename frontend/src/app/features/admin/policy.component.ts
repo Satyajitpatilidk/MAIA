@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectorRef,
@@ -87,7 +89,7 @@ interface Change {
 @Component({
   selector: 'app-policy',
   standalone: true,
-  imports: [FormsModule, CommonModule],
+  imports: [RequestStateComponent, FormsModule, CommonModule],
   templateUrl: './policy.component.html',
   styleUrl: './policy.component.scss',
 })
@@ -306,10 +308,7 @@ export class PolicyComponent implements OnInit {
       this.preview = result;
     } catch (e: any) {
       if (this.pending === change)
-        this.error =
-          typeof e.error?.detail === 'string'
-            ? e.error.detail
-            : 'Preview failed. Refresh permissions.';
+        this.error = requestMessage(e, 'Preview failed. Refresh permissions.');
     } finally {
       this.cd.markForCheck();
     }
@@ -508,7 +507,10 @@ export class PolicyComponent implements OnInit {
   async ngOnInit() {
     await this.load();
   }
+  loadFailed = false;
   async load() {
+    this.loadFailed = false;
+    this.error = '';
     this.busy = true;
     this.error = '';
     try {
@@ -536,10 +538,11 @@ export class PolicyComponent implements OnInit {
         this.api.request<typeof this.grants>('GET', '/admin/access-grants'),
       );
       if (this.panel === 'History') await this.loadHistory();
-    } catch {
+    } catch (e) {
       this.catalog = undefined;
       this.jobs = [];
-      this.error = 'Unable to load current access. Refresh to retry.';
+      this.loadFailed = true;
+      this.error = requestMessage(e, 'Unable to load current access.');
     } finally {
       this.busy = false;
       this.cd.markForCheck();
@@ -662,10 +665,7 @@ export class PolicyComponent implements OnInit {
     } catch (e: any) {
       const d = e.error?.detail;
       if (d?.code === 'reauth_required') this.reauth = true;
-      this.error =
-        typeof d === 'string'
-          ? d
-          : d?.message || 'Change failed. Check your input and refresh before retrying.';
+      this.error = requestMessage(e, 'Change failed. Check your input and refresh before retrying.');
     } finally {
       this.busy = false;
       this.cd.detectChanges();

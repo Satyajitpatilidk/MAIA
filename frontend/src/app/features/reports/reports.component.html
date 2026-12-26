@@ -16,17 +16,19 @@
         <a class="quiet misa-quiet" href="/opportunity-intelligence?tab=Analytics">Opportunity reports</a>
         <button [class.misa-permission-hidden]="workspaceAccess.denied('reports:create')" class="primary misa-primary" (click)="startReport()" [disabled]="!canCreateReport">＋ New report</button>
       }
-      @if (mode === 'reports' && !selectedReport && !loading && !canCreateReport) {
+      @if (mode === 'reports' && !selectedReport && !loading && !loadFailed && !canCreateReport) {
         <span class="muted prerequisite misa-muted">Complete research with accepted findings to create a report.</span>
       }
     </div>
   </header>
 
-  @if (error) { <div class="error-banner" role="alert">{{ error }}</div> }
+  @if (error) { <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="refresh()" /> }
   @if (notice) { <div class="notice-banner" role="status">{{ notice }}</div> }
   @if (loading) {
-    <div class="panel glass loading-state misa-glass" role="status">Loading your private records…</div>
-  } @else if (mode === 'reports') {
+  <misa-request-state loading="Loading private records…" />
+} @else if (loadFailed) {
+  <!-- Keep the error above visible instead of announcing an empty result. -->
+} @else if (mode === 'reports') {
     @if (selectedReport) {
       <div class="back-row">
         <button class="quiet misa-quiet" (click)="closeReport()">← All reports</button>
@@ -63,7 +65,7 @@
             <p class="muted misa-muted" role="status">Exports are still being generated. Refresh to check again.</p>
           }
           @if (selectedVersion.status === 'FAILED') {
-            <p class="error-inline">{{ selectedVersion.error_message || 'Export generation failed.' }}</p>
+            <p class="error-inline">Export generation failed.</p>
           }
           <div class="export-list">
             @for (file of selectedVersion.files || []; track file.id) {

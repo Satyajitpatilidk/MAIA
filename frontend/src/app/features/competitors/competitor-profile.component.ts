@@ -1,3 +1,5 @@
+import { RequestStateComponent } from '../../shared/request-state.component';
+import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
 import { DialogDirective } from '../../shared/dialog.directive';
@@ -11,7 +13,7 @@ import { ApiService } from '../../core/api.service';
 @Component({
   selector: 'app-competitor-profile',
   standalone: true,
-  imports: [DialogDirective, CommonModule, FormsModule, RouterLink],
+  imports: [RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterLink],
   templateUrl: './competitor-profile.component.html',
   styleUrl: './competitor-profile.component.scss',
 })
@@ -35,6 +37,7 @@ export class CompetitorProfileComponent implements OnInit {
   competitorId = '';
   loading = true;
   saving = false;
+  loadFailed = false;
   error = '';
   notice = '';
 
@@ -92,6 +95,7 @@ export class CompetitorProfileComponent implements OnInit {
   }
 
   loadProfile(): void {
+    this.loadFailed = false;
     this.loading = true;
     this.error = '';
     this.api.getCompetitorProfile(this.competitorId).subscribe({
@@ -104,6 +108,7 @@ export class CompetitorProfileComponent implements OnInit {
       },
       error: (err) => {
         this.loading = false;
+        this.loadFailed = true;
         this.error = this.readError(err);
         this.cdr.detectChanges();
       },
@@ -306,6 +311,6 @@ export class CompetitorProfileComponent implements OnInit {
   }
 
   private readError(err: any): string {
-    return err?.error?.detail?.message || err?.error?.detail || err?.message || 'Request failed';
+    return requestMessage(err);
   }
 }

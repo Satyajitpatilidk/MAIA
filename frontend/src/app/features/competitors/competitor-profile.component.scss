@@ -22,9 +22,9 @@
 .avatar-box {
   width: 56px;
   height: 56px;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #eee9ff, #dceaff);
-  color: #5c4abd;
+  border-radius: var(--misa-radius-card);
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
   display: grid;
   place-items: center;
   font-size: 24px;
@@ -59,7 +59,7 @@
 }
 
 .ext-link {
-  color: #3978e8;
+  color: var(--misa-info-text);
   text-decoration: none;
 }
 
@@ -69,23 +69,6 @@
   overflow-x: auto;
   border-bottom: 1px solid var(--misa-border);
   margin-bottom: 18px;
-}
-
-.desktop-tabs button {
-  white-space: nowrap;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  padding: 11px 12px;
-  color: var(--misa-text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.desktop-tabs button.current {
-  color: var(--misa-accent-text);
-  border-color: #7057d9;
-  font-weight: 700;
 }
 
 .mobile-tab-bar {
@@ -125,7 +108,7 @@
 
 .reason-box {
   padding: 12px;
-  border-radius: 10px;
+  border-radius: var(--misa-radius-control);
   background: var(--misa-surface-muted);
   font-size: 12px;
   margin: 12px 0;
@@ -145,13 +128,13 @@
 }
 
 .stat-grid small {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--misa-text-secondary);
 }
 
 .info-section {
   border: 1px solid var(--misa-border);
-  border-radius: 12px;
+  border-radius: var(--misa-radius-panel);
   padding: 14px;
   margin-bottom: 14px;
 }
@@ -174,7 +157,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--misa-text-secondary);
 }
@@ -242,7 +225,24 @@
     display: grid;
   }
   .profile-hero {
-    flex-wrap: wrap;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--misa-space-3);
+    padding: var(--misa-space-4);
+  }
+  .avatar-box {
+    align-self: flex-start;
+  }
+  .hero-main .link-btn + .badge-row {
+    margin-top: var(--misa-space-2);
+  }
+  .hero-main {
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .hero-main .ext-link {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .two-col-grid,
   .form-grid {
