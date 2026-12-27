@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -205,6 +206,7 @@ export function googleRedditSearch(
 })
 export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
+  private storage = inject(AccountStorage);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
   companies: { id: string; name: string }[] = [];
@@ -660,7 +662,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.data = await firstValueFrom(this.api.request<Workspace>('GET', this.path));
     this.tab = this.data.browser_only ? 'Explore Leads' : 'Lead Inbox';
     this.setup = !this.data.browser_only && !this.config.sources.length;
-    this.sort = localStorage.getItem('oi-sort-' + id) || 'Score';
+    this.sort = this.storage.read('oi-sort-' + id, true) || 'Score';
     const running = this.data.runs?.find((r) => ['Queued', 'Running'].includes(r.status));
     if (running) this.poll(running.id);
   }
@@ -692,7 +694,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     if (['Analytics', 'Market Intelligence'].includes(tab)) this.fetchReport();
   }
   remember() {
-    localStorage.setItem('oi-sort-' + this.company, this.sort);
+    this.storage.write('oi-sort-' + this.company, this.sort, true);
   }
   openLead(l: Lead) {
     this.show(l.status === 'New' ? 'Lead Inbox' : 'Saved Leads');

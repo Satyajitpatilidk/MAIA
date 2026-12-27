@@ -1,4 +1,6 @@
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
+import { AccountStorage } from './account-storage';
+import { inject } from '@angular/core';
 import { tap } from 'rxjs';
 
 export function clearExpiredSession(url: string, bearer: string | null, status: number): boolean {
@@ -13,14 +15,17 @@ export function clearExpiredSession(url: string, bearer: string | null, status: 
   return true;
 }
 
-export const sessionExpiry: HttpInterceptorFn = (request, next) =>
-  next(request).pipe(
+export const sessionExpiry: HttpInterceptorFn = (request, next) => {
+  const storage = inject(AccountStorage);
+  return next(request).pipe(
     tap({
       error: (error: HttpErrorResponse) => {
         if (clearExpiredSession(request.url, request.headers.get('Authorization'), error.status)) {
+          storage.identify(null);
           // Drop all authenticated component state, including any open private record.
           location.reload();
         }
       },
     }),
   );
+};

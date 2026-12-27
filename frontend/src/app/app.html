@@ -94,7 +94,11 @@
     @if (notice) {<div class="toast success" role="status">{{notice}}</div>} @if(error){<div class="toast danger"><span role="alert">{{error}}</span> <button type="button" class="quiet small" (click)="error=''">Dismiss</button></div>}
     <div class="content">
       @if (activeSection !== 'contexts' || companyExplorer) {
-        <router-outlet></router-outlet>
+        @if (awaitingProfile) {
+          <p role="status">Loading account?</p>
+        } @else {
+          <router-outlet></router-outlet>
+        }
       } @else {
       <div class="companies">
       @if (!selected) {

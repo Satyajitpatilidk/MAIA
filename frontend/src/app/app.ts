@@ -1,3 +1,4 @@
+import { AccountStorage } from './core/account-storage';
 import { CommandPaletteComponent } from './shared/command-palette.component';
 import { RequestStateComponent } from './shared/request-state.component';
 import { requestMessage } from './core/request-message';
@@ -28,7 +29,9 @@ export class App implements AfterViewChecked {
   get apiOrigin(){ return new URL(this.api).origin; }
   token = sessionStorage.getItem('misa_token') || '';
   loginId = ''; password = ''; error = ''; notice = ''; busy = false;
-  theme: ThemeMode = (localStorage.getItem('misa_theme') as ThemeMode) || 'light';
+  private readonly storage = inject(AccountStorage);
+  awaitingProfile = false;
+  theme: ThemeMode = 'light';
   activeSection: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile' = 'contexts';
   currentRole = '';
   readonly workspaceAccess = inject(WorkspaceAccess);
@@ -165,7 +168,7 @@ export class App implements AfterViewChecked {
   }
   setTheme(mode: ThemeMode){
     this.theme = mode;
-    localStorage.setItem('misa_theme', mode);
+    this.storage.write('misa_theme', mode, true);
     this.applyTheme(mode);
   }
   applyTheme(mode: ThemeMode){
@@ -173,12 +176,12 @@ export class App implements AfterViewChecked {
       document.documentElement.setAttribute('data-theme', mode);
     }
   }
-  lightStyle = localStorage.getItem('misa_light_style') || 'classic';
-  darkStyle = localStorage.getItem('misa_dark_style') || 'midnight';
+  lightStyle = 'classic';
+  darkStyle = 'midnight';
   // Saved in this browser only, so the profile API's theme values stay unchanged.
   setStyle(mode: 'light' | 'dark', style: string) {
     if (mode === 'light') this.lightStyle = style; else this.darkStyle = style;
-    localStorage.setItem(`misa_${mode}_style`, style);
+    this.storage.write(`misa_${mode}_style`, style, true);
     document.documentElement.dataset[mode] = style;
   }
 
@@ -228,12 +231,27 @@ export class App implements AfterViewChecked {
     );
   }
 
+  private restoreAppearance(preferred?: ThemeMode) {
+    this.theme = preferred || (this.storage.read('misa_theme', true) as ThemeMode) || 'light';
+    this.lightStyle = this.storage.read('misa_light_style', true) || 'classic';
+    this.darkStyle = this.storage.read('misa_dark_style', true) || 'midnight';
+    this.applyTheme(this.theme);
+    document.documentElement.dataset['light'] = this.lightStyle;
+    document.documentElement.dataset['dark'] = this.darkStyle;
+    if (preferred) this.storage.write('misa_theme', preferred, true);
+  }
+
   loadAccountShell(){
+    this.awaitingProfile = !this.storage.ready;
     this.workspaceRead('/opportunities/access').subscribe({
       next: result => { this.opportunitiesVisible = !!result.read; this.changeDetector.detectChanges(); },
       error: () => { this.opportunitiesVisible = false; }
     });
-    this.workspaceRead('/me/profile').subscribe({next:p=>{this.currentRole=p.user_role;this.workspaceAccess.update(p.capabilities);this.contextActions=new Set<string>(p.context_actions ?? []);if(p.preferences?.theme){this.theme=p.preferences.theme;localStorage.setItem('misa_theme',this.theme);this.applyTheme(this.theme);}const landing=p.preferences?.default_landing_page;const url=this.router?.url||'/';if(landing&&landing!=='/company-contexts'&&(url==='/'||url==='/company-contexts'))this.router?.navigateByUrl(landing);this.changeDetector.detectChanges();},error:e=>this.fail(e)});
+    this.workspaceRead('/me/profile').subscribe({next:p=>{
+      this.storage.identify(p.user_id);
+      this.awaitingProfile = false;
+      this.restoreAppearance(p.preferences?.theme);
+      this.currentRole=p.user_role;this.workspaceAccess.update(p.capabilities);this.contextActions=new Set<string>(p.context_actions ?? []);const landing=p.preferences?.default_landing_page;const url=this.router?.url||'/';if(landing&&landing!=='/company-contexts'&&(url==='/'||url==='/company-contexts'))this.router?.navigateByUrl(landing);this.changeDetector.detectChanges();},error:e=>{this.awaitingProfile=false;this.fail(e);}});
     this.workspaceRead('/notifications/unread-count').subscribe({next:r=>{this.unreadNotifications=r.unread_count||0;this.changeDetector.detectChanges();},error:e=>this.fail(e)});
   }
   toggleNotifications(){
@@ -253,7 +271,11 @@ export class App implements AfterViewChecked {
     this.navigateTo('notifications');
   }
   headers(){ return new HttpHeaders({Authorization:`Bearer ${this.token}`}); }
-  call(method:string,path:string,body?:any,query=''){ return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}); }
+  call(method:string,path:string,body?:any,query=''){ const session = this.token;
+    return this.http.request<any>(method,`${this.api}${path}${query}`,{headers:this.headers(),body}).pipe(
+      filter(() => session === this.token),
+      catchError(error => session === this.token ? throwError(() => error) : EMPTY),
+    ); }
   msg(text:string){ this.notice=text; this.changeDetector.detectChanges(); setTimeout(()=>{this.notice='';this.changeDetector.detectChanges();},3500); }
   fail(e: any) { this.error = requestMessage(e); this.changeDetector.detectChanges(); }
   setupToken='';
@@ -283,8 +305,37 @@ export class App implements AfterViewChecked {
       error:e=>{this.busy=false;if(e.status===401)this.clearSetup();this.error=requestMessage(e, 'Unable to save your password.');this.changeDetector.markForCheck();}
     });
   }
-  login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;this.busy=false;this.changeDetector.markForCheck();return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
-  logout(){this.paletteOpen=false;if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+  login(){if(this.busy)return;this.signInMessage='';this.busy=true;this.error='';this.http.post<any>(`${this.api}/auth/login`,{login_id:this.loginId,password:this.password}).subscribe({next:r=>{this.password='';if(r.setup_token){this.setupToken=r.setup_token;this.setupName=r.username;this.busy=false;this.changeDetector.markForCheck();return;}this.token=r.access_token;sessionStorage.setItem('misa_token',this.token);this.password='';this.awaitingProfile=true;this.changeDetector.detectChanges();this.loadAccountShell();this.refresh(true);},error:e=>{this.busy=false;this.fail(e);},complete:()=>{this.busy=false;this.changeDetector.detectChanges();}});}
+  private clearCompanyState() {
+    this.edit = {};
+    this.growthDraft = {};
+    this.editing = this.growthEditing = false;
+    this.closeForm();
+    this.reviewItem = this.bulkPreview = this.confirmRecord = this.overview = null;
+    this.bulkOpen = this.replaceExisting = false;
+    this.reviewDecision = 'ACCEPT';
+    this.tab = 'Overview';
+    this.confirmTask = this.confirmMessage = this.activeId = this.search = '';
+    this.bulkItems = [];
+    this.offerings = [];
+    this.audiences = [];
+    this.locations = [];
+    this.markets = [];
+    this.documents = [];
+    this.sources = [];
+    this.suggestions = [];
+    this.revisions = [];
+    this.map?.remove();
+    this.map = undefined;
+  }
+
+  logout(){
+    this.storage.signOut();
+    this.awaitingProfile = false;
+    this.restoreAppearance();
+    this.clearCompanyState();
+    this.loginId = this.password = '';
+    this.paletteOpen=false;if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
   readonly companySections = [
     'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
     'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'

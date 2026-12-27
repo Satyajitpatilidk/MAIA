@@ -4,6 +4,28 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { App } from './app';
 
 describe('App', () => {
+  it('clears company drafts, review selections and editor state on sign out', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.token = 'dummy';
+    app.selected = { id: 'c' };
+    app.edit = { name: 'unsaved' };
+    app.growthDraft = { ideal_customer: 'unsaved' };
+    app.editing = app.growthEditing = true;
+    app.openForm('market', { name: 'unsaved' });
+    app.bulkOpen = true;
+    app.bulkItems = [{ id: 'r' }];
+    app.reviewItem = { id: 'r' };
+    app.logout();
+    expect(app.selected).toBeNull();
+    expect(app.edit).toEqual({});
+    expect(app.growthDraft).toEqual({});
+    expect(app.formData).toEqual({});
+    expect(app.formKind).toBe('');
+    expect(app.bulkItems).toEqual([]);
+    expect(app.reviewItem).toBeNull();
+    expect(app.editing || app.growthEditing || app.bulkOpen).toBe(false);
+  });
+
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],

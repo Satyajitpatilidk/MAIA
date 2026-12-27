@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError, Subject } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -47,6 +48,7 @@ describe('Geo Locator', () => {
       imports: [GeoComponent],
       providers: [{ provide: ApiService, useValue: { request, listContexts: () => of([]) } }],
     });
+    TestBed.inject(AccountStorage).identify('qa-user');
     const fixture = TestBed.createComponent(GeoComponent);
     fixture.detectChanges();
     await fixture.whenStable();
@@ -219,7 +221,7 @@ describe('Geo Locator', () => {
   it('sends the issue offset separately and remembers only the selected size', async () => {
     const { component, request } = await setup();
     component.run = run;
-    const key = 'misa.geo.size.issues';
+    const key = 'misa.account/qa-user/misa.geo.size.issues';
     const previous = localStorage.getItem(key);
     try {
       component.pages.results.offset = 400;

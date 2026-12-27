@@ -1,3 +1,4 @@
+import { AccountStorage } from '../core/account-storage';
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
@@ -133,7 +134,9 @@ describe('Confirmation targets', () => {
     const survey = document.createElement('dialog');
     const show = vi.spyOn(survey, 'showModal').mockImplementation(() => {});
     api.request.mockReturnValueOnce(of({ name: 'Fresh' }));
+    TestBed.inject(AccountStorage).identify('qa-user');
     const key = component.surveyKey;
+    expect(key).toMatch(/^misa\.account\/qa-user\/misa\.style\./);
     sessionStorage.setItem(key, JSON.stringify({ name: 'Saved' }));
     try {
       component.research(survey);

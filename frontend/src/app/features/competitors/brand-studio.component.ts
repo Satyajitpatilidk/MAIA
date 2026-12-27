@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -34,6 +35,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() contextId!: string;
   @Input() sources: Record<string, any> = {};
+  private storage = inject(AccountStorage);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
   private element: ElementRef<HTMLElement> = inject(ElementRef);
@@ -150,7 +152,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     return this.brands.filter((b) => !b.archived);
   }
   get surveyKey() {
-    return (
+    return this.storage.key(
       'misa.style.' +
       this.contextId +
       '.' +
@@ -218,7 +220,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       this.form = values;
       if (!this.form.name) this.form.name = this.company;
       try {
-        const saved = sessionStorage.getItem(this.surveyKey);
+        const saved = this.surveyKey && sessionStorage.getItem(this.surveyKey);
         if (saved) {
           const resume = await this.requestConfirmation('Resume the questionnaire from this browser session?', () => [
             ...this.guideContext(), this.surveyKey, this.form, sessionStorage.getItem(this.surveyKey),
@@ -234,6 +236,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
   }
   remember() {
     try {
+      if (!this.surveyKey) { this.autosave = 'Session recovery unavailable.'; return; }
       sessionStorage.setItem(this.surveyKey, JSON.stringify(this.form));
       this.autosave = 'Saved for this browser session.';
     } catch {
@@ -577,8 +580,8 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       });
       this.original = this.markdown;
       try {
-        sessionStorage.removeItem(this.surveyKey);
-        sessionStorage.removeItem(surveyKey);
+        if (this.surveyKey) sessionStorage.removeItem(this.surveyKey);
+        if (surveyKey) sessionStorage.removeItem(surveyKey);
       } catch {}
       await this.reload();
       this.message = 'Draft saved.';
@@ -699,24 +702,38 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       async () => {
         const key = JSON.stringify(body);
         const epoch = this.epoch;
-        const storageKey = 'misa.brand.pending.' + this.profile.id;
+        const profileKey = 'misa.brand.pending.' + this.profile.id;
+        const ownerKey = this.storage.key(profileKey);
+        let storageKey = '';
+        if (!ownerKey) {
+          this.error = 'Reload your account before generating ideas.';
+          return;
+        }
         let request_id = this.pending?.key === key ? this.pending.id : crypto.randomUUID();
         try {
           const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
           if (epoch !== this.epoch) return;
           const fingerprint = Array.from(new Uint8Array(digest)).join('-');
-          const saved = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+          if (ownerKey !== this.storage.key(profileKey)) return;
+          // A second brief must not replace an unresolved request for the first.
+          storageKey = profileKey + '/' + fingerprint;
+          const saved = JSON.parse(this.storage.recoverPending(storageKey, value => {
+            const old = JSON.parse(value);
+            return typeof old?.id === 'string' && old.fingerprint === fingerprint;
+          }, profileKey) || 'null');
           if (saved?.fingerprint === fingerprint && typeof saved.id === 'string')
             request_id = saved.id;
-          sessionStorage.setItem(storageKey, JSON.stringify({ fingerprint, id: request_id }));
+          this.storage.write(storageKey, JSON.stringify({ fingerprint, id: request_id }));
         } catch {
           /* In-memory recovery still works with storage disabled. */
         }
-        if (epoch !== this.epoch) return;
+        if (epoch !== this.epoch || ownerKey !== this.storage.key(profileKey)) return;
         const clear = () => {
           this.pending = undefined;
           try {
-            sessionStorage.removeItem(storageKey);
+            if (storageKey && ownerKey === this.storage.key(profileKey) &&
+                JSON.parse(this.storage.read(storageKey) || 'null')?.id === request_id)
+              this.storage.write(storageKey, null);
           } catch {}
         };
 
@@ -725,7 +742,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
         try {
           run = await this.request(this.base + '/idea-sets', { ...body, request_id });
         } catch (e: any) {
-          if (e.status >= 400 && e.status < 500 && e.status !== 408) clear();
+          if (e.status >= 400 && e.status < 500 && ![401, 408, 409].includes(e.status)) clear();
           throw e;
         }
 

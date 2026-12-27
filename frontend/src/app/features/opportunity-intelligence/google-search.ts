@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { Injectable, InjectionToken, OnDestroy, inject, signal } from '@angular/core';
 
 export const GOOGLE_COOLDOWN_MS = new InjectionToken<number>('Google search interval', {
@@ -21,6 +22,7 @@ export function googleSearchKey(
 @Injectable()
 export class GoogleCooldown implements OnDestroy {
   private readonly duration = inject(GOOGLE_COOLDOWN_MS);
+  private storage = inject(AccountStorage);
   private deadline = 0;
   private timer?: ReturnType<typeof setTimeout>;
   private readonly remaining = signal(0);
@@ -28,7 +30,7 @@ export class GoogleCooldown implements OnDestroy {
 
   constructor() {
     try {
-      const stored = Number(sessionStorage.getItem(DEADLINE_KEY));
+      const stored = Number(this.storage.read(DEADLINE_KEY));
       if (Number.isFinite(stored) && stored > Date.now()) {
         this.deadline = Math.min(stored, Date.now() + this.duration);
       }
@@ -43,7 +45,7 @@ export class GoogleCooldown implements OnDestroy {
     if (now < this.deadline) return false;
     this.deadline = now + this.duration;
     try {
-      sessionStorage.setItem(DEADLINE_KEY, String(this.deadline));
+      this.storage.write(DEADLINE_KEY, String(this.deadline));
     } catch {
       /* The in-memory deadline still applies. */
     }
@@ -60,7 +62,7 @@ export class GoogleCooldown implements OnDestroy {
     } else if (this.deadline) {
       this.deadline = 0;
       try {
-        sessionStorage.removeItem(DEADLINE_KEY);
+        this.storage.write(DEADLINE_KEY, null);
       } catch {
         /* Storage disabled. */
       }

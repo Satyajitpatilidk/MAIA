@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -36,6 +37,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
   get detailed() {
     return this.root || this.access.includes('admin.security:read');
   }
+  private storage = inject(AccountStorage);
   api = inject(ApiService);
   cd = inject(ChangeDetectorRef);
   sub = new Subscription();
@@ -418,6 +420,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     );
   }
   signOut() {
+    this.storage.signOut();
     sessionStorage.removeItem('misa_token');
     location.assign(location.origin);
   }

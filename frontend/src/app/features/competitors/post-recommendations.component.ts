@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -56,6 +57,7 @@ export class PostRecommendationsComponent implements OnInit {
   @Input() standalonePage = false;
   @Input({required:true}) contextId!:string;
   @Input({required:true}) company!:string;
+  private storage = inject(AccountStorage);
   private api = inject(ApiService);
   private destroy = inject(DestroyRef);
   private cdr = inject(ChangeDetectorRef);
@@ -83,11 +85,8 @@ export class PostRecommendationsComponent implements OnInit {
   private poll?:ReturnType<typeof setTimeout>;
   private get pendingKey() { return 'misa-post-request/'+this.contextId; }
   private pending(value?:string) {
-    try {
-      if (value === '') sessionStorage.removeItem(this.pendingKey);
-      else if (value) sessionStorage.setItem(this.pendingKey, value);
-      return sessionStorage.getItem(this.pendingKey);
-    } catch { return null; }
+    if (value !== undefined) this.storage.write(this.pendingKey, value || null);
+    return this.storage.read(this.pendingKey);
   }
   private initialized = false;
   suggestions?:{id:string; terms:string[]}[];
@@ -128,7 +127,8 @@ export class PostRecommendationsComponent implements OnInit {
         this.loading = false;
         this.sources = data.sources;
         this.runs = data.runs;
-        const pending = this.pending();
+        const pending = this.storage.recoverPending(this.pendingKey,
+          id => data.pending?.includes(id) || this.runs.some(run => run.id === id));
         const recovered = this.runs.find(r=>r.id===pending);
         this.active = recovered ?? this.runs.find(r=>r.id===this.active?.id) ?? this.runs[0];
         this.recovering = !!pending && data.pending?.includes(pending) === true;
@@ -168,6 +168,11 @@ export class PostRecommendationsComponent implements OnInit {
     if (this.recovering || this.loading || !this.hasOwn || this.busy || !this.goal.trim()) return;
     this.busy = true;
     this.error = this.copied = '';
+    if (!this.storage.ready) {
+      this.busy = false;
+      this.error = 'Reload your account before generating recommendations.';
+      return;
+    }
     const request_id = crypto.randomUUID();
     this.pending(request_id);
     this.api.request('POST',this.path,{request_id,platform:this.platform,goal:this.goal.trim(),source_ids:[...this.selected]})
@@ -179,7 +184,7 @@ export class PostRecommendationsComponent implements OnInit {
           this.busy = false;
           this.cdr.markForCheck();
         }, error:e=>{
-          if (e.status >= 400 && e.status < 500 && e.status !== 409) this.pending('');
+          if (e.status >= 400 && e.status < 500 && ![401, 408, 409].includes(e.status)) this.pending('');
           else {
             this.recovering = true;
             this.poll = setTimeout(()=>this.load(),2500);

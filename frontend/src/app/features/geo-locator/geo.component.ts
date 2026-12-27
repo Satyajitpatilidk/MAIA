@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -33,7 +34,7 @@ type ListName = 'history' | 'rules';
 type Section = ListName | 'results' | 'issues';
 function pageSize(section: Section) {
   try {
-    const saved = Number(localStorage.getItem('misa.geo.size.' + section));
+    const saved = Number(inject(AccountStorage).read('misa.geo.size.' + section, true));
     if (sizes.includes(saved)) return saved;
   } catch {}
   return 50;
@@ -60,6 +61,7 @@ function initialPage(section: Section) {
 export class GeoComponent implements OnInit, OnDestroy {
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
+  private storage = inject(AccountStorage);
   private api = inject(ApiService);
   private cd = inject(ChangeDetectorRef);
   @ViewChild('panel') panel!: ElementRef<HTMLDialogElement>;
@@ -173,7 +175,7 @@ export class GeoComponent implements OnInit, OnDestroy {
   private remember(section: Section, page: PageRequest) {
     if (this.pages[section].limit !== page.limit) {
       try {
-        localStorage.setItem('misa.geo.size.' + section, String(page.limit));
+        this.storage.write('misa.geo.size.' + section, String(page.limit), true);
       } catch {}
     }
     this.pages[section] = page;

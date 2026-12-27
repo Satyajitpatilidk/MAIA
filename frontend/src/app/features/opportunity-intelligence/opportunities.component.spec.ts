@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -13,16 +14,17 @@ import {
 } from './opportunities.component';
 
 describe('Opportunity Intelligence', () => {
-  beforeEach(() => sessionStorage.removeItem('maia.google.nextLaunch'));
+  beforeEach(() => sessionStorage.removeItem('misa.account/qa-user/maia.google.nextLaunch'));
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
-    sessionStorage.removeItem('maia.google.nextLaunch');
+    sessionStorage.removeItem('misa.account/qa-user/maia.google.nextLaunch');
   });
 
   it('restores only the deadline after remount and stops timers on teardown', () => {
     vi.useFakeTimers();
     TestBed.configureTestingModule({ providers: [GoogleCooldown] });
+    TestBed.inject(AccountStorage).identify('qa-user');
     const create = () => TestBed.runInInjectionContext(() => new GoogleCooldown());
     const first = create();
     expect(first.begin()).toBe(true);
@@ -37,7 +39,7 @@ describe('Opportunity Intelligence', () => {
     expect(next.begin()).toBe(false);
     vi.advanceTimersByTime(1);
     expect(next.seconds()).toBe(0);
-    expect(sessionStorage.getItem('maia.google.nextLaunch')).toBeNull();
+    expect(sessionStorage.getItem('misa.account/qa-user/maia.google.nextLaunch')).toBeNull();
     expect(next.begin()).toBe(true);
     next.ngOnDestroy();
   });

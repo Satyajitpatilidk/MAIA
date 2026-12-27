@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -32,6 +33,7 @@ describe('Brand recommendations', () => {
           imports: [BrandStudioComponent],
           providers: [{ provide: ApiService, useValue: { request } }],
         });
+        TestBed.inject(AccountStorage).identify('qa-user');
         const f = TestBed.createComponent(BrandStudioComponent);
         f.componentRef.setInput('contextId', 'company');
         f.detectChanges();
@@ -101,6 +103,7 @@ describe('Brand recommendations', () => {
       imports: [BrandStudioComponent],
       providers: [{ provide: ApiService, useValue: { request } }],
     });
+    TestBed.inject(AccountStorage).identify('qa-user');
     const f = TestBed.createComponent(BrandStudioComponent);
     const studio = f.componentInstance;
     studio.profile = {
@@ -130,12 +133,60 @@ describe('Brand recommendations', () => {
       count: 1,
     });
   });
+  it('recovers each timed-out brief across sign-out without handing its ID to another account', async () => {
+    const request = vi.fn().mockReturnValue(throwError(() => ({ status: 0 })));
+    TestBed.configureTestingModule({
+      imports: [BrandStudioComponent],
+      providers: [{ provide: ApiService, useValue: { request } }],
+    });
+    const storage = TestBed.inject(AccountStorage);
+    const submit = async (topic: string) => {
+      const fixture = TestBed.createComponent(BrandStudioComponent);
+      const studio = fixture.componentInstance;
+      studio.profile = { id: 'separate', approved: 'v' };
+      studio.topic = topic;
+      await studio.generate();
+      fixture.destroy();
+      return request.mock.calls.at(-1)?.[2]?.request_id;
+    };
+    const old = 'misa.brand.pending.separate';
+    try {
+      await submit('first');
+      expect(request).not.toHaveBeenCalled();
+      storage.identify('A');
+      const first = await submit('first');
+      expect(first).toBeTruthy();
+      const scoped = Object.keys(sessionStorage).find(k => k.startsWith(storage.key(old + '/')))!;
+      expect(scoped).toBeTruthy();
+      // Simulate an interrupted generation saved by the previous release.
+      sessionStorage.setItem(old, sessionStorage.getItem(scoped)!);
+      sessionStorage.removeItem(scoped);
+      const second = await submit('second');
+      expect(second).not.toEqual(first);
+      expect(sessionStorage.getItem(old)).toContain(first);
+      expect(await submit('first')).toEqual(first);
+      expect(sessionStorage.getItem(old)).toBeNull();
+      storage.signOut();
+      storage.identify('B');
+      expect(await submit('first')).not.toEqual(first);
+      storage.signOut();
+      storage.identify('A');
+      expect(await submit('first')).toEqual(first);
+      expect(await submit('second')).toEqual(second);
+    } finally {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.includes(old)) sessionStorage.removeItem(key);
+      }
+    }
+  });
+
   it('keeps concept actions separate from approval and targets the selected slide', async () => {
     const request = vi.fn().mockReturnValue(of([]));
     TestBed.configureTestingModule({
       imports: [BrandStudioComponent],
       providers: [{ provide: ApiService, useValue: { request } }],
     });
+    TestBed.inject(AccountStorage).identify('qa-user');
     const f = TestBed.createComponent(BrandStudioComponent);
     const studio = f.componentInstance;
     studio.profile = { id: 'brand', approved: 'v', versions: [{ id: 'v', version_number: 1 }] };

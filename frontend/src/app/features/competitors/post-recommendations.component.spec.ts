@@ -1,3 +1,4 @@
+import { AccountStorage } from '../../core/account-storage';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -14,6 +15,7 @@ it('sends only selected sources after deliberate generation and renders the cite
       corrections:[{field:'hook',status:'PARTIAL',reason:'Missing context',replacement:'One question'}],source_ids:['a','b'],caption:'Try this process.',hook:'One question',cta:'Tell us',rationale:'Internal rationale'}]}));
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
+  TestBed.inject(AccountStorage).identify('qa-user');
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
   fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
@@ -67,6 +69,7 @@ it('respects source choices across reloads and flags unavailable draft reference
       {id:'old',platform:'LinkedIn',at:100,items:[{title:'Check',source_ids:['b'],caption:'Old'}]}]}));
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
+  TestBed.inject(AccountStorage).identify('qa-user');
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
   fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
@@ -87,6 +90,7 @@ it('recovers an interrupted request without submitting another generation', asyn
     .mockReturnValueOnce(of({sources:{},notes:[],pending:[],runs:[{id,items:[],platform:'LinkedIn'}]}));
   await TestBed.configureTestingModule({imports:[PostRecommendationsComponent],
     providers:[{provide:ApiService,useValue:{request}}]}).compileComponents();
+  TestBed.inject(AccountStorage).identify('qa-user');
   const fixture=TestBed.createComponent(PostRecommendationsComponent);
   fixture.componentInstance.brandMode=false; // Exercise the existing evidence-only flow.
   fixture.componentRef.setInput('contextId','ours');
@@ -94,9 +98,11 @@ it('recovers an interrupted request without submitting another generation', asyn
   fixture.detectChanges();
   const c=fixture.componentInstance;
   expect(c.recovering).toBe(true);
+  expect(sessionStorage.getItem('misa.account/qa-user/misa-post-request/ours')).toBe(id);
   c.load();
   expect(c.active?.id).toBe(id);
   expect(c.recovering).toBe(false);
   expect(sessionStorage.getItem('misa-post-request/ours')).toBeNull();
+  expect(sessionStorage.getItem('misa.account/qa-user/misa-post-request/ours')).toBeNull();
   expect(request.mock.calls.map(x=>x[0])).toEqual(['GET','GET']);
 });
