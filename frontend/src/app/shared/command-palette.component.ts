@@ -8,7 +8,7 @@ import { AfterViewInit, Component, ElementRef, input, output, signal, viewChild 
             (click)="$event.target === box && box.close()" (keydown)="move($event)">
       <div>
         <input #query autofocus type="text" inputmode="search" aria-label="Search pages" placeholder="Where do you want to go?"
-               (input)="term.set(query.value)" (keydown.enter)="go(links[0])">
+               (input)="term.set(query.value)" (keydown.enter)="$event.preventDefault(); go(links[0])">
         <ul>
           @for (item of links; track item) {
             <li><button type="button" (click)="go(item)">{{ item.textContent?.trim() }}</button></li>

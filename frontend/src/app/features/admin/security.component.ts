@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
@@ -26,6 +27,8 @@ import { PaginationComponent, PageRequest } from '../../shared/pagination/pagina
   styleUrl: './security.component.scss',
 })
 export class SecurityComponent implements OnChanges, OnDestroy {
+  private readonly issuedEdits = editor('Close without saving? You will need to reissue the credentials.',
+    () => this.issued && !this.saved && [this.issued.id, this.panel, this.busy]);
   private readonly requestConfirmation = injectConfirmation();
   @Input() mode = 'users';
   @Input() role = '';

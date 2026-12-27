@@ -4,7 +4,7 @@
       t of ['Generate ideas', 'Company Style Guide', 'Our posts', 'Performance', 'Saved ideas'];
       track t
     ) {
-      <button [class.active]="tab === t" [attr.aria-pressed]="tab === t" (click)="tab = t">
+      <button [class.active]="tab === t" [attr.aria-pressed]="tab === t" (click)="changeTab(t)">
         {{ t === 'Company Style Guide' ? 'Style Guides' : t }}
       </button>
     }
@@ -88,9 +88,7 @@
       } @else {
         <button
           (click)="
-            manageMode = manageMode ? '' : 'rename';
-            guideName = profile.name;
-            guideDescription = profile.description || ''
+            manageMode ? cancelName() : renameGuide()
           "
         >
           Manage
@@ -102,7 +100,7 @@
     }
   </div>
   @if (manageMode) {
-    <div class="choice">
+    <div class="choice guide-fields">
       <label
         >Style guide name<input
           maxlength="200"
@@ -128,7 +126,7 @@
             <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.delete')" (click)="manage('delete')">Delete unused guide</button>
           }
         }
-        <button (click)="manageMode = ''">Cancel</button>
+        <button (click)="cancelName()">Cancel</button>
       </div>
     </div>
   }
@@ -151,7 +149,7 @@
             : 'First company style guide'
       }}</span>
     </div>
-    <dialog #survey class="survey" aria-labelledby="survey-title">
+    <dialog #survey class="survey" (cancel)="$event.preventDefault(); closeSurvey(survey)" aria-labelledby="survey-title">
       @if (form) {
         <h3 id="survey-title" tabindex="-1">{{ steps[step] }} · {{ step + 1 }} of 8</h3>
         <progress aria-label="Questionnaire progress" [value]="step + 1" max="8"></progress>
@@ -253,7 +251,7 @@
           <p role="alert">{{ error }}</p>
         }
         <div class="line">
-          <button (click)="survey.close()">Close</button>
+          <button (click)="closeSurvey(survey)">Close</button>
           @if (step) {
             <button (click)="changeStep(step - 1, survey)">Back</button>
           }
@@ -460,7 +458,7 @@
       <div class="line">
         <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:guide.edit')" [class.primary]="dirty" [disabled]="!dirty" (click)="save()">Save draft</button>
         @if (dirty) {
-          <button (click)="markdown = original">Discard edits</button>
+          <button (click)="discardMarkdown()">Discard edits</button>
         }
         @if (version && !dirty) {
           <button (click)="download(markdown, 'brand-v' + version.version_number + '.md')">

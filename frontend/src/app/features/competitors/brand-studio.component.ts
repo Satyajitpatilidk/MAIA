@@ -1,3 +1,5 @@
+import { viewChild } from '@angular/core';
+import { editor, watchEdits } from '../../core/unsaved';
 import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
@@ -31,6 +33,33 @@ import { ApiService } from '../../core/api.service';
   ],
 })
 export class BrandStudioComponent implements OnChanges, OnDestroy {
+  private guideEdits = editor('the company style guide', () => this.dirty && this.guideContext());
+  private surveyEdits = watchEdits('the questionnaire', () => this.form, 'dialog.survey input,dialog.survey textarea');
+  private nameEdits = watchEdits('the guide details', () => [this.guideName, this.guideDescription], '.guide-fields input');
+  private sourceEdits = watchEdits('source materials', () => [this.paste,this.region,this.keep,this.chosen]);
+  private briefEdits = watchEdits('the idea brief', () => [this.topic,this.format,this.platform,this.stage,
+    this.count,this.objective,this.customObjective,this.usePerformance,this.support]);
+  private posts = viewChild(OurPostsComponent);
+  changeTab(tab: string) {
+    if (tab === this.tab) return;
+    const leave = () => { this.tab = tab; this.cd.markForCheck(); };
+    if (!this.posts()?.edits.within(leave)) leave();
+  }
+  renameGuide() {
+    this.manageMode = 'rename';
+    this.guideName = this.profile.name;
+    this.guideDescription = this.profile.description || '';
+    this.nameEdits.saved();
+  }
+  cancelName() {
+    this.nameEdits.leave(() => { this.manageMode = ''; });
+  }
+  closeSurvey(dialog: HTMLDialogElement) {
+    this.surveyEdits.leave(() => dialog.close());
+  }
+  discardMarkdown() {
+    this.guideEdits.intercept(() => { this.markdown = this.original; });
+  }
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() contextId!: string;
@@ -231,6 +260,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       } catch {
         this.autosave = 'Session recovery unavailable.';
       }
+      this.surveyEdits.saved();
       dialog.showModal();
     });
   }
@@ -251,6 +281,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       });
       this.compareText = this.markdown;
       this.markdown = result.markdown;
+      this.surveyEdits.saved();
       dialog.close();
       this.message = 'Review the proposed Markdown, then save a draft.';
     });
@@ -415,6 +446,10 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     clearTimeout(this.timer);
   }
   reset() {
+    this.nameEdits.saved();
+    this.surveyEdits.saved();
+    this.sourceEdits.saved();
+    this.briefEdits.saved();
     clearTimeout(this.timer);
     this.usePerformance = false;
     this.linkedIdea = null;
@@ -533,6 +568,10 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     if (this.dirty && !await this.requestConfirmation('Discard unsaved Markdown and change style?', () => [
       ...this.guideContext(), this.brands.find(brand => brand.id === id),
     ])) return;
+    if (!this.dirty) {
+      const prompt = this.guideEdits.subtree(() => this.guideContext());
+      if (prompt && !await prompt) return;
+    }
     const current = this.tab;
     this.act(async () => {
       this.reset();
@@ -574,11 +613,12 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     this.act(async () => {
       await this.ensureGuide();
       if (!this.profile) return;
+      const submitted = this.markdown;
       await this.request(this.base + '/versions', {
         expected_version: this.profile.version,
         markdown: this.markdown,
       });
-      this.original = this.markdown;
+      this.original = submitted;
       try {
         if (this.surveyKey) sessionStorage.removeItem(this.surveyKey);
         if (surveyKey) sessionStorage.removeItem(surveyKey);
@@ -623,6 +663,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
       result.source_ids.forEach((id: string) => this.chosen.add(id));
       if (data === form) el.value = '';
       else this.paste = '';
+      this.sourceEdits.saved();
       await this.reload();
     }, 'Saving source material…');
   }
@@ -747,6 +788,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
         }
 
         this.comparing = undefined;
+        if (!body.parent_id) this.briefEdits.saved();
         if (run?.idea_set_id) {
           this.sets = [run, ...this.sets.filter((old) => old.idea_set_id !== run.idea_set_id)];
         } else {

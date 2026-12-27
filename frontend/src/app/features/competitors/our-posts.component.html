@@ -2,7 +2,7 @@
   <header>
     <h3>{{ performance ? 'Performance' : 'Our posts' }} · {{ filtered.length }}</h3>
     @if (panel) {
-      <button (click)="start(''); clearLink.emit()">Back to library</button>
+      <button (click)="backToLibrary()">Back to library</button>
     } @else {
       <button (click)="refresh()">Refresh</button>
       <button (click)="connections()">Accounts</button

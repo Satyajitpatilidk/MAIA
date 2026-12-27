@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
@@ -43,12 +44,13 @@ interface Run {
   styleUrls: ['./explorer.component.scss','./post-recommendations.component.scss']
 })
 export class PostRecommendationsComponent implements OnInit {
+  readonly edits = watchEdits('the recommendation brief', () => [this.goal, this.platform, this.selected]);
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly studio = viewChild(BrandStudioComponent);
 
   confirmCompanySwitch(selection: () => readonly unknown[]) {
-    if (!this.studio()?.dirty) return undefined;
+    if (!this.studio()?.dirty) return this.edits.subtree(selection);
     return this.requestConfirmation('Discard unsaved company style guide edits and switch companies?', () => [
       this.contextId, this.studio(), ...(this.studio()?.guideContext() ?? []), ...selection(),
     ]);
@@ -180,6 +182,7 @@ export class PostRecommendationsComponent implements OnInit {
         next: run => {
           this.pending('');
           this.runs = [run,...this.runs.filter(r=>r.id!==run.id)].slice(0,20);
+          this.edits.saved();
           this.active = run;
           this.busy = false;
           this.cdr.markForCheck();

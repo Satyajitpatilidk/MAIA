@@ -1,3 +1,4 @@
+import { Unsaved } from '../core/unsaved';
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
 import { AccountStorage } from './account-storage';
 import { inject } from '@angular/core';
@@ -17,10 +18,12 @@ export function clearExpiredSession(url: string, bearer: string | null, status: 
 
 export const sessionExpiry: HttpInterceptorFn = (request, next) => {
   const storage = inject(AccountStorage);
+  const unsaved = inject(Unsaved);
   return next(request).pipe(
     tap({
       error: (error: HttpErrorResponse) => {
         if (clearExpiredSession(request.url, request.headers.get('Authorization'), error.status)) {
+          unsaved.endSession();
           storage.identify(null);
           // Drop all authenticated component state, including any open private record.
           location.reload();

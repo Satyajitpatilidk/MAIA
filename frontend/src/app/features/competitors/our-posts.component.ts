@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -75,6 +76,12 @@ class PostPreview implements OnDestroy {
   styleUrl: './our-posts.component.scss',
 })
 export class OurPostsComponent implements OnChanges, OnDestroy {
+  readonly edits = watchEdits('this post', () => this.panel === 'Edit' ?
+    [this.form, this.alt, this.transcript] : this.panel === 'Snapshot' ? this.snap :
+    this.panel === 'Import' ? [this.mapping,this.zone,this.file,this.preview?.rows?.map((r:any) => r.checked)] : null);
+  backToLibrary() {
+    this.edits.leave(() => { this.start(''); this.clearLink.emit(); });
+  }
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input() company = '';
@@ -158,6 +165,7 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
   }
   ngOnChanges(ch: any) {
     if (ch.company) {
+      this.edits.saved();
       this.epoch++;
       this.busy = false;
       this.rows = [];
@@ -347,6 +355,7 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
     );
   }
   start(panel: string, p?: any) {
+    this.edits.saved();
     this.panel = panel;
     this.current = p;
     this.history = [];
@@ -420,6 +429,7 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
         data,
       );
       await this.load();
+      this.edits.saved();
       this.panel = 'Detail';
       this.message = 'Measurement saved.';
     });
@@ -521,6 +531,7 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
     if (!picked.length) return;
     this.run(async () => {
       this.result = await this.call('/import', { entries: picked.map((r: any) => r.entry) });
+      this.edits.saved();
       picked.forEach((r: any, i: number) => {
         const err = this.result.errors.find((x: any) => x.entry === i + 1);
         r.checked = !!err;

@@ -680,6 +680,10 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.work('Opening company', () => this.load(id));
   }
   show(tab: string) {
+    if (this.recommendations()?.edits.within(() => this.setTab(tab))) return;
+    this.setTab(tab);
+  }
+  private setTab(tab: string) {
     if (tab === 'Explore Leads' && this.tab === tab) return;
     this.clearPreviews();
     this.topic = '';

@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
@@ -24,6 +25,7 @@ interface InstagramGraphTokenStatus {
   styleUrl: './admin-center.component.scss',
 })
 export class AdminCenterComponent implements OnInit, OnDestroy {
+  private readonly edits = editor('Administration', () => false);
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -141,6 +143,11 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
 
   selectTab(tab: AdminTab): void {
     if(!this.canOpenTab(tab))return;
+    if (tab !== this.activeTab && this.edits.within(() => this.openTab(tab))) return;
+    this.openTab(tab);
+  }
+
+  private openTab(tab: AdminTab) {
     this.activeTab = tab;
     this.loadTab();
   }

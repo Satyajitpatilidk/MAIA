@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -20,6 +21,7 @@ interface Page {
   templateUrl: './explorer.component.html', styleUrl: './explorer.component.scss'
 })
 export class ExplorerComponent implements OnInit {
+  private readonly nestedEdits = editor('website recommendations', () => false);
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
@@ -136,6 +138,11 @@ export class ExplorerComponent implements OnInit {
     }
   }
   switchTab(tab:string) {
+    if (this.tab === 'Post Recommendations' && tab !== this.tab &&
+        this.nestedEdits.within(() => this.setTab(tab))) return;
+    this.setTab(tab);
+  }
+  private setTab(tab:string) {
     this.tab = tab;
     if (tab === 'Compare') {
       this.api.request('GET',this.base+'/comparison-options').pipe(takeUntilDestroyed(this.destroy)).subscribe({

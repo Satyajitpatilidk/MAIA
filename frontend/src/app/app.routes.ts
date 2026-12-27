@@ -1,3 +1,4 @@
+import { leaveEditor } from './core/unsaved';
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, map, of } from 'rxjs';
@@ -14,7 +15,7 @@ import { DiscoveryLandingComponent } from './features/discovery/discovery-landin
 })
 export class CompanyContextsRouteHostComponent {}
 
-export const routes: Routes = [
+const pages: Routes = [
   { path: 'geo-locator', title: 'Geo Locator · MISA', loadComponent: () => import('./features/geo-locator/geo.component').then(m => m.GeoComponent) },
   {
     path: 'post-recommendations', title: 'Post Recommendations · MISA',
@@ -103,3 +104,6 @@ export const routes: Routes = [
   },
   { path: '**', redirectTo: 'company-contexts' },
 ];
+
+export const routes: Routes = pages.map(page => page.redirectTo !== undefined
+  ? page : { ...page, canDeactivate: [leaveEditor] });

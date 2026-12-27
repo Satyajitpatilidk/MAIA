@@ -1,3 +1,4 @@
+import { Unsaved } from './core/unsaved';
 import { AccountStorage } from './core/account-storage';
 import { CommandPaletteComponent } from './shared/command-palette.component';
 import { RequestStateComponent } from './shared/request-state.component';
@@ -29,6 +30,7 @@ export class App implements AfterViewChecked {
   get apiOrigin(){ return new URL(this.api).origin; }
   token = sessionStorage.getItem('misa_token') || '';
   loginId = ''; password = ''; error = ''; notice = ''; busy = false;
+  private readonly edits = inject(Unsaved);
   private readonly storage = inject(AccountStorage);
   awaitingProfile = false;
   theme: ThemeMode = 'light';
@@ -126,7 +128,7 @@ export class App implements AfterViewChecked {
       this.signInMessage='Your session ended. Sign in again to continue.';
     }
     sessionStorage.removeItem('misa_session_ended');
-    this.applyTheme(this.theme);
+    this.restoreAppearance();
     document.documentElement.dataset['light']=this.lightStyle;
     document.documentElement.dataset['dark']=this.darkStyle;
     this.syncSectionFromUrl(this.router?.url || '/company-contexts');
@@ -170,6 +172,7 @@ export class App implements AfterViewChecked {
     this.theme = mode;
     this.storage.write('misa_theme', mode, true);
     this.applyTheme(mode);
+    this.rememberAppearance();
   }
   applyTheme(mode: ThemeMode){
     if(typeof document !== 'undefined'){
@@ -183,6 +186,7 @@ export class App implements AfterViewChecked {
     if (mode === 'light') this.lightStyle = style; else this.darkStyle = style;
     this.storage.write(`misa_${mode}_style`, style, true);
     document.documentElement.dataset[mode] = style;
+    this.rememberAppearance();
   }
 
   go(event: MouseEvent, section: Parameters<App['navigateTo']>[0]) {
@@ -193,7 +197,7 @@ export class App implements AfterViewChecked {
   }
 
   navigateTo(section: 'contexts' | 'geo' | 'posts' | 'opportunities' | 'discovery' | 'competitors' | 'chat' | 'research' | 'agents' | 'reports' | 'files' | 'admin' | 'notifications' | 'profile'){
-    this.activeSection = section;
+    if (!this.router) this.activeSection = section;
     this.closeNavigation();
     if (section === 'posts') {
       if (this.router?.url.startsWith('/post-recommendations')) return;
@@ -231,10 +235,24 @@ export class App implements AfterViewChecked {
     );
   }
 
+  private rememberAppearance() {
+    try {
+      localStorage.setItem('misa.device.appearance', JSON.stringify([this.theme, this.lightStyle, this.darkStyle]));
+    } catch { /* Optional sign-in appearance. */ }
+  }
+
   private restoreAppearance(preferred?: ThemeMode) {
     this.theme = preferred || (this.storage.read('misa_theme', true) as ThemeMode) || 'light';
     this.lightStyle = this.storage.read('misa_light_style', true) || 'classic';
     this.darkStyle = this.storage.read('misa_dark_style', true) || 'midnight';
+    if (!this.storage.ready && !this.token) {
+      try {
+        const copy = JSON.parse(localStorage.getItem('misa.device.appearance') || 'null');
+        if (Array.isArray(copy) && ['light','dark','system'].includes(copy[0]) &&
+            ['classic','sand','mint'].includes(copy[1]) && ['midnight','graphite','black'].includes(copy[2]))
+          [this.theme, this.lightStyle, this.darkStyle] = copy;
+      } catch { /* Use defaults. */ }
+    } else if (this.storage.ready) this.rememberAppearance();
     this.applyTheme(this.theme);
     document.documentElement.dataset['light'] = this.lightStyle;
     document.documentElement.dataset['dark'] = this.darkStyle;
@@ -330,12 +348,15 @@ export class App implements AfterViewChecked {
   }
 
   logout(){
+    if (!this.edits.intercept(() => this.finishLogout())) this.finishLogout();
+  }
+
+  private finishLogout(){
     this.storage.signOut();
     this.awaitingProfile = false;
-    this.restoreAppearance();
     this.clearCompanyState();
     this.loginId = this.password = '';
-    this.paletteOpen=false;if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.contexts=[];this.selected=null;}
+    this.paletteOpen=false;if(this.token)this.http.post(this.api+'/auth/logout',{}, {headers:{Authorization:'Bearer '+this.token}}).subscribe({error:()=>{}});this.clearSetup();this.libraryRequest++;this.detailRequest++;this.loadingCompanies=false;this.mobileNavOpen=false;this.error='';this.notice='';this.opportunitiesVisible=false;this.token='';this.currentRole='';this.contextActions.clear();this.workspaceAccess.update();this.unreadNotifications=0;this.notifications=[];sessionStorage.removeItem('misa_token');this.restoreAppearance();this.contexts=[];this.selected=null;}
   readonly companySections = [
     'Overview', 'Information', 'Growth Profile', 'Products & Services', 'Target Audience',
     'Markets & Locations', 'Documents & Sources', 'Reader Insights', 'History'
