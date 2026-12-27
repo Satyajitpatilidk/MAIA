@@ -58,7 +58,7 @@
       <nav class="account-nav" aria-label="Account">
         <a href="/notifications" [class.misa-permission-hidden]="workspaceAccess.denied('notifications:read')" class="nav-item" [class.active]="activeSection==='notifications'" [attr.aria-current]="activeSection==='notifications' ? 'page' : null" (click)="go($event,'notifications')"><span aria-hidden="true" class="nav-icon"></span> Notifications</a>
         <a href="/profile" class="nav-item" [class.active]="activeSection==='profile'" [attr.aria-current]="activeSection==='profile' ? 'page' : null" (click)="go($event,'profile')"><span aria-hidden="true" class="nav-icon"></span> My Profile</a>
-        <button type="button" class="nav-item" (click)="logout()"><span aria-hidden="true">&#8618;</span> Sign out</button>
+        <button type="button" class="nav-item" (click)="requestLogout()"><span aria-hidden="true">&#8618;</span> Sign out</button>
       </nav>
     </div>
   </aside>
@@ -87,7 +87,7 @@
             <label>Theme <select class="theme-select" [ngModel]="theme" (ngModelChange)="setTheme($event)" aria-label="Theme mode"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
             <label>Light style <select class="theme-select" [ngModel]="lightStyle" (ngModelChange)="setStyle('light', $event)"><option value="classic">Lavender</option><option value="sand">Peach</option><option value="mint">Cyan</option></select></label>
             <label>Dark style <select class="theme-select" [ngModel]="darkStyle" (ngModelChange)="setStyle('dark', $event)"><option value="midnight">Midnight</option><option value="graphite">Graphite</option><option value="black">Black</option></select></label>
-            <button class="quiet" (click)="accountOpen=false;logout()">Sign out</button>
+            <button class="quiet" (click)="accountOpen=false;requestLogout()">Sign out</button>
           </section>
         </div>
       </div></header>
@@ -180,7 +180,7 @@
         }
       } @else {
         <div class="back-row">
-          <button class="quiet" (click)="tabTo('Overview');selected=null">← All companies</button>
+          <button class="quiet" (click)="allCompanies()">← All companies</button>
           <span class="muted">Private to your account</span>
         </div>
         <section class="context-hero glass">
@@ -205,11 +205,11 @@
         </section>
         <nav class="tabs" aria-label="Company sections">
           @for(t of companySections;track t){
-            <button [class.current]="tab===t" [attr.aria-pressed]="tab===t" (click)="tabTo(t)">{{t}}</button>
+            <button [class.current]="tab===t" [attr.aria-pressed]="tab===t" (click)="changeSection(t)">{{t}}</button>
           }
         </nav>
         <label class="section-picker">Company section
-          <select class="misa-select" [ngModel]="tab" (ngModelChange)="tabTo($event)">
+          <select class="misa-select" [ngModel]="tab" (ngModelChange)="changeSection($event)">
             @for(t of companySections;track t){<option [value]="t">{{t}}</option>}
           </select>
         </label>
@@ -251,12 +251,12 @@
             </section>
           </div>
         }
-        @if(tab==='Information'){<section class="panel glass"><div class="panel-head"><div><p class="eyebrow">COMPANY PROFILE</p><h2>Information</h2></div>@if(!editing){<button [disabled]="!canContext('information.edit')" class="quiet" (click)="editing=true">Edit details</button>} @else {<div class="button-row"><button class="quiet" (click)="cancelInformation()">Cancel</button><button class="primary" (click)="saveInfo()">Save changes</button></div>}</div><div class="form-grid"><label>Company name<input id="setup-basics" [disabled]="!editing" [(ngModel)]="edit.name"></label><label>Website<input [disabled]="!editing" [(ngModel)]="edit.website"></label><label>Industry<input [disabled]="!editing" [(ngModel)]="edit.industry"></label><label>Short description<textarea [disabled]="!editing" rows="3" [(ngModel)]="edit.description"></textarea></label>@for(f of profileFields;track f){<label>{{profileLabels[f]}}<textarea [disabled]="!editing" [rows]="f==='business_description'||f==='background'?3:2" [(ngModel)]="edit.profile[f]"></textarea></label>}</div>@if(editing){<p class="hint">Saving creates a new revision. Manually entered values stay marked as manual.</p>
+        @if(tab==='Information'){<section class="panel glass"><div class="panel-head"><div><p class="eyebrow">COMPANY PROFILE</p><h2>Information</h2></div>@if(!editing){<button [disabled]="!canContext('information.edit')" class="quiet" (click)="editing=true">Edit details</button>} @else {<div class="button-row"><button class="quiet" (click)="requestCancelInfo()">Cancel</button><button class="primary" (click)="saveInfo()">Save changes</button></div>}</div><div class="form-grid"><label>Company name<input id="setup-basics" [disabled]="!editing" [(ngModel)]="edit.name"></label><label>Website<input [disabled]="!editing" [(ngModel)]="edit.website"></label><label>Industry<input [disabled]="!editing" [(ngModel)]="edit.industry"></label><label>Short description<textarea [disabled]="!editing" rows="3" [(ngModel)]="edit.description"></textarea></label>@for(f of profileFields;track f){<label>{{profileLabels[f]}}<textarea [disabled]="!editing" [rows]="f==='business_description'||f==='background'?3:2" [(ngModel)]="edit.profile[f]"></textarea></label>}</div>@if(editing){<p class="hint">Saving creates a new revision. Manually entered values stay marked as manual.</p>
           <div class="button-row edit-footer">
-            <button class="quiet" (click)="cancelInformation()">Cancel</button>
+            <button class="quiet" (click)="requestCancelInfo()">Cancel</button>
             <button class="primary" (click)="saveInfo()">Save changes</button>
           </div>}</section>}
-        @if(tab==='Growth Profile'){<section class="panel glass growth-panel"><div class="panel-head"><div><p class="eyebrow">LEAD GENERATION FOUNDATION</p><h2>Growth Profile</h2><p class="muted">Describe your buyers, what you offer and how you measure results. These details guide research, post ideas and lead planning.</p></div>@if(!growthEditing){<button [disabled]="!canContext('information.edit')" class="primary" (click)="growthEditing=true">Edit growth profile</button>} @else {<div class="button-row"><button class="quiet" (click)="cancelGrowth()">Cancel</button><button class="primary" (click)="saveGrowth()">Save growth profile</button></div>}</div>
+        @if(tab==='Growth Profile'){<section class="panel glass growth-panel"><div class="panel-head"><div><p class="eyebrow">LEAD GENERATION FOUNDATION</p><h2>Growth Profile</h2><p class="muted">Describe your buyers, what you offer and how you measure results. These details guide research, post ideas and lead planning.</p></div>@if(!growthEditing){<button [disabled]="!canContext('information.edit')" class="primary" (click)="growthEditing=true">Edit growth profile</button>} @else {<div class="button-row"><button class="quiet" (click)="requestCancelGrowth()">Cancel</button><button class="primary" (click)="saveGrowth()">Save growth profile</button></div>}</div>
           @if(overview?.growth_readiness; as g){<div class="growth-ready" [class.ready]="g.ready"><b>{{g.ready?'Ready for competitor analysis and content planning':'Not ready yet'}}</b>@if(!g.target.complete){<p>Target customer is missing: {{g.target.missing.join(', ')}}.</p>}@if(!g.message.complete){<p>Message is missing: {{g.message.missing.join(', ')}}.</p>}@for(gap of g.gaps;track gap.key){<div class="gap-row"><span class="pill" [class.high]="gap.severity==='high'">{{gapLabel(gap.severity)}}</span><span>{{gap.message}}</span></div>}</div>}
           <details class="growth-step" [open]="growthSection === 'growth_target'">
             <summary id="setup-growth_target">1. Who we sell to</summary>
@@ -282,7 +282,7 @@
           </details>
           @if(growthEditing){<p class="hint">Saving creates a new revision. You can restore earlier versions from History.</p>
             <div class="button-row edit-footer">
-              <button class="quiet" (click)="cancelGrowth()">Cancel</button>
+              <button class="quiet" (click)="requestCancelGrowth()">Cancel</button>
               <button class="primary" (click)="saveGrowth()">Save growth profile</button>
             </div>}</section>}
         @if(tab==='Products & Services'){<section class="panel glass"><div class="panel-head"><div><p class="eyebrow">WHAT THE COMPANY OFFERS</p><h2>Products & Services</h2></div></div><div class="offering-section"><div class="offering-heading"><div><h3>Products</h3><small>{{itemsOf('PRODUCT').length}} products</small></div><button [disabled]="!canContext('offering.add')" class="quiet" (click)="addOffering('PRODUCT')">＋ Add product</button></div><div class="item-grid">@for(o of itemsOf('PRODUCT');track o.id){<article class="item-card"><span class="pill">PRODUCT</span><button [disabled]="!canContext('offering.delete')" class="remove" aria-label="Remove {{o.name}}" (click)="remove('offerings',o.id)">×</button><h3>{{o.name}}</h3><p class="muted">{{o.description||'No description yet.'}}</p><button [disabled]="!canContext('offering.edit')" class="quiet small" (click)="editOffering(o)">Edit</button></article>} @empty {<p class="muted">No products have been added.</p>}</div></div><div class="offering-section"><div class="offering-heading"><div><h3>Services</h3><small>{{itemsOf('SERVICE').length}} services</small></div><button [disabled]="!canContext('offering.add')" class="primary" (click)="addOffering('SERVICE')">＋ Add service</button></div><div class="item-grid">@for(o of itemsOf('SERVICE');track o.id){<article class="item-card"><span class="pill">SERVICE</span><button [disabled]="!canContext('offering.delete')" class="remove" aria-label="Remove {{o.name}}" (click)="remove('offerings',o.id)">×</button><h3>{{o.name}}</h3><p class="muted">{{o.description||'No description yet.'}}</p><button [disabled]="!canContext('offering.edit')" class="quiet small" (click)="editOffering(o)">Edit</button></article>} @empty {<p class="muted">No services have been added.</p>}</div></div></section>}@if(tab==='Target Audience'){<section class="panel glass"><div class="panel-head"><div><p class="eyebrow">WHO THE COMPANY SERVES</p><h2>Audience segments</h2></div><button [disabled]="!canContext('audience.add')" class="primary" (click)="addAudience()">＋ Add audience</button></div><div class="item-grid">@for(a of audiences;track a.id){<article class="item-card"><button [disabled]="!canContext('audience.delete')" class="remove" aria-label="Remove {{a.name}}" (click)="remove('audience-segments',a.id)">×</button><h3>{{a.name}}</h3><button [disabled]="!canContext('audience.edit')" class="quiet small" (click)="editAudience(a)">Edit</button><p class="muted">{{joinParts([a.customer_type,a.industry,a.city,a.state,a.country])||'Audience details can be added by editing this record.'}}</p><p>{{a.needs}}</p><small>Buying factors: {{a.buying_factors?.join(', ')||'—'}}</small></article>} @empty {<p class="muted">Add independent segments for each audience you serve.</p>}</div></section>}

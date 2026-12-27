@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { useTestDialogs, confirmation } from './shared/confirmation.testing';
 import { App } from './app';
 
 describe('App', () => {
+  useTestDialogs();
   it('clears company drafts, review selections and editor state on sign out', () => {
     const app = TestBed.createComponent(App).componentInstance;
     app.token = 'dummy';
@@ -310,6 +312,28 @@ describe('App', () => {
       expect(payload['social_accounts']).toEqual([]);
       expect(payload['current_results']).toBeNull();
       expect(payload['ideal_customer']).toBeNull();
+    });
+
+    it('protects a changed company until discard and lets a reverted edit leave', async () => {
+      const { app } = setup();
+      app.tab = 'Information';
+      app.editing = true;
+      app.edit.name = 'Not saved';
+      app.changeSection('Overview');
+      confirmation().cancel.click();
+      await Promise.resolve();
+      expect(app.tab).toBe('Information');
+      expect(app.edit.name).toBe('Not saved');
+      app.edit.name = app.selected.name;
+      app.changeSection('Overview');
+      expect(app.tab).toBe('Overview');
+      app.growthEditing = true;
+      app.growthDraft.ideal_customer = 'Unsaved';
+      app.allCompanies();
+      confirmation().confirm.click();
+      await Promise.resolve();
+      expect(app.selected).toBeNull();
+      expect(app.growthEditing).toBe(false);
     });
 
     it('saves only the growth block with the current version', () => {
