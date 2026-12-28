@@ -610,6 +610,40 @@ describe('ResearchComponent', () => {
     }
   });
 
+  it.each(['findings', 'conflicts', 'both'])('offers a read-only Retry when final %s fail', (failed) => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ResearchComponent);
+    try {
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      const jobs = vi.spyOn(api, 'getResearchJob')
+        .mockReturnValueOnce(of({ ...plannedJob, status: 'RUNNING' }))
+        .mockReturnValueOnce(of({ ...plannedJob, status: 'COMPLETED' }));
+      const conflicts = vi.spyOn(api, 'listResearchConflicts');
+      component.loadJob(plannedJob.id);
+      component.bulkNote = 'Draft';
+      component.findingError = 'Bulk review failed.';
+      const unavailable = throwError(() => ({ status: 503 }));
+      if (failed !== 'conflicts') listResearchFindings.mockReturnValueOnce(unavailable);
+      if (failed !== 'findings') conflicts.mockReturnValueOnce(unavailable);
+      vi.advanceTimersByTime(2500);
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.textContent).toContain('Results may be out of date');
+      root.querySelector<HTMLButtonElement>('[role="alert"] button')!.click();
+      expect(root.textContent).not.toContain('Results may be out of date');
+      expect(component.bulkNote).toBe('Draft');
+      expect(component.findingError).toBe('Bulk review failed.');
+      expect(listResearchFindings).toHaveBeenCalledTimes(failed === 'conflicts' ? 2 : 3);
+      expect(conflicts).toHaveBeenCalledTimes(failed === 'findings' ? 2 : 3);
+      vi.advanceTimersByTime(5000);
+      expect(jobs).toHaveBeenCalledTimes(2);
+    } finally {
+      fixture.destroy();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
   it('shows stopped live updates and refreshes findings and conflicts before resuming polling', () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(ResearchComponent);

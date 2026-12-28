@@ -69,6 +69,13 @@ export class ResearchComponent implements OnInit, OnDestroy {
   private lastOpenedFindingId = '';
   statusAnnouncement = '';
   pollFailure: 'stopped' | 'retrying' | null = null;
+  staleFindings = false;
+  staleConflicts = false;
+
+  retryResults(): void {
+    if (this.staleFindings) this.loadFindings(true);
+    if (this.staleConflicts) this.loadConflicts(true);
+  }
 
   loading = true;
   submitting = false;
@@ -260,6 +267,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
         next: (page) => {
           if (reqId !== this.findingsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
           this.findingPage = page;
+          this.staleFindings = false;
           this.findingCategories = page.categories || this.findingCategories;
           this.findingLoading = false;
           this.cdr.detectChanges();
@@ -267,6 +275,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
         error: (error) => {
           if (reqId !== this.findingsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
           this.findingLoading = false;
+          if (silent && !this.isLiveJob) this.staleFindings = true;
           if (!silent) this.findingError = this.readError(error);
           this.cdr.detectChanges();
         },
@@ -453,10 +462,12 @@ export class ResearchComponent implements OnInit, OnDestroy {
       next: (items) => {
         if (reqId !== this.conflictsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
         this.conflicts = items || [];
+        this.staleConflicts = false;
         this.cdr.detectChanges();
       },
       error: (error) => {
         if (reqId !== this.conflictsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
+        if (silent && !this.isLiveJob) this.staleConflicts = true;
         if (!silent) this.findingError = this.readError(error);
         this.cdr.detectChanges();
       },
@@ -566,6 +577,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   loadJob(jobId: string): void {
+    this.staleFindings = this.staleConflicts = false;
     this.loadFailed = false;
     this.loading = true;
     this.error = '';
@@ -749,6 +761,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
     if (!this.reviews.within(() => this.changeIteration(iterationId))) this.changeIteration(iterationId);
   }
   private changeIteration(iterationId: string) {
+    this.staleFindings = this.staleConflicts = false;
     this.bulkNote = this.conflictNote = '';
     this.selectedFindingIds.clear();
     this.selectedIterationId = iterationId;
@@ -798,8 +811,12 @@ export class ResearchComponent implements OnInit, OnDestroy {
     });
   }
 
+  private get isLiveJob(): boolean {
+    return !!this.job && ['QUEUED', 'RUNNING'].includes(this.job.status);
+  }
+
   private syncPolling(): void {
-    if (this.job && ['QUEUED', 'RUNNING'].includes(this.job.status)) {
+    if (this.isLiveJob) {
       if (this.pollSubscription) return;
       this.pollSubscription = timer(2500, 2500).subscribe(() => {
         if (this.job) this.refreshJob(this.job.id);

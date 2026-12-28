@@ -53,3 +53,7 @@ The new Retry test failed on 7f0d15f3 because the alert was missing. All 18 Rese
 Retry now uses the same read-only path as a scheduled poll. It refreshes the selected iteration, findings and conflicts even when the job finished while disconnected. Only queued or running jobs resume polling. Findings and conflicts can refresh independently of a separate iteration detail request. Typed notes, filters, selection and unrelated errors stay intact.
 
 The regression failed on 25b4999c with an empty findings page after Retry returned COMPLETED. All 20 Research Center tests passed after the fix, including completion with the current or a previously selected iteration. Five sequential full runs passed 200/200 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial and 114.20 kB for research-component with no budget warnings. The stylesheet remains 13,790 bytes. Logs are in outputs/misa-qa-20261221/research-final-25b4999c/.
+
+## Retry stale final research results
+
+The owner accepted 7e82cddf at 653.00 kB on Linux with five 200/200 test runs. When polling ends, failed background findings or conflicts now show a results warning. Retry reads only the failed resources. Three regression cases failed first, then all 23 Research Center tests passed. Logs are in outputs/misa-qa-20261221/opportunity-7e82cddf/research-*.log.

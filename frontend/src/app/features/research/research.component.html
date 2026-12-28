@@ -21,6 +21,13 @@
   </div>
 }
 
+@if (job && (staleFindings || staleConflicts)) {
+  <div class="misa-banner error" role="alert">
+    Results may be out of date. The latest findings or conflicts could not be loaded.
+    <button type="button" class="misa-quiet misa-small" (click)="retryResults()">Retry</button>
+  </div>
+}
+
 @if (error) {
   <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="retryLoad()" />
 }
