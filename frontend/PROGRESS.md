@@ -18,3 +18,8 @@ Verification · Tests  192 passed (192) · workaround compilation passed. Logs i
 
 Stage 4 extends the shared guard to account and administration, company dialogs, chat, agents, competitor tools, discovery, post media and import, geo, reports and additional lead selections. Fixed an empty company field triggering a false warning after reversion and added a regression. Chromium passed 18 sampled editor paths (final4browser.log), prior-stage navigation (guardfinal-browser.log), lead selections and transcript discard (verify3browser.log and verifyMedia.log). These are targeted checks, not a replay of every Step 6 matrix cell. Next is Step 7 planning only.
 Verification · Tests  193 passed (193) · workaround compilation passed. Logs in outputs/misa-qa-20261221/step6b-89001850/verify4-*.log. Normal production size pending Linux verification.
+
+## Document Step 7 screen plans for review
+
+Plans only in STEP7-PLANS.md for Administration, Research Center and Opportunity Intelligence. No screen redesign implemented. Next are the five handback runs and a normal Linux production size check before release. Each design needs approval before implementation.
+Verification · Tests  193 passed (193) · workaround compilation passed. Logs in outputs/misa-qa-20261221/step6b-89001850/plans-*.log. Normal production size pending Linux verification.
