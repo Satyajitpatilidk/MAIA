@@ -68,6 +68,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   private lastAnnouncedStatus = '';
   private lastOpenedFindingId = '';
   statusAnnouncement = '';
+  pollFailure: 'stopped' | 'retrying' | null = null;
 
   loading = true;
   submitting = false;
@@ -808,7 +809,13 @@ export class ResearchComponent implements OnInit, OnDestroy {
     }
   }
 
-  private refreshJob(jobId: string): void {
+  retryLiveUpdates(): void {
+    if (!this.job || this.pollFailure !== 'stopped') return;
+    this.pollFailure = 'retrying';
+    this.refreshJob(this.job.id, true);
+  }
+
+  private refreshJob(jobId: string, retry = false): void {
     const version = this.pollVersion;
     this.api.getResearchJob(jobId).subscribe({
       next: (job) => {
@@ -820,6 +827,16 @@ export class ResearchComponent implements OnInit, OnDestroy {
         this.job = job;
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
         const selected = this.selectedIterationId;
+        if (retry) {
+          this.pollFailure = null;
+          // Leave secondary reads to the next scheduled poll.
+          if (selected && selected === job.current_iteration_detail?.id) {
+            this.iterationDetail = job.current_iteration_detail;
+          }
+          this.syncPolling();
+          this.cdr.detectChanges();
+          return;
+        }
         if (selected && selected !== job.current_iteration_detail?.id) {
           this.api.getResearchIteration(job.id, selected).subscribe({
             next: (detail) => {
@@ -846,11 +863,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
       error: () => {
         if (version !== this.pollVersion || this.job?.id !== jobId) return;
         this.stopPolling();
+        this.pollFailure = 'stopped';
+        this.cdr.detectChanges();
       },
     });
   }
 
   private stopPolling(): void {
+    this.pollFailure = null;
     this.pollVersion++;
     this.pollSubscription?.unsubscribe();
     this.pollSubscription = undefined;

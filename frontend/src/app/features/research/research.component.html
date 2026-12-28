@@ -12,6 +12,15 @@
 </section>
 <p class="sr-only" role="status" aria-live="polite">{{ statusAnnouncement }}</p>
 
+@if (job && pollFailure) {
+  <div class="misa-banner error" role="alert">
+    Live updates stopped. The job status may be out of date.
+    <button type="button" class="misa-quiet misa-small" [disabled]="pollFailure === 'retrying'" (click)="retryLiveUpdates()">
+      {{ pollFailure === 'retrying' ? 'Retrying…' : 'Retry' }}
+    </button>
+  </div>
+}
+
 @if (error) {
   <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="retryLoad()" />
 }

@@ -41,3 +41,9 @@ Verification · Tests  195 passed (195) across 5 sequential runs · workaround c
 Failed background findings, iteration and job refreshes preserve the displayed data and any existing action error. A later successful findings poll leaves bulk review errors visible. Foreground requests still report failures. A failed job poll still stops polling. API calls, guards and styles are unchanged.
 
 The incoming findings regression failed on 8ae103a6 with an unexpected banner. All 17 Research Center tests passed with the fix, including iteration and job failures. Five sequential full runs passed 197/197 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial and 113.56 kB for research-component with no budget warnings. research.component.scss remains 13,790 bytes. Logs are in outputs/misa-qa-20261221/research-fix-8ae103a6/. The reported 653.00 kB Linux result applies to the prior redesign and was not independently verified here.
+
+## Show when Research Center live updates stop (Step 7)
+
+Corrected the job failure behavior in 7f0d15f3. A failed job poll now shows a separate "Live updates stopped" alert. Retry reads only the job. Success clears that alert and resumes polling for queued or running jobs. Failure keeps Retry available. Findings, drafts and unrelated errors survive. A failed selected-iteration read keeps the displayed detail while polling continues and retries on the next tick. Silent findings handling is unchanged.
+
+The new Retry test failed on 7f0d15f3 because the alert was missing. All 18 Research Center tests then passed. Five sequential full runs passed 198/198 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial and 114.33 kB for research-component with no budget warnings. The stylesheet remains 13,790 bytes. Logs are in outputs/misa-qa-20261221/research-retry-7f0d15f3/.

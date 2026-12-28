@@ -509,7 +509,7 @@ describe('ResearchComponent', () => {
     fixture.destroy();
   });
 
-  it('keeps the selected detail and findings when iteration and job polls fail silently', () => {
+  it('keeps the selected detail on an iteration error and retries on the next poll', () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(ResearchComponent);
     try {
@@ -521,24 +521,84 @@ describe('ResearchComponent', () => {
       vi.spyOn(api, 'getResearchJob')
         .mockReturnValueOnce(of(running))
         .mockReturnValueOnce(of({ ...running, current_iteration_detail: nextIteration }))
-        .mockReturnValueOnce(unavailable);
-      const iteration = vi.spyOn(api, 'getResearchIteration').mockReturnValueOnce(unavailable);
+        .mockReturnValueOnce(of({ ...running, current_iteration_detail: nextIteration }));
+      const recovered = { ...running.current_iteration_detail, status: 'COMPLETED' };
+      const iteration = vi.spyOn(api, 'getResearchIteration')
+        .mockReturnValueOnce(unavailable)
+        .mockReturnValueOnce(of(recovered));
       component.loadJob(running.id);
       const detail = component.iterationDetail;
       const page = component.findingPage;
 
       vi.advanceTimersByTime(2500);
       expect(iteration).toHaveBeenCalledWith(running.id, 'iteration-1');
+      expect(fixture.nativeElement.textContent).not.toContain('Live updates stopped');
       expect(component.error).toBe('');
       expect(component.iterationDetail).toBe(detail);
       expect(component.findingPage).toBe(page);
 
       component.error = 'Action failed.';
       vi.advanceTimersByTime(2500);
-      expect(api.getResearchJob).toHaveBeenCalledTimes(3);
       expect(component.error).toBe('Action failed.');
-      expect(component.iterationDetail).toBe(detail);
+      expect(component.iterationDetail).toBe(recovered);
+      expect(iteration).toHaveBeenCalledTimes(2);
+    } finally {
+      fixture.destroy();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows stopped live updates and retries only the job before resuming polling', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ResearchComponent);
+    try {
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      const running = { ...plannedJob, status: 'RUNNING' };
+      const unavailable = throwError(() => ({ status: 503 }));
+      const read = vi.spyOn(api, 'getResearchJob')
+        .mockReturnValueOnce(of(running))
+        .mockReturnValueOnce(unavailable)
+        .mockReturnValueOnce(unavailable)
+        .mockReturnValueOnce(of({ ...running, progress_percent: 60 }))
+        .mockReturnValueOnce(of({ ...running, progress_percent: 75 }));
+      const conflicts = vi.spyOn(api, 'listResearchConflicts');
+      const iteration = vi.spyOn(api, 'getResearchIteration');
+      component.loadJob(running.id);
+      const page = component.findingPage;
+      component.error = 'Action failed.';
+      component.findingError = 'Bulk review failed.';
+      component.bulkNote = 'Keep this draft';
+      component.findingSearch = 'pricing';
+      const root: HTMLElement = fixture.nativeElement;
+      const retry = () => root.querySelector<HTMLButtonElement>('[role="alert"] button');
+
+      vi.advanceTimersByTime(7500);
+      expect(read).toHaveBeenCalledTimes(2);
+      expect(root.textContent).toContain('Live updates stopped');
+      expect(retry()?.textContent?.trim()).toBe('Retry');
+      retry()!.click();
+      expect(read).toHaveBeenCalledTimes(3);
+      expect(root.textContent).toContain('Live updates stopped');
+      retry()!.click();
+      expect(read).toHaveBeenCalledTimes(4);
+      expect(read).toHaveBeenLastCalledWith(running.id);
+      expect(root.textContent).not.toContain('Live updates stopped');
+      expect(component.job?.progress_percent).toBe(60);
+      expect(iteration).not.toHaveBeenCalled();
+      expect(listResearchFindings).toHaveBeenCalledTimes(1);
+      expect(conflicts).toHaveBeenCalledTimes(1);
       expect(component.findingPage).toBe(page);
+      expect(component.error).toBe('Action failed.');
+      expect(component.findingError).toBe('Bulk review failed.');
+      expect(component.bulkNote).toBe('Keep this draft');
+      expect(component.findingSearch).toBe('pricing');
+
+      vi.advanceTimersByTime(2500);
+      expect(read).toHaveBeenCalledTimes(5);
+      expect(component.job?.progress_percent).toBe(75);
+      expect(component.findingError).toBe('Bulk review failed.');
     } finally {
       fixture.destroy();
       vi.restoreAllMocks();
