@@ -361,4 +361,101 @@ describe('ResearchComponent', () => {
       'Check both saved claims',
     );
   });
+
+  it('keeps draft notes, filters, comparison choices and findingLoading untouched during silent polling', () => {
+    vi.useFakeTimers();
+    const origGet = api.getResearchJob;
+    try {
+      const running = {
+        ...plannedJob,
+        status: 'RUNNING',
+        progress_percent: 30,
+        iterations: [
+          { id: 'iter-0', iteration_number: 1, status: 'COMPLETED' },
+          { id: 'iteration-1', iteration_number: 2, status: 'RUNNING' },
+        ],
+      };
+      let pollCount = 0;
+      api.getResearchJob = vi.fn().mockImplementation(() => {
+        pollCount++;
+        if (pollCount === 1) return of(running);
+        if (pollCount === 2) return of({ ...running, progress_percent: 65 });
+        return of({ ...running, status: 'COMPLETED', progress_percent: 100 });
+      });
+      const fixture = TestBed.createComponent(ResearchComponent);
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      component.loadJob('job-1');
+      component.bulkNote = 'Keep this note';
+      component.conflictNote = 'Keep conflict note';
+      component.findingSearch = 'pricing';
+      component.selectedFindingIds.add('finding-1');
+      component.compareFromIterationId = 'iter-0';
+      component.compareToIterationId = 'iter-1';
+      expect(component.statusAnnouncement).toBe('');
+
+      vi.advanceTimersByTime(2500);
+      expect(component.job?.progress_percent).toBe(65);
+      expect(component.findingLoading).toBe(false);
+      expect(component.statusAnnouncement).toBe('');
+      expect(component.bulkNote).toBe('Keep this note');
+      expect(component.conflictNote).toBe('Keep conflict note');
+      expect(component.findingSearch).toBe('pricing');
+      expect(component.selectedFindingIds.has('finding-1')).toBe(true);
+      expect(component.compareFromIterationId).toBe('iter-0');
+      expect(component.compareToIterationId).toBe('iter-1');
+
+      vi.advanceTimersByTime(2500);
+      expect(component.job?.status).toBe('COMPLETED');
+      expect(component.statusAnnouncement).toBe('Research job status changed to completed.');
+      fixture.destroy();
+    } finally {
+      api.getResearchJob = origGet;
+      vi.useRealTimers();
+    }
+  });
+
+  it('restores focus to the finding trigger button when closing finding detail', async () => {
+    const fixture = TestBed.createComponent(ResearchComponent);
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const component = fixture.componentInstance;
+      component.job = plannedJob;
+      component.loading = false;
+      component.iterationDetail = plannedJob.current_iteration_detail;
+      component.findingPage = {
+        ...emptyFindingPage,
+        total: 1,
+        items: [{
+          id: 'finding-1',
+          title: 'Monthly price',
+          statement: 'The monthly plan costs $10.',
+          category: 'pricing_offers',
+          finding_type: 'OBSERVED_FACT',
+          confidence_level: 'LOW',
+          confidence_explanation: 'Source reliability unknown.',
+          review_status: 'PENDING',
+          evidence_count: 1,
+          conflict_count: 0,
+          first_observed_at: '2025-01-01T00:00:00Z',
+          is_simulated: false,
+        }],
+      };
+      fixture.detectChanges();
+      component.openFinding('finding-1');
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const trigger = fixture.nativeElement.querySelector('[data-finding-btn="finding-1"]') as HTMLButtonElement;
+      expect(trigger).not.toBeNull();
+      expect(trigger.getAttribute('aria-current')).toBe('true');
+      component.closeFindingDetail();
+      expect(component.findingDetail).toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    } finally {
+      fixture.nativeElement.remove();
+      fixture.destroy();
+    }
+  });
 });

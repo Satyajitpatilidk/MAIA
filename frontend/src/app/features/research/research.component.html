@@ -10,6 +10,7 @@
     <button class="misa-quiet" type="button" (click)="backToCenter()">← Research Center</button>
   }
 </section>
+<p class="sr-only" role="status" aria-live="polite">{{ statusAnnouncement }}</p>
 
 @if (error) {
   <misa-request-state [error]="error" [retryable]="loadFailed" (retry)="retryLoad()" />
@@ -50,27 +51,32 @@
         </div>
       </div>
 
-      <div class="templates">
-        <span class="misa-muted">Start with a template or write your own question. Selecting a template replaces the objective and focus areas.</span>
-        <div class="badges">
-          @for (template of templates; track template.label) {
-            <button type="button" class="misa-quiet misa-small" (click)="applyTemplate(template)">
-              {{ template.label }}
-            </button>
-          }
+      <fieldset class="brief-group">
+        <legend>Objective</legend>
+        <div class="templates">
+          <span class="misa-muted">Start with a template or write your own question. Selecting a template replaces the objective and focus areas.</span>
+          <div class="badges">
+            @for (template of templates; track template.label) {
+              <button type="button" class="misa-quiet misa-small" (click)="applyTemplate(template)">
+                {{ template.label }}
+              </button>
+            }
+          </div>
         </div>
-      </div>
-      <label class="field-label">
-        Research objective *
-        <textarea
-          class="misa-textarea"
-          #objectiveInput rows="3" maxlength="2000"
-          [(ngModel)]="objective"
-          placeholder="Compare the positioning of selected competitors in our target market"
-        ></textarea>
-      </label>
+        <label class="field-label">
+          Research objective *
+          <textarea
+            class="misa-textarea"
+            #objectiveInput rows="3" maxlength="2000"
+            [(ngModel)]="objective"
+            placeholder="Compare the positioning of selected competitors in our target market"
+          ></textarea>
+        </label>
+      </fieldset>
 
-      <div class="selection-grid">
+      <fieldset class="brief-group">
+        <legend>Scope &amp; sources</legend>
+        <div class="selection-grid">
         <label class="field-label">
           Instagram username (optional)
           <input class="misa-input" [(ngModel)]="instagramUsername" maxlength="31" placeholder="@brand_name" autocomplete="off" />
@@ -204,6 +210,7 @@
         <input type="checkbox" [(ngModel)]="requireApproval" />
         <span>Require my approval before planned agent tasks execute</span>
       </label>
+      </fieldset>
 
       <div class="form-footer">
         <span class="misa-muted">Only selected sources and focus areas will be available to the Planner.</span>
@@ -231,15 +238,25 @@
             <button class="misa-quiet misa-small" type="button" (click)="historyGroup = 0; historyStatus = ''; historySearch = ''">Clear filters</button>
           }
         </div>
+        <div class="history-head" aria-hidden="true">
+          <span>Research job</span><span>Status</span><span>Date</span><span>Action</span>
+        </div>
         <div class="history-list">
         @for (item of filteredJobs; track item.id) {
           <button class="history-row" type="button" (click)="openJob(item.id)">
             <span class="history-main">
               <strong>{{ item.objective }}</strong>
-              <small>{{ item.created_at | date: 'mediumDate' }} · Iteration {{ item.current_iteration }}</small>
-              <small>{{ item.progress_percent }}% complete {{ item.current_agent || '' }}</small>
+              <small>Iteration {{ item.current_iteration }} · {{ item.progress_percent }}% complete{{ item.current_agent ? ' · ' + item.current_agent : '' }}</small>
             </span>
-            <span class="misa-pill" [class.pending]="item.status === 'RUNNING' || item.status === 'QUEUED'">{{ item.status }}</span>
+            <span class="history-cell">
+              <span class="history-label">Status</span>
+              <span class="misa-pill" [class.pending]="item.status === 'RUNNING' || item.status === 'QUEUED'">{{ item.status.replaceAll('_', ' ') | titlecase }}</span>
+            </span>
+            <span class="history-cell">
+              <span class="history-label">Date</span>
+              {{ item.created_at | date: 'mediumDate' }}
+            </span>
+            <span class="history-action" aria-hidden="true">Open →</span>
           </button>
         } @empty {
           <p class="misa-muted">{{ jobs.length ? 'No jobs match these filters.' : 'Your research jobs will appear here.' }}</p>
@@ -514,17 +531,19 @@
         </div>
       }
 
+      <div class="findings-workspace" [class.has-detail]="!!findingDetail">
+      <div class="findings-list-pane">
       @if (findingLoading) {
         <p class="misa-muted" aria-live="polite">Loading findings…</p>
       } @else {
         <div class="finding-grid">
           @for (finding of findingPage?.items || []; track finding.id) {
-            <article class="finding-card">
+            <article class="finding-card" [class.selected]="findingDetail?.id === finding.id">
               <div class="finding-head">
                 <label class="finding-select" [attr.aria-label]="'Select ' + finding.title">
                   <input type="checkbox" [checked]="selectedFindingIds.has(finding.id)" (change)="toggleFindingSelection(finding.id)" />
                 </label>
-                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.detail')" class="finding-open" type="button" (click)="openFinding(finding.id)">
+                <button [class.misa-permission-hidden]="workspaceAccess.denied('research:finding.detail')" class="finding-open" type="button" [attr.data-finding-btn]="finding.id" [attr.aria-current]="findingDetail?.id === finding.id ? 'true' : null" (click)="openFinding(finding.id)">
                   <span class="finding-title">{{ finding.title }}</span>
                 </button>
                 <span class="misa-pill" [class.simulated]="finding.is_simulated">{{ finding.is_simulated ? 'SIMULATED' : finding.review_status }}</span>
@@ -559,67 +578,69 @@
           <button class="misa-quiet misa-small" type="button" [disabled]="!findingPage || findingOffset + findingLimit >= findingPage.total || findingLoading" (click)="nextFindingPage()">Next</button>
         </div>
       </div>
-    </section>
+      </div>
 
-    @if (findingDetail; as detail) {
-      <section class="misa-glass finding-detail">
-        <div class="panel-heading">
-          <div><p class="misa-eyebrow">FINDING DETAIL</p><h2>{{ detail.title }}</h2></div>
-          <button class="misa-quiet misa-small" type="button" (click)="closeFindingDetail()">Close</button>
-        </div>
-        <div class="finding-detail-grid">
-          <div>
-            <h3>Statement</h3>
-            <p class="detail-statement">{{ detail.statement }}</p>
-            <h3>Explanation</h3>
-            <p>{{ detail.explanation }}</p>
-            <div class="finding-tags">
-              <span class="source-chip">{{ categoryLabel(detail.category) }}</span>
-              <span class="source-chip">{{ detail.finding_type.replace('_', ' ') }}</span>
-              <span class="source-chip">{{ detail.confidence_level }} confidence</span>
-              <span class="source-chip">{{ detail.evidence_strength }} evidence strength</span>
+      @if (findingDetail; as detail) {
+        <section class="misa-glass finding-detail" aria-label="Finding detail">
+          <div class="panel-heading">
+            <div><p class="misa-eyebrow">FINDING DETAIL</p><h2>{{ detail.title }}</h2></div>
+            <button class="misa-quiet misa-small" type="button" (click)="closeFindingDetail()">Close</button>
+          </div>
+          <div class="finding-detail-grid">
+            <div>
+              <h3>Statement</h3>
+              <p class="detail-statement">{{ detail.statement }}</p>
+              <h3>Explanation</h3>
+              <p>{{ detail.explanation }}</p>
+              <div class="finding-tags">
+                <span class="source-chip">{{ categoryLabel(detail.category) }}</span>
+                <span class="source-chip">{{ detail.finding_type.replace('_', ' ') }}</span>
+                <span class="source-chip">{{ detail.confidence_level }} confidence</span>
+                <span class="source-chip">{{ detail.evidence_strength }} evidence strength</span>
+              </div>
+              <p class="confidence-note">{{ detail.confidence_explanation }}</p>
+              <p class="finding-meta">Iteration {{ detail.iteration_id }} · First observed {{ detail.first_observed_at | date: 'medium' }} · Last observed {{ detail.last_observed_at | date: 'medium' }}</p>
+              @if (detail.related_findings?.length) {
+                <h3>Related finding history</h3>
+                @for (related of detail.related_findings; track related.id) {
+                  <p class="related-row">{{ related.relation_type.replace('_', ' ') }} · {{ related.title }}</p>
+                }
+              }
+              @if (detail.review_history?.length) {
+                <h3>Review history</h3>
+                @for (review of detail.review_history; track review.id) {
+                  <p class="review-history-row">{{ review.previous_decision }} → {{ review.decision }} · {{ review.reviewed_at | date: 'medium' }} · {{ review.note || 'No note' }}</p>
+                }
+              }
             </div>
-            <p class="confidence-note">{{ detail.confidence_explanation }}</p>
-            <p class="finding-meta">Iteration {{ detail.iteration_id }} · First observed {{ detail.first_observed_at | date: 'medium' }} · Last observed {{ detail.last_observed_at | date: 'medium' }}</p>
-            @if (detail.related_findings?.length) {
-              <h3>Related finding history</h3>
-              @for (related of detail.related_findings; track related.id) {
-                <p class="related-row">{{ related.relation_type.replace('_', ' ') }} · {{ related.title }}</p>
+            <div>
+              <h3>Evidence ({{ detail.evidence_records.length }})</h3>
+              @for (evidence of detail.evidence_records; track evidence.id) {
+                <article class="evidence-card">
+                  <strong>{{ evidence.source_label || evidence.source_ref }}</strong>
+                  @if (evidence.original_url) { <a [href]="evidence.original_url" target="_blank" rel="noopener noreferrer">{{ evidence.original_url }}</a> }
+                  @if (evidence.original_post_permalink) { <a [href]="evidence.original_post_permalink" target="_blank" rel="noopener noreferrer">Original post</a> }
+                  @if (evidence.document_reference) { <span>Document: {{ evidence.document_reference }}</span> }
+                  @if (evidence.content_location) { <span>Location: {{ evidence.content_location }}</span> }
+                  @if (evidence.relevant_excerpt) { <blockquote>{{ evidence.relevant_excerpt }}</blockquote> }
+                  <span>Collected {{ evidence.collected_at | date: 'medium' }}</span>
+                  <span>Published {{ evidence.published_at ? (evidence.published_at | date: 'medium') : 'Date unavailable' }}</span>
+                  <span>Access: {{ evidence.access_status }} · Agent: {{ evidence.agent_name }}</span>
+                  @if (evidence.access_limitation) { <span class="access-limitation">{{ evidence.access_limitation }}</span> }
+                  @if (evidence.is_simulated) { <span class="misa-pill simulated">SIMULATED EVIDENCE</span> }
+                </article>
+              } @empty {
+                <p class="misa-muted">No structured evidence records are available. Legacy evidence: {{ detail.legacy_evidence.length }}</p>
               }
-            }
-            @if (detail.review_history?.length) {
-              <h3>Review history</h3>
-              @for (review of detail.review_history; track review.id) {
-                <p class="review-history-row">{{ review.previous_decision }} → {{ review.decision }} · {{ review.reviewed_at | date: 'medium' }} · {{ review.note || 'No note' }}</p>
-              }
-            }
+            </div>
           </div>
-          <div>
-            <h3>Evidence ({{ detail.evidence_records.length }})</h3>
-            @for (evidence of detail.evidence_records; track evidence.id) {
-              <article class="evidence-card">
-                <strong>{{ evidence.source_label || evidence.source_ref }}</strong>
-                @if (evidence.original_url) { <a [href]="evidence.original_url" target="_blank" rel="noopener noreferrer">{{ evidence.original_url }}</a> }
-                @if (evidence.original_post_permalink) { <a [href]="evidence.original_post_permalink" target="_blank" rel="noopener noreferrer">Original post</a> }
-                @if (evidence.document_reference) { <span>Document: {{ evidence.document_reference }}</span> }
-                @if (evidence.content_location) { <span>Location: {{ evidence.content_location }}</span> }
-                @if (evidence.relevant_excerpt) { <blockquote>{{ evidence.relevant_excerpt }}</blockquote> }
-                <span>Collected {{ evidence.collected_at | date: 'medium' }}</span>
-                <span>Published {{ evidence.published_at ? (evidence.published_at | date: 'medium') : 'Date unavailable' }}</span>
-                <span>Access: {{ evidence.access_status }} · Agent: {{ evidence.agent_name }}</span>
-                @if (evidence.access_limitation) { <span class="access-limitation">{{ evidence.access_limitation }}</span> }
-                @if (evidence.is_simulated) { <span class="misa-pill simulated">SIMULATED EVIDENCE</span> }
-              </article>
-            } @empty {
-              <p class="misa-muted">No structured evidence records are available. Legacy evidence: {{ detail.legacy_evidence.length }}</p>
-            }
-          </div>
-        </div>
-        @for (conflict of detail.conflicts; track conflict.id) {
-          <p class="conflict-inline">This finding is part of a {{ conflict.status.toLowerCase().replace('_', ' ') }} conflict.</p>
-        }
-      </section>
-    }
+          @for (conflict of detail.conflicts; track conflict.id) {
+            <p class="conflict-inline">This finding is part of a {{ conflict.status.toLowerCase().replace('_', ' ') }} conflict.</p>
+          }
+        </section>
+      }
+      </div>
+    </section>
 
     @if (conflicts.length) {
       <section class="misa-glass conflict-panel">

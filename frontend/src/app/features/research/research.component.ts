@@ -62,6 +62,12 @@ export class ResearchComponent implements OnInit, OnDestroy {
   private readonly router = inject(Router);
   private routeSubscription?: Subscription;
   private pollSubscription?: Subscription;
+  private pollVersion = 0;
+  private findingsRequestId = 0;
+  private conflictsRequestId = 0;
+  private lastAnnouncedStatus = '';
+  private lastOpenedFindingId = '';
+  statusAnnouncement = '';
 
   loading = true;
   submitting = false;
@@ -227,13 +233,18 @@ export class ResearchComponent implements OnInit, OnDestroy {
     this.loadFindings();
   }
 
-  loadFindings(): void {
+  loadFindings(silent = false): void {
     if (!this.job || !this.selectedIterationId) return;
-    this.findingLoading = true;
-    this.findingError = '';
+    const jobId = this.job.id;
+    const iterId = this.selectedIterationId;
+    const reqId = ++this.findingsRequestId;
+    if (!silent) {
+      this.findingLoading = true;
+      this.findingError = '';
+    }
     this.api
-      .listResearchFindings(this.job.id, {
-        iteration_id: this.selectedIterationId,
+      .listResearchFindings(jobId, {
+        iteration_id: iterId,
         search: this.findingSearch.trim() || undefined,
         category: this.findingCategory || undefined,
         finding_type: this.findingType || undefined,
@@ -246,12 +257,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
       })
       .subscribe({
         next: (page) => {
+          if (reqId !== this.findingsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
           this.findingPage = page;
           this.findingCategories = page.categories || this.findingCategories;
           this.findingLoading = false;
           this.cdr.detectChanges();
         },
         error: (error) => {
+          if (reqId !== this.findingsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
           this.findingLoading = false;
           this.findingError = this.readError(error);
           this.cdr.detectChanges();
@@ -261,13 +274,17 @@ export class ResearchComponent implements OnInit, OnDestroy {
 
   openFinding(findingId: string): void {
     if (!this.job) return;
+    const jobId = this.job.id;
+    this.lastOpenedFindingId = findingId;
     this.findingError = '';
-    this.api.getResearchFinding(this.job.id, findingId).subscribe({
+    this.api.getResearchFinding(jobId, findingId).subscribe({
       next: (detail) => {
+        if (this.job?.id !== jobId) return;
         this.findingDetail = detail;
         this.cdr.detectChanges();
       },
       error: (error) => {
+        if (this.job?.id !== jobId) return;
         this.findingError = this.readError(error);
         this.cdr.detectChanges();
       },
@@ -275,7 +292,13 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   closeFindingDetail(): void {
+    const returnId = this.findingDetail?.id || this.lastOpenedFindingId;
     this.findingDetail = null;
+    this.cdr.detectChanges();
+    if (returnId) {
+      const target = document.querySelector<HTMLButtonElement>(`[data-finding-btn="${returnId}"]`);
+      target?.focus();
+    }
   }
 
   toggleFindingSelection(findingId: string): void {
@@ -412,21 +435,28 @@ export class ResearchComponent implements OnInit, OnDestroy {
     return this.findingCategories.find((item) => item.key === key)?.label || key;
   }
 
-  private refreshFindingData(): void {
-    this.loadFindings();
-    this.loadConflicts();
-    this.setComparisonDefaults();
+  private refreshFindingData(silent = false): void {
+    this.loadFindings(silent);
+    this.loadConflicts(silent);
+    if (!silent || (!this.compareFromIterationId && !this.compareToIterationId)) {
+      this.setComparisonDefaults();
+    }
   }
 
-  private loadConflicts(): void {
+  private loadConflicts(silent = false): void {
     if (!this.job || !this.selectedIterationId) return;
-    this.api.listResearchConflicts(this.job.id, this.selectedIterationId).subscribe({
+    const jobId = this.job.id;
+    const iterId = this.selectedIterationId;
+    const reqId = ++this.conflictsRequestId;
+    this.api.listResearchConflicts(jobId, iterId).subscribe({
       next: (items) => {
+        if (reqId !== this.conflictsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
         this.conflicts = items || [];
         this.cdr.detectChanges();
       },
       error: (error) => {
-        this.findingError = this.readError(error);
+        if (reqId !== this.conflictsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
+        if (!silent) this.findingError = this.readError(error);
         this.cdr.detectChanges();
       },
     });
@@ -538,9 +568,14 @@ export class ResearchComponent implements OnInit, OnDestroy {
     this.loadFailed = false;
     this.loading = true;
     this.error = '';
+    this.stopPolling();
+    const reqVersion = this.pollVersion;
     this.api.getResearchJob(jobId).subscribe({
       next: (job) => {
+        if (reqVersion !== this.pollVersion) return;
         this.job = job;
+        this.lastAnnouncedStatus = job.status;
+        this.statusAnnouncement = '';
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
         this.selectedIterationId = job.current_iteration_detail?.id || '';
         this.iterationDetail = job.current_iteration_detail || null;
@@ -551,6 +586,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
         this.cdr.detectChanges();
       },
       error: (error) => {
+        if (reqVersion !== this.pollVersion) return;
         this.loading = false;
         this.loadFailed = true;
         this.error = this.readError(error);
@@ -773,20 +809,28 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   private refreshJob(jobId: string): void {
+    const version = this.pollVersion;
     this.api.getResearchJob(jobId).subscribe({
       next: (job) => {
+        if (version !== this.pollVersion || this.job?.id !== jobId) return;
+        if (this.lastAnnouncedStatus && this.lastAnnouncedStatus !== job.status) {
+          this.statusAnnouncement = `Research job status changed to ${job.status.replaceAll('_', ' ').toLowerCase()}.`;
+        }
+        this.lastAnnouncedStatus = job.status;
         this.job = job;
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
         const selected = this.selectedIterationId;
         if (selected && selected !== job.current_iteration_detail?.id) {
           this.api.getResearchIteration(job.id, selected).subscribe({
             next: (detail) => {
+              if (version !== this.pollVersion || this.job?.id !== jobId || this.selectedIterationId !== selected) return;
               this.iterationDetail = detail;
-              this.refreshFindingData();
+              this.refreshFindingData(true);
               this.syncPolling();
               this.cdr.detectChanges();
             },
             error: (error) => {
+              if (version !== this.pollVersion || this.job?.id !== jobId) return;
               this.error = this.readError(error);
               this.cdr.detectChanges();
             },
@@ -794,12 +838,13 @@ export class ResearchComponent implements OnInit, OnDestroy {
         } else {
           this.selectedIterationId = job.current_iteration_detail?.id || '';
           this.iterationDetail = job.current_iteration_detail || null;
-          this.refreshFindingData();
+          this.refreshFindingData(true);
           this.syncPolling();
           this.cdr.detectChanges();
         }
       },
       error: (error) => {
+        if (version !== this.pollVersion || this.job?.id !== jobId) return;
         this.error = this.readError(error);
         this.stopPolling();
         this.cdr.detectChanges();
@@ -808,6 +853,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
   }
 
   private stopPolling(): void {
+    this.pollVersion++;
     this.pollSubscription?.unsubscribe();
     this.pollSubscription = undefined;
   }
