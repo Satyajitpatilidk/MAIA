@@ -266,7 +266,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
         error: (error) => {
           if (reqId !== this.findingsRequestId || this.job?.id !== jobId || this.selectedIterationId !== iterId) return;
           this.findingLoading = false;
-          this.findingError = this.readError(error);
+          if (!silent) this.findingError = this.readError(error);
           this.cdr.detectChanges();
         },
       });
@@ -829,9 +829,9 @@ export class ResearchComponent implements OnInit, OnDestroy {
               this.syncPolling();
               this.cdr.detectChanges();
             },
-            error: (error) => {
+            error: () => {
               if (version !== this.pollVersion || this.job?.id !== jobId) return;
-              this.error = this.readError(error);
+              // Keep the selected detail and any user-action error until the next poll.
               this.cdr.detectChanges();
             },
           });
@@ -843,11 +843,9 @@ export class ResearchComponent implements OnInit, OnDestroy {
           this.cdr.detectChanges();
         }
       },
-      error: (error) => {
+      error: () => {
         if (version !== this.pollVersion || this.job?.id !== jobId) return;
-        this.error = this.readError(error);
         this.stopPolling();
-        this.cdr.detectChanges();
       },
     });
   }

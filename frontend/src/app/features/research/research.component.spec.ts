@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Routes } from '@angular/router';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 import { ApiService } from '../../core/api.service';
 import { RedditPreviewComponent } from './reddit-preview.component';
@@ -456,6 +456,93 @@ describe('ResearchComponent', () => {
     } finally {
       fixture.nativeElement.remove();
       fixture.destroy();
+    }
+  });
+
+  it('ignores silent findings refresh errors without wiping findings or clearing unrelated errors', () => {
+    const fixture = TestBed.createComponent(ResearchComponent);
+    fixture.detectChanges();
+    const component = fixture.componentInstance;
+    const existingPage = {
+      ...emptyFindingPage,
+      total: 1,
+      items: [{
+        id: 'finding-1',
+        title: 'Kept finding',
+        statement: 'Still visible.',
+        category: 'pricing_offers',
+        finding_type: 'OBSERVED_FACT',
+        confidence_level: 'LOW',
+        confidence_explanation: 'Fixture.',
+        review_status: 'PENDING',
+        evidence_count: 1,
+        conflict_count: 0,
+        first_observed_at: '2025-01-01T00:00:00Z',
+        is_simulated: false,
+      }],
+    };
+    component.job = plannedJob;
+    component.selectedIterationId = 'iteration-1';
+    component.findingPage = existingPage;
+
+    listResearchFindings
+      .mockReturnValueOnce(throwError(() => ({ status: 503 })))
+      .mockReturnValueOnce(of(existingPage));
+
+    component.loadFindings(true);
+    expect(component.findingError).toBe('');
+    expect(component.findingPage).toBe(existingPage);
+    expect(component.findingLoading).toBe(false);
+
+    component.loadFindings(true);
+    expect(component.findingError).toBe('');
+    expect(component.findingPage).toBe(existingPage);
+
+    // A later successful silent refresh must not clear an unrelated error (e.g. failed bulk review).
+    component.findingError = 'Bulk review failed.';
+    listResearchFindings.mockReturnValueOnce(of(existingPage));
+    component.loadFindings(true);
+    expect(component.findingError).toBe('Bulk review failed.');
+    listResearchFindings.mockReturnValueOnce(throwError(() => ({ status: 503 })));
+    component.loadFindings();
+    expect(component.findingError).toBe('Research request failed.');
+    fixture.destroy();
+  });
+
+  it('keeps the selected detail and findings when iteration and job polls fail silently', () => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ResearchComponent);
+    try {
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      const running = { ...plannedJob, status: 'RUNNING' };
+      const nextIteration = { ...plannedJob.current_iteration_detail, id: 'iteration-2' };
+      const unavailable = throwError(() => ({ status: 503 }));
+      vi.spyOn(api, 'getResearchJob')
+        .mockReturnValueOnce(of(running))
+        .mockReturnValueOnce(of({ ...running, current_iteration_detail: nextIteration }))
+        .mockReturnValueOnce(unavailable);
+      const iteration = vi.spyOn(api, 'getResearchIteration').mockReturnValueOnce(unavailable);
+      component.loadJob(running.id);
+      const detail = component.iterationDetail;
+      const page = component.findingPage;
+
+      vi.advanceTimersByTime(2500);
+      expect(iteration).toHaveBeenCalledWith(running.id, 'iteration-1');
+      expect(component.error).toBe('');
+      expect(component.iterationDetail).toBe(detail);
+      expect(component.findingPage).toBe(page);
+
+      component.error = 'Action failed.';
+      vi.advanceTimersByTime(2500);
+      expect(api.getResearchJob).toHaveBeenCalledTimes(3);
+      expect(component.error).toBe('Action failed.');
+      expect(component.iterationDetail).toBe(detail);
+      expect(component.findingPage).toBe(page);
+    } finally {
+      fixture.destroy();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
     }
   });
 });
