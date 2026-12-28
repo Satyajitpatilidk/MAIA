@@ -1,4 +1,5 @@
 import { AccountStorage } from '../../core/account-storage';
+import { Unsaved } from '../../core/unsaved';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -491,7 +492,7 @@ describe('Opportunity Intelligence', () => {
     expect(fixture.nativeElement.textContent).toContain('Configure discovery');
   });
 
-  it('reviews leads and renders campaign, outreach and reporting views', async () => {
+  async function reviewFixture() {
     const lead = {
       id: 'l1',
       sources: ['r/shop'],
@@ -551,6 +552,80 @@ describe('Opportunity Intelligence', () => {
     const page = fixture.componentInstance;
     await vi.waitFor(() => expect(page.data).toBeDefined());
     fixture.detectChanges();
+    return { fixture, page, request };
+  }
+
+  it('never posts a stale note or draft when switching leads, even with identical saved text', async () => {
+    const { fixture, page, request } = await reviewFixture();
+    const first = page.active;
+    const second = { ...structuredClone(first), id: 'l2', author: 'u/second', version_id: 2 };
+    page.data.leads.push(second);
+    const root: HTMLElement = fixture.nativeElement;
+    const field = (label: string) => root.querySelector<HTMLTextAreaElement>(`textarea[aria-label="${label}"]`)!;
+    const edit = (label: string, text: string) => {
+      const control = field(label);
+      control.value = text;
+      control.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const button = (text: string) => Array.from(root.querySelectorAll('button'))
+      .find(item => item.textContent.trim() === text)!;
+    const dirty = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    request.mockClear();
+    edit('Internal notes', 'A private note');
+    edit('Reply', 'A draft');
+    page.results({
+      id: 'r1', name: 'Background run', created_at: first.published, status: 'Completed',
+      ids: ['l2'], leads: [second], retrieved: 1, duplicates: 0, warnings: [],
+      sources: ['r/shop'], checkpoints: {}, reserved: 0,
+    }, false);
+    fixture.detectChanges();
+    expect(page.active).toBe(first);
+    expect(field('Internal notes').value).toBe('A private note');
+    expect(field('Reply').value).toBe('A draft');
+    // jsdom lacks showModal. Only substitute the user's answer to the guard.
+    const confirm = vi.spyOn(TestBed.inject(Unsaved), 'confirm').mockResolvedValueOnce(true);
+    page.selectLead(second.id);
+    await Promise.resolve();
+    expect(confirm).toHaveBeenCalledOnce();
+    confirm.mockRestore();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(page.active.id).toBe('l2');
+    expect(field('Internal notes').value).toBe('');
+    expect(field('Reply').value).toBe('Draft response');
+    page.review(first, 'Saved', 'stale');
+    page.draft(first, 'edit', 'Manual', 'Professional', 'stale');
+    expect(request).not.toHaveBeenCalled();
+
+    edit('Internal notes', 'B note');
+    edit('Reply', 'B draft');
+    request.mockReturnValueOnce(throwError(() => ({ status: 422 })));
+    button('Save notes & review').click();
+    await fixture.whenStable();
+    expect(dirty()).toBe(true);
+    expect(field('Internal notes').value).toBe('B note');
+    request.mockReturnValueOnce(of({ notes: 'B note' }));
+    const save = button('Save notes & review');
+    save.click();
+    save.click();
+    await fixture.whenStable();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(request).toHaveBeenLastCalledWith('PATCH', '/opportunities/c1/leads/l2',
+      expect.objectContaining({ notes: 'B note', version_id: 2 }));
+    expect(dirty()).toBe(true);
+    request.mockReturnValueOnce(of({}));
+    button('Save reply draft').click();
+    await fixture.whenStable();
+    expect(request).toHaveBeenCalledTimes(3);
+    expect(request).toHaveBeenLastCalledWith('POST', '/opportunities/c1/leads/l2/outreach',
+      expect.objectContaining({ action: 'edit', message: 'B draft' }));
+    expect(dirty()).toBe(false);
+    expect(first.notes).toBeUndefined();
+    expect(first.workflow.draft.message).toBe('Draft response');
+  });
+
+  it('reviews leads and renders campaign, outreach and reporting views', async () => {
+    const { fixture, page } = await reviewFixture();
     expect(fixture.nativeElement.textContent).toContain('Lead review');
     for (const [tab, expected] of [
       ['Source Watchlist', 'Add source'],

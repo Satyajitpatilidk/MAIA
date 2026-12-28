@@ -227,7 +227,7 @@ a,
   font-size: 12px;
 }
 section,
-.lead {
+.conversation {
   padding: 20px;
   background: var(--misa-surface);
   border: 1px solid var(--misa-border);
@@ -330,8 +330,10 @@ small {
 .lead {
   display: grid;
   text-align: left;
-  gap: 10px;
-  margin-bottom: 10px;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  padding: 10px 14px 14px;
   line-height: 1.5;
 }
 blockquote {
@@ -356,12 +358,6 @@ textarea {
   margin: 10px 0;
 }
 @media (max-width: 820px) {
-  .split {
-    grid-template-columns: 1fr;
-  }
-  .split section {
-    grid-row: 1;
-  }
   .row {
     gap: 6px;
   }
@@ -405,22 +401,12 @@ section + section,
   margin: 5px;
 }
 .entry select {
-  max-width: 185px;
+  max-width: min(100%, 185px);
 }
 summary {
   font-weight: 600;
   color: var(--misa-accent-text);
 }
-@media (max-width: 820px) {
-  .split:not(.reading) section,
-  .split.reading > div {
-    display: none;
-  }
-  .back {
-    display: inline-block;
-  }
-}
-
 :host { container-type: inline-size; overflow-wrap: anywhere; }
 .intro { margin: 4px 0; color: var(--misa-text-secondary); }
 .company-picker, .section-select { display: grid; gap: 6px; font-weight: 600; font-size: var(--misa-type-small); max-width: 100%; }
@@ -451,4 +437,89 @@ summary {
   .toolbar > *, .options > * { min-width: 0; }
   section { padding: 14px; }
   .toolbar button { min-height: 42px; }
+}
+
+.view-title {
+  margin: 18px 0 12px;
+  .eyebrow { text-transform: uppercase; }
+  h2 { border-left: 1px solid var(--misa-border); padding-left: 12px; font-size: 22px; }
+}
+.opportunity-nav .current .eyebrow { color: var(--misa-accent-text); }
+.opportunity-nav button.on { box-shadow: inset 0 -3px var(--misa-accent-text); }
+.toolbar > label, .review-fields label {
+  display: grid;
+  gap: 5px;
+  font-weight: 600;
+  font-size: 13px;
+  select, input { font-size: 14px; font-weight: 400; }
+}
+.toolbar { align-items: end; }
+.lead-filters, .queue-empty {
+  background: var(--misa-surface);
+  border: 1px solid var(--misa-border);
+  border-radius: var(--misa-radius-card);
+  padding: 14px;
+}
+.sources { flex: 1 1 310px; gap: 6px; }
+.sources button { padding: 9px; }
+.bulk {
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+  border-radius: var(--misa-radius-control);
+  padding-left: 10px;
+  justify-content: space-between;
+}
+.bulk strong { margin: 0; font-size: 13px; }
+.conversations h3 { margin: 0 0 14px; font-size: 16px; }
+.conversation {
+  padding: 0;
+  margin-bottom: 12px;
+  &:hover, &.selected { border-color: var(--misa-accent-text); }
+  &.selected { box-shadow: inset 4px 0 var(--misa-accent-text); background: var(--misa-accent-bg); }
+}
+.pick { margin: 10px 14px 0; cursor: pointer; }
+.pick input { vertical-align: middle; }
+.handle { flex: 1 1 120px; font-size: 16px; }
+.lead.on { background: transparent; color: var(--misa-text); }
+.source-name { font-size: 13px; color: var(--misa-accent-text); font-weight: 600; }
+.review, .lead { scroll-margin-top: 100px; }
+.identity .handle { font-size: 20px; }
+.identity .tag { font-size: 14px; }
+.review .link { margin-bottom: 8px; }
+.review blockquote { border-left: 3px solid var(--misa-accent-text); }
+.editor-heading {
+  border-top: 1px solid var(--misa-border);
+  padding-top: 20px;
+  font-size: 18px;
+  margin-bottom: 4px;
+}
+.editor-heading + small { margin-bottom: 14px; }
+.review textarea { display: block; margin-bottom: 12px; }
+.review .options input { width: 100%; }
+.review .options label { flex: 1 1 146px; }
+.approval {
+  display: block;
+  line-height: 1.5;
+  margin: 18px 0 12px;
+  padding: 12px;
+  background: var(--misa-surface-muted);
+  border-radius: var(--misa-radius-panel);
+}
+.review > button { margin: 4px 6px 4px 0; }
+:focus-visible { outline: 2px solid var(--misa-accent-text); outline-offset: 3px; }
+@container (min-width: 821px) {
+  .conversations { position: sticky; top: 90px; max-height: calc(100dvh - 110px); overflow: auto; padding: 5px; }
+}
+@container (max-width: 820px) {
+  .split { grid-template-columns: 1fr; }
+  .back { display: inline-block; }
+  .conversations { max-height: 60dvh; overflow: auto; padding: 5px; }
+}
+@container (max-width: 560px) {
+  .sources { flex-basis: 100%; }
+  .toolbar select, .review .row > label, .review select, .review button:not(.link) { width: 100%; }
+  .review .options label { flex-basis: 100%; }
+  .review > button { margin-right: 0; }
+  .bulk { padding: 8px; }
+  .review input[type=date] { min-width: 0; }
 }

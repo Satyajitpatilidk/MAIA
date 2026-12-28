@@ -231,9 +231,25 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     const proceed = () => { this.leadChanges.clear(); action(); this.cd.markForCheck(); };
     if (!this.reviewEdits.intercept(proceed)) proceed();
   }
+  private readonly reviewPanel = viewChild<ElementRef<HTMLElement>>('reviewPanel');
+  private focusReview(id: string) {
+    requestAnimationFrame(() => {
+      const panel = this.reviewPanel()?.nativeElement;
+      if (panel && this.active?.id === id) {
+        panel.focus({ preventScroll: true });
+        panel.scrollIntoView?.({ block: 'start' });
+      }
+    });
+  }
   selectLead(id: string) {
-    if (this.active?.id === id) { this.mobileDetail = true; return; }
-    this.leaveReview(() => { this.selected = id; this.mobileDetail = true; });
+    if (this.active?.id === id) return this.focusReview(id);
+    this.leaveReview(() => {
+      this.selected = id;
+      this.focusReview(id);
+    });
+  }
+  returnToList(list: HTMLElement) {
+    list.querySelector<HTMLButtonElement>('button.lead.on')?.focus();
   }
   setLeadOrder(key: 'filter' | 'tier' | 'sort', value: string, control?: HTMLSelectElement) {
     const current = this.active?.id;
@@ -505,6 +521,9 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     { label: 'Measure', items: ['Market Intelligence', 'Analytics'] },
   ];
   readonly tabs = this.navigation.flatMap(group => group.items);
+  get activeGroup() {
+    return this.navigation.find(group => group.items.includes(this.tab))?.label;
+  }
   get visibleGroups() {
     const allowed = this.availableTabs;
     return this.navigation.map(group => ({
@@ -519,14 +538,12 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.work('Removing conversation', async () => {
       await firstValueFrom(this.api.request('DELETE', this.path + '/leads/' + l.id));
       this.data.leads = this.data.leads.filter((x) => x.id !== l.id);
-      this.mobileDetail = false;
     });
   }
   tier = 'All';
   report: any;
   days = 30;
   selectedIds: string[] = [];
-  mobileDetail = false;
   edited = false;
   campaign: Campaign = this.freshCampaign();
   timer?: ReturnType<typeof setTimeout>;
@@ -693,7 +710,6 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.report = null;
     this.campaign = this.freshCampaign();
     this.tier = 'All';
-    this.mobileDetail = false;
     this.selectedIds = [];
     this.company = id;
     this.configBase = '';
@@ -755,7 +771,6 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.runIds = null;
     this.setup = false;
     this.tier = 'All';
-    this.mobileDetail = false;
     this.selectedIds = [];
     if (['Analytics', 'Market Intelligence'].includes(tab)) this.fetchReport();
   }
@@ -766,7 +781,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.leaveReview(() => {
       this.setTab(l.status === 'New' ? 'Lead Inbox' : 'Saved Leads');
       this.selected = l.id;
-      this.mobileDetail = true;
+      this.focusReview(l.id);
     });
   }
   copy(text: string) {
@@ -905,9 +920,13 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     }, 1800);
   }
   results(r: Run, open: boolean) {
-    this.data.leads = [...r.leads, ...this.data.leads.filter((l) => !r.ids.includes(l.id))];
+    // A background run must not replace an open editor or its version while it is dirty.
+    const editing = this.leadChanges.size ? this.active : undefined;
+    const incoming = r.leads.map(lead => lead.id === editing?.id ? editing : lead);
+    this.data.leads = [...incoming, ...this.data.leads.filter((l) => !r.ids.includes(l.id))];
     if (open) this.show('Lead Inbox');
-    if (this.tab === 'Lead Inbox') this.runIds = r.ids;
+    if (editing) this.selected = editing.id;
+    if (this.tab === 'Lead Inbox' && (!editing || r.ids.includes(editing.id))) this.runIds = r.ids;
     this.warnings = r.warnings;
     this.notice = r.status + ' · ' + r.retrieved + ' retrieved · ' + r.ids.length + ' matched';
   }
@@ -977,6 +996,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     Object.assign(l, row);
   }
   review(l: Lead, status: string, notes: string, extra: Record<string, unknown> = {}) {
+    if (!this.data || this.active !== l) return;
     this.work('Saving review', async () => {
       const revision = this.revision;
       await this.update(l, status, notes, extra);
@@ -1002,6 +1022,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     message = '',
     rules = false,
   ) {
+    if (!this.data || this.active !== l) return;
     this.work('Updating outreach', async () => {
       const revision = this.revision;
       const row = await firstValueFrom(

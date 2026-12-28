@@ -57,3 +57,11 @@ The regression failed on 25b4999c with an empty findings page after Retry return
 ## Retry stale final research results
 
 The owner accepted 7e82cddf at 653.00 kB on Linux with five 200/200 test runs. When polling ends, failed background findings or conflicts now show a results warning. Retry reads only the failed resources. Three regression cases failed first, then all 23 Research Center tests passed. Logs are in outputs/misa-qa-20261221/opportunity-7e82cddf/research-*.log.
+
+## Redesign Opportunity Intelligence (Step 7)
+
+The active group and view are explicit. Discovery and lead filters sit near results, with the selection count beside Save selected. A two-column inbox stacks on narrow screens with focus transfer between the list and the selected conversation. Score and identity precede separate note and reply controls. Lead-specific editors reject stale saves. Background discovery keeps an edited lead and its version visible.
+
+Compared the template with 7e82cddf. All 34 permission conditions, 104 event bindings (with mobile return now focusing the list), 48 model bindings and 21 API call expressions were accounted for. Chromium used intercepted fixtures only. The three roles covered 800 available view, width and appearance combinations at 320, 390, 768 and 1440 px across six styles and both System preferences. No horizontal page overflow. The 96 filtered inbox checks had no sampled contrast failures. Checked focus, 200% content zoom, empty queue, offline Retry, expiry, navigation guards, dropdown cancellation and two dirty editors. Simulated 422 and successful double clicks sent one request each to the intended lead. No real publication or paid calls.
+
+Five sequential runs passed 204/204 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial, 104.04 kB opportunities-component and 114.92 kB research-component with no budget warnings. Opportunity styles remain local at 11,423 bytes raw. Budgets are unchanged. The normal Linux build size for this revision remains unverified. Evidence is in outputs/misa-qa-20261221/opportunity-7e82cddf/.

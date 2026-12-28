@@ -35,7 +35,7 @@
   <fieldset [disabled]="!!busy">
     <nav aria-label="Opportunity sections" class="opportunity-nav">
       @for (group of visibleGroups; track group.label) {
-        <div role="group" [attr.aria-label]="group.label">
+        <div role="group" [attr.aria-label]="group.label" [class.current]="group.items.includes(tab)">
           <span class="eyebrow">{{ group.label }}</span>
           <div>
             @for (t of group.items; track t) {
@@ -54,6 +54,10 @@
         }
       </select>
     </label>
+    <div class="view-title row">
+      <span class="eyebrow">{{ activeGroup }}</span>
+      <h2>{{ tab }}</h2>
+    </div>
     @if (currentRun; as r) {
       <div class="row progress">
         {{ r.name }} · {{ r.status }} · {{ (r.checkpoints | keyvalue).length }} of
@@ -484,11 +488,18 @@
           Configure discovery <span aria-hidden="true">{{ setup ? '▴' : '▾' }}</span>
         </button>
         @if (!data.browser_only) {
-          <select aria-label="Search time range" [(ngModel)]="period">
+          <label>Platform
+            <select [(ngModel)]="config.platform">
+              <option>All</option>
+              <option>Reddit</option>
+              <option>X</option>
+            </select>
+          </label>
+          <label>Time range<select aria-label="Search time range" [(ngModel)]="period">
             @for (p of periods | keyvalue: null; track p.key) {
               <option [value]="p.key">{{ p.value }}</option>
             }
-          </select>
+          </select></label>
           @if (period === 'Custom') {
             <label>From<input type="datetime-local" [(ngModel)]="from" /></label>
             <label>To<input type="datetime-local" [(ngModel)]="to" /></label>
@@ -575,13 +586,6 @@
             <details>
               <summary>Filters, competitors &amp; budget</summary>
               <div class="row options">
-                <label
-                  >Platform<select [(ngModel)]="config.platform">
-                    <option>All</option>
-                    <option>Reddit</option>
-                    <option>X</option>
-                  </select></label
-                >
                 <label
                   >Language code<input [(ngModel)]="config.language" placeholder="e.g. en"
                 /></label>
@@ -937,7 +941,7 @@
             <button (click)="openLead(l)">Review conversation →</button>
           </div>
         } @empty {
-          <p>Generate a draft from a lead to begin review.</p>
+          <p class="queue-empty">No conversations in the queue. Generate a draft from a lead to begin review.</p>
         }
       </section>
       @if (data.more) {
@@ -1044,24 +1048,30 @@
       }
     } @else if (tab !== 'Explore Leads' && (!data.browser_only || data.leads.length)) {
       <div class="row toolbar lead-filters" role="group" aria-label="Lead filters">
-        <button [class.on]="!filter" [attr.aria-pressed]="!filter" (click)="setLeadOrder('filter', '')">All sources</button>
-        @for (s of config.sources; track s) {
-          <button [class.on]="filter === s.value" [attr.aria-pressed]="filter === s.value" (click)="setLeadOrder('filter', s.value)">{{ s.value }}</button>
-        }
-        <select aria-label="Qualification" [ngModel]="tier" (ngModelChange)="setLeadOrder('tier', $event, tierControl)" #tierControl>
+        <div class="row sources">
+          <strong>Source</strong>
+          <button [class.on]="!filter" [attr.aria-pressed]="!filter" (click)="setLeadOrder('filter', '')">All sources</button>
+          @for (s of config.sources; track s) {
+            <button [class.on]="filter === s.value" [attr.aria-pressed]="filter === s.value" (click)="setLeadOrder('filter', s.value)">{{ s.value }}</button>
+          }
+        </div>
+        <label>Qualification<select aria-label="Qualification" [ngModel]="tier" (ngModelChange)="setLeadOrder('tier', $event, tierControl)" #tierControl>
           <option>All</option>
           <option>Hot</option>
           <option>Warm</option>
           <option>Potential</option>
           <option>Monitored</option>
-        </select>
+        </select></label>
         @if (selectedIds.length) {
-          <button (click)="bulk()">Save selected ({{ selectedIds.length }})</button>
+          <div class="row bulk">
+            <strong role="status">{{ selectedIds.length }} selected</strong>
+            <button (click)="bulk()">Save selected</button>
+          </div>
         }
-        <select aria-label="Sort leads" [ngModel]="sort" #sortControl (ngModelChange)="setLeadOrder('sort', $event, sortControl)">
+        <label>Sort by<select aria-label="Sort leads" [ngModel]="sort" #sortControl (ngModelChange)="setLeadOrder('sort', $event, sortControl)">
           <option>Score</option>
           <option>Newest</option>
-        </select>
+        </select></label>
         @if (runIds) {
           <button (click)="runIds = null">Show previous results</button>
         }
@@ -1070,36 +1080,44 @@
         <button (click)="more()">Load older leads</button>
       }
       @if (active; as lead) {
-        <div class="split" [class.reading]="mobileDetail">
-          <div>
+        <div class="split">
+          <div class="conversations" #conversationList>
+            <h3>Conversations <span class="tag">{{ leads.length }}</span></h3>
             @for (l of leads; track l.id) {
-              @if (l.status === 'New') {
-                <label class="pick"
-                  ><input
-                    type="checkbox"
-                    [checked]="selectedIds.includes(l.id)"
-                    (change)="toggle(selectedIds, l.id)"
-                  />
-                  Select</label
+              <article class="conversation" [class.selected]="lead.id === l.id">
+                @if (l.status === 'New') {
+                  <label class="pick"
+                    ><input
+                      type="checkbox"
+                      [attr.aria-label]="'Select ' + l.author"
+                      [checked]="selectedIds.includes(l.id)"
+                      (change)="toggle(selectedIds, l.id)"
+                    />
+                    Select</label
+                  >
+                }
+                <button
+                  class="lead"
+                  [class.on]="lead.id === l.id" [attr.aria-pressed]="lead.id === l.id"
+                  (click)="selectLead(l.id)"
                 >
-              }
-              <button
-                class="lead"
-                [class.on]="lead.id === l.id" [attr.aria-pressed]="lead.id === l.id"
-                (click)="selectLead(l.id)"
-              >
-                <span class="row heading"
-                  ><b>{{ l.sources.join(' · ') }}</b
-                  ><strong>{{ l.score }}/100</strong></span
-                >
-                <span>{{ l.text.slice(0, 96) }}{{ l.text.length > 96 ? '…' : '' }}</span>
-                <small>{{ l.kind }} · {{ l.published | date: 'short' }} · {{ l.status }}</small>
-              </button>
+                  <span class="row heading"><b class="handle">{{ l.author }}</b>
+                    <strong class="tag">{{ l.score }}/100</strong>
+                  </span>
+                  <span class="source-name">{{ l.sources.join(' · ') }}</span>
+                  <span>{{ l.text.slice(0, 96) }}{{ l.text.length > 96 ? '…' : '' }}</span>
+                  <small>{{ l.kind }} · {{ l.published | date: 'short' }} · {{ l.status }}</small>
+                </button>
+              </article>
             }
           </div>
-          <section>
-            <button class="back" (click)="mobileDetail = false">← All conversations</button>
-            <button (click)="link(lead)">Copy lead link</button>
+          <section class="review" #reviewPanel tabindex="-1" aria-label="Selected conversation">
+            <button class="back" (click)="returnToList(conversationList)">← All conversations</button>
+            <div class="row heading identity">
+              <h2 class="handle">{{ lead.offering }}</h2>
+              <strong class="tag">Score {{ lead.score }}/100</strong>
+            </div>
+            <button class="link" (click)="link(lead)">Copy lead link</button>
             <div class="row heading">
               <a [href]="lead.profile" target="_blank" rel="noopener noreferrer"
                 >{{ lead.author }} ↗</a
@@ -1112,7 +1130,6 @@
               <small>Thread · {{ lead.parent }}</small>
             }
             <blockquote>{{ lead.text }}</blockquote>
-            <h2>{{ lead.offering }} · {{ lead.score }}/100</h2>
             <p>{{ lead.intent }} · {{ lead.confidence }} confidence</p>
             <p>
               Matched offering terms <b>{{ lead.terms.join(', ') }}</b>
@@ -1146,19 +1163,20 @@
                   }}</small
                 >
               }
-              <h3>Lead review</h3>
-              <div class="row">
-                <select #stage (change)="trackField('stage', stage.value, current.status)" aria-label="Lead status" [ngModel]="current.status">
+              <h3 class="editor-heading">Lead review</h3>
+              <small>Internal notes and status for {{ current.author }}</small>
+              <div class="row review-fields">
+                <label>Lead status<select #stage (change)="trackField('stage', stage.value, current.status)" aria-label="Lead status" [ngModel]="current.status">
                   @for (s of statuses; track s) {
                     <option>{{ s }}</option>
                   }
-                </select>
-                <select #feedback (change)="trackField('feedback', feedback.value, flow.feedback || '')" aria-label="Relevance" [ngModel]="flow.feedback || ''">
+                </select></label>
+                <label>Relevance<select #feedback (change)="trackField('feedback', feedback.value, flow.feedback || '')" aria-label="Relevance" [ngModel]="flow.feedback || ''">
                   <option value="">Rate relevance</option>
                   <option>Excellent</option>
                   <option>Relevant</option>
                   <option>Irrelevant</option>
-                </select>
+                </select></label>
               </div>
               <textarea
                 #notes (input)="trackField('notes', notes.value, current.notes || '')"
@@ -1195,7 +1213,7 @@
                     })
                   "
                 >
-                  Save review
+                  Save notes &amp; review
                 </button>
                 @if (current.status === 'New') {
                   <button
@@ -1220,7 +1238,8 @@
                 </p>
               }
               @if (!flow.sent && !flow.blocked && !blocked.checked && !lead.outdated) {
-                <h3>Reply assistant</h3>
+                <h3 class="editor-heading">Reply assistant</h3>
+                <small>Draft for {{ current.author }}. Saving a draft does not send it.</small>
                 <div class="row">
                   <select
                     #sender (change)="trackField('replysender', sender.value, flow.draft?.sender || 'Manual')"
@@ -1264,12 +1283,12 @@
                   ></textarea>
                   <div class="row">
                     <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.edit')" (click)="draft(current, 'edit', sender.value, tone.value, reply.value)">
-                      Save edits
+                      Save reply draft
                     </button>
                     <button (click)="copy(reply.value)">Copy reply</button
                     ><button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.discard')" (click)="draft(current, 'discard')">Discard</button>
                   </div>
-                  <label
+                  <label class="approval"
                     ><input #rules (input)="trackField('replyrules', rules.checked, false)" type="checkbox" /> I checked the original thread, community rules
                     and sender.</label
                   >
