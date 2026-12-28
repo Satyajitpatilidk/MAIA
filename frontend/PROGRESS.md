@@ -23,3 +23,9 @@ Verification · Tests  193 passed (193) · workaround compilation passed. Logs i
 
 Plans only in STEP7-PLANS.md for Administration, Research Center and Opportunity Intelligence. No screen redesign implemented. Next are the five handback runs and a normal Linux production size check before release. Each design needs approval before implementation.
 Verification · Tests  193 passed (193) · workaround compilation passed. Logs in outputs/misa-qa-20261221/step6b-89001850/plans-*.log. Normal production size pending Linux verification.
+
+
+## Redesign Administration (Step 7)
+
+Implemented the approved Administration redesign across six HTML/SCSS files (admin-center, policy, security) with no changes to permissions, routes, API contracts, requests or guards. Includes role badge beside the title, feedback adjacent to active section, wrapping desktop tabs / narrow section picker with the 900–901px gap closed, Unicode ellipsis (…) restored on authorization loading, policy target banner (scope-target), distinct personal security border/label (.box.personal), aligned user identity/role/access columns and decorative aria-hidden="true" icons for Active and Inactive states. Dummy-data Chromium checks passed across all 8 style modes (0 contrast warnings on tested pairs, keyboard tab order and visible focus, 900/901px breakpoints, personal security, loading, empty, offline retry, and 6 guard checks). Research Center and Opportunity Intelligence remain untouched pending approval.
+Verification · Tests  193 passed (193) across 5 sequential runs · workaround compilation passed (641.45 kB raw initial; existing research.component.scss warning). Logs in outputs/misa-qa-20261221/admin-3edd7ddb/final-*.log, review-gate.log, guard7-final.log. Normal production size pending Linux verification.

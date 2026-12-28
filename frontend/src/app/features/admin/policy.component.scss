@@ -179,3 +179,34 @@ dialog {
 .subgroup b {
   margin-right: auto;
 }
+
+.scope-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 12px 14px;
+  margin-top: 16px;
+  border-radius: var(--misa-radius-control);
+  background: var(--misa-accent-bg);
+  color: var(--misa-accent-text);
+}
+.scope-target span, .scope-target small {
+  flex: none;
+  font-size: 12px;
+  margin: 0;
+}
+.scope-target b {
+  min-width: 0;
+  color: var(--misa-text);
+}
+.tools label, .tools select, .tools input {
+  min-width: 0;
+  max-width: 100%;
+}
+.tools label { flex: 1 1 150px; }
+nav.tools { justify-content: flex-start; }
+@media (max-width: 640px) {
+  .tools label { flex-basis: 100%; }
+  .scope-target { display: grid; grid-template-columns: minmax(0, 1fr); }
+}

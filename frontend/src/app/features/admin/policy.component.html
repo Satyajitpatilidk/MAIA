@@ -240,6 +240,11 @@
       @if (filtered) {
         <p>Showing matching actions. Clear filters to change a whole module.</p>
       }
+      <div class="scope-target" aria-live="polite">
+        <span>{{ uid ? 'Selected account' : 'Role defaults' }}</span>
+        <b>{{ uid ? name(uid) : 'All ' + (role | titlecase) + ' accounts' }}</b>
+        @if (uid) { <small>{{ role | titlecase }}</small> }
+      </div>
       <div class="rules" tabindex="0" role="region" aria-label="Effective access">
         @for (group of view.modules; track group.name; let first = $first) {
           <details class="module" [open]="first || filtered">

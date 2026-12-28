@@ -1,5 +1,7 @@
-<section class="box">
+<section class="box" [class.personal]="personal">
   <header>
+    <div>
+      @if (personal) { <p class="scope">Your account</p> }
     <h2>
       {{
         personal
@@ -9,6 +11,7 @@
             : (mode | titlecase)
       }}
     </h2>
+    </div>
     <div class="line">
       @if (can('create') && mode === 'users') {
         <button class="primary" [disabled]="busy" (click)="panel = 'create'; notice = error = ''">
@@ -163,11 +166,22 @@
           @for (u of result.items; track u.id) {
             <tr role="row">
               <td role="cell" data-label="Account">
-                <b>{{ u.username }}</b><small>{{ u.login_id }}</small>
+                <div class="identity"><b>{{ u.username }}</b><small>{{ u.login_id }}</small></div>
               </td>
-              <td role="cell" data-label="Role">{{ u.user_role }}</td>
+              <td role="cell" data-label="Role" class="account-role">{{ u.user_role }}</td>
               <td role="cell" data-label="Access">
-                <span [attr.data-kind]="u.access">{{
+                <span class="access-state" [attr.data-kind]="u.access">
+                  @if (u.access === 'Active' || (!u.access && u.is_active)) {
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <path d="M3 8l3 3 7-7" />
+                    </svg>
+                  } @else if (u.access === 'Inactive' || (!u.access && !u.is_active)) {
+                    <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <circle cx="8" cy="8" r="5.5" />
+                      <path d="M5.5 8h5" />
+                    </svg>
+                  }
+                  {{
                   u.access || (u.is_active ? 'Active' : 'Inactive')
                 }}</span>
               </td>

@@ -1,10 +1,11 @@
 <section class="admin-page">
   <header class="page-heading">
-    <div><p class="eyebrow">WORKSPACE MANAGEMENT</p><h1>Administration</h1><p>Manage accounts, integrations and execution health.</p></div>
-    <span class="role-badge">{{ role || 'Checking authorization…' }}</span>
+    <div class="title-row">
+      <h1>Administration</h1>
+      <span class="role-badge">{{ role === 'SUPER_ADMIN' ? 'Super Admin' : (role | titlecase) || 'Checking authorization…' }}</span>
+    </div>
+    <p>Manage accounts, integrations and execution health.</p>
   </header>
-  @if (error) { <misa-request-state [error]="error" [retryable]="!!retryRead && !busy" (retry)="retryRead?.()" /> }
-  @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
   <label class="section-picker">Administration section
     <select #tabPicker [ngModel]="activeTab" (ngModelChange)="selectTab($event, tabPicker)" class="misa-select">
       @for (tab of tabs; track tab) {
@@ -17,6 +18,8 @@
       <button type="button" [class.selected]="activeTab === tab" [attr.aria-pressed]="activeTab === tab" (click)="selectTab(tab)">{{ tab === 'api keys' ? 'API Keys' : (tab | titlecase) }}</button>
     } }
   </nav>
+  @if (error) { <misa-request-state [error]="error" [retryable]="!!retryRead && !busy" (retry)="retryRead?.()" /> }
+  @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
   @if (busy) { <misa-request-state loading="Loading…" /> }
 
   @if(canOpenTab(activeTab) && (activeTab==='users'||activeTab==='account security'||activeTab==='security activity')){
