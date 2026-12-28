@@ -47,3 +47,9 @@ The incoming findings regression failed on 8ae103a6 with an unexpected banner. A
 Corrected the job failure behavior in 7f0d15f3. A failed job poll now shows a separate "Live updates stopped" alert. Retry reads only the job. Success clears that alert and resumes polling for queued or running jobs. Failure keeps Retry available. Findings, drafts and unrelated errors survive. A failed selected-iteration read keeps the displayed detail while polling continues and retries on the next tick. Silent findings handling is unchanged.
 
 The new Retry test failed on 7f0d15f3 because the alert was missing. All 18 Research Center tests then passed. Five sequential full runs passed 198/198 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial and 114.33 kB for research-component with no budget warnings. The stylesheet remains 13,790 bytes. Logs are in outputs/misa-qa-20261221/research-retry-7f0d15f3/.
+
+## Refresh final research results on Retry (Step 7)
+
+Retry now uses the same read-only path as a scheduled poll. It refreshes the selected iteration, findings and conflicts even when the job finished while disconnected. Only queued or running jobs resume polling. Findings and conflicts can refresh independently of a separate iteration detail request. Typed notes, filters, selection and unrelated errors stay intact.
+
+The regression failed on 25b4999c with an empty findings page after Retry returned COMPLETED. All 20 Research Center tests passed after the fix, including completion with the current or a previously selected iteration. Five sequential full runs passed 200/200 each. The Windows build with NG_BUILD_OPTIMIZE_CHUNKS=false passed at 641.45 kB raw initial and 114.20 kB for research-component with no budget warnings. The stylesheet remains 13,790 bytes. Logs are in outputs/misa-qa-20261221/research-final-25b4999c/.

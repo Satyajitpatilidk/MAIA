@@ -812,10 +812,10 @@ export class ResearchComponent implements OnInit, OnDestroy {
   retryLiveUpdates(): void {
     if (!this.job || this.pollFailure !== 'stopped') return;
     this.pollFailure = 'retrying';
-    this.refreshJob(this.job.id, true);
+    this.refreshJob(this.job.id);
   }
 
-  private refreshJob(jobId: string, retry = false): void {
+  private refreshJob(jobId: string): void {
     const version = this.pollVersion;
     this.api.getResearchJob(jobId).subscribe({
       next: (job) => {
@@ -824,31 +824,23 @@ export class ResearchComponent implements OnInit, OnDestroy {
           this.statusAnnouncement = `Research job status changed to ${job.status.replaceAll('_', ' ').toLowerCase()}.`;
         }
         this.lastAnnouncedStatus = job.status;
+        this.pollFailure = null;
         this.job = job;
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
         const selected = this.selectedIterationId;
-        if (retry) {
-          this.pollFailure = null;
-          // Leave secondary reads to the next scheduled poll.
-          if (selected && selected === job.current_iteration_detail?.id) {
-            this.iterationDetail = job.current_iteration_detail;
-          }
-          this.syncPolling();
-          this.cdr.detectChanges();
-          return;
-        }
         if (selected && selected !== job.current_iteration_detail?.id) {
+          // Findings and conflicts only need the selected ID, even if the detail read fails.
+          this.refreshFindingData(true);
           this.api.getResearchIteration(job.id, selected).subscribe({
             next: (detail) => {
-              if (version !== this.pollVersion || this.job?.id !== jobId || this.selectedIterationId !== selected) return;
-              this.iterationDetail = detail;
-              this.refreshFindingData(true);
+              if (version !== this.pollVersion || this.job?.id !== jobId) return;
+              if (this.selectedIterationId === selected) this.iterationDetail = detail;
               this.syncPolling();
               this.cdr.detectChanges();
             },
             error: () => {
               if (version !== this.pollVersion || this.job?.id !== jobId) return;
-              // Keep the selected detail and any user-action error until the next poll.
+              this.syncPolling();
               this.cdr.detectChanges();
             },
           });

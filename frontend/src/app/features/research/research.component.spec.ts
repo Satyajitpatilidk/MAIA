@@ -549,7 +549,68 @@ describe('ResearchComponent', () => {
     }
   });
 
-  it('shows stopped live updates and retries only the job before resuming polling', () => {
+  it.each(['current', 'previous'])('loads final findings for the %s iteration on Retry after completion while disconnected', (selection) => {
+    vi.useFakeTimers();
+    const fixture = TestBed.createComponent(ResearchComponent);
+    try {
+      fixture.detectChanges();
+      const component = fixture.componentInstance;
+      const running = { ...plannedJob, status: 'RUNNING' };
+      const finalDetail = { ...running.current_iteration_detail, status: 'COMPLETED' };
+      const current = selection === 'current' ? finalDetail : { ...finalDetail, id: 'iteration-2' };
+      const iteration = vi.spyOn(api, 'getResearchIteration').mockReturnValue(of(finalDetail));
+      const read = vi.spyOn(api, 'getResearchJob')
+        .mockReturnValueOnce(of(running))
+        .mockReturnValueOnce(throwError(() => ({ status: 503 })))
+        .mockReturnValueOnce(of({ ...running, status: 'COMPLETED', current_iteration_detail: current }));
+      const conflicts = vi.spyOn(api, 'listResearchConflicts');
+      component.loadJob(running.id);
+      component.findingSearch = 'pricing';
+      component.findingCategory = 'pricing_offers';
+      component.selectedFindingIds.add('finding-1');
+      component.bulkNote = 'Keep this draft';
+      component.findingError = 'Bulk review failed.';
+      component.error = 'Action failed.';
+      vi.advanceTimersByTime(2500);
+      expect(component.pollFailure).toBe('stopped');
+
+      const finalPage = {
+        ...emptyFindingPage,
+        total: 1,
+        items: [{
+          id: 'finding-1', title: 'Final pricing', statement: 'Price confirmed.',
+          category: 'pricing_offers', finding_type: 'OBSERVED_FACT', confidence_level: 'HIGH',
+          review_status: 'PENDING', evidence_count: 1, conflict_count: 0,
+          first_observed_at: '2025-01-01T00:00:00Z',
+        }],
+      };
+      listResearchFindings.mockReturnValueOnce(of(finalPage));
+      component.retryLiveUpdates();
+      expect(component.job?.status).toBe('COMPLETED');
+      expect(component.findingPage).toBe(finalPage);
+      expect(fixture.nativeElement.textContent).toContain('Final pricing');
+      expect(component.iterationDetail).toBe(finalDetail);
+      expect(iteration).toHaveBeenCalledTimes(selection === 'current' ? 0 : 1);
+      expect(component.selectedIterationId).toBe('iteration-1');
+      expect(conflicts).toHaveBeenCalledTimes(2);
+      expect(listResearchFindings).toHaveBeenLastCalledWith(running.id, expect.objectContaining({
+        iteration_id: 'iteration-1', search: 'pricing', category: 'pricing_offers',
+      }));
+      expect(component.selectedFindingIds.has('finding-1')).toBe(true);
+      expect(component.bulkNote).toBe('Keep this draft');
+      expect(component.error).toBe('Action failed.');
+      expect(component.findingError).toBe('Bulk review failed.');
+      expect(component.pollFailure).toBeNull();
+      vi.advanceTimersByTime(7500);
+      expect(read).toHaveBeenCalledTimes(3);
+    } finally {
+      fixture.destroy();
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
+  });
+
+  it('shows stopped live updates and refreshes findings and conflicts before resuming polling', () => {
     vi.useFakeTimers();
     const fixture = TestBed.createComponent(ResearchComponent);
     try {
@@ -581,14 +642,16 @@ describe('ResearchComponent', () => {
       retry()!.click();
       expect(read).toHaveBeenCalledTimes(3);
       expect(root.textContent).toContain('Live updates stopped');
+      expect(listResearchFindings).toHaveBeenCalledTimes(1);
+      expect(conflicts).toHaveBeenCalledTimes(1);
       retry()!.click();
       expect(read).toHaveBeenCalledTimes(4);
       expect(read).toHaveBeenLastCalledWith(running.id);
       expect(root.textContent).not.toContain('Live updates stopped');
       expect(component.job?.progress_percent).toBe(60);
       expect(iteration).not.toHaveBeenCalled();
-      expect(listResearchFindings).toHaveBeenCalledTimes(1);
-      expect(conflicts).toHaveBeenCalledTimes(1);
+      expect(listResearchFindings).toHaveBeenCalledTimes(2);
+      expect(conflicts).toHaveBeenCalledTimes(2);
       expect(component.findingPage).toBe(page);
       expect(component.error).toBe('Action failed.');
       expect(component.findingError).toBe('Bulk review failed.');
