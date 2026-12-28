@@ -1,3 +1,4 @@
+import { WorkspaceAccess } from '../../core/workspace-access';
 import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -41,7 +42,7 @@ import { ApiService } from '../../core/api.service';
             <label>Time zone<input name="timezone" [(ngModel)]="profile.preferences.timezone" placeholder="UTC"></label>
             <label>Date format<select name="date_format" [(ngModel)]="profile.preferences.date_format"><option value="YYYY-MM-DD">YYYY-MM-DD</option><option value="MM/DD/YYYY">MM/DD/YYYY</option><option value="DD/MM/YYYY">DD/MM/YYYY</option></select></label>
             <label>Time format<select name="time_format" [(ngModel)]="profile.preferences.time_format"><option value="24h">24-hour</option><option value="12h">12-hour</option></select></label>
-            <label>Default landing page<select name="default_landing_page" [(ngModel)]="profile.preferences.default_landing_page"><option value="/company-contexts">Company Contexts</option><option value="/research">Research</option><option value="/chat">Chat</option><option value="/reports">Reports</option><option value="/competitors">Competitors</option></select></label>
+            <label>Default landing page<select name="default_landing_page" [(ngModel)]="profile.preferences.default_landing_page"><option [disabled]="!access.canOpen('/company-contexts')" value="/company-contexts">Company Contexts</option><option [disabled]="!access.canOpen('/research')" value="/research">Research</option><option [disabled]="!access.canOpen('/chat')" value="/chat">Chat</option><option [disabled]="!access.canOpen('/reports')" value="/reports">Reports</option><option [disabled]="!access.canOpen('/competitors')" value="/competitors">Competitors</option></select></label>
           </div>
           <fieldset><legend>Notification preferences</legend>
             @for (category of categories; track category.key) {<label class="check"><input type="checkbox" [name]="'notification-' + category.key" [(ngModel)]="profile.preferences.notification_preferences[category.key]">{{ category.label }}</label>}
@@ -56,6 +57,7 @@ import { ApiService } from '../../core/api.service';
   `],
 })
 export class ProfileComponent implements OnInit, OnDestroy {
+  readonly access = inject(WorkspaceAccess);
   private readonly edits = watchEdits('your profile', () => this.profile && [
     this.profile.display_name,this.profile.contact_email,this.profile.contact_phone,this.profile.preferences,
   ], 'input:not([type=password]),select');

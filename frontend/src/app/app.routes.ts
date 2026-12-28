@@ -1,8 +1,7 @@
 import { leaveEditor } from './core/unsaved';
 import { Component, inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
-import { ApiService } from './core/api.service';
+import { WorkspaceAccess } from './core/workspace-access';
 import { Routes } from '@angular/router';
 
 import { CompetitorDirectoryComponent } from './features/competitors/competitor-directory.component';
@@ -84,14 +83,6 @@ const pages: Routes = [
   },
   {
     path: 'admin', title: 'Administration · MISA',
-    canActivate: [() => {
-      const router = inject(Router);
-      const personal = router.parseUrl('/profile');
-      return inject(ApiService).getMyProfile().pipe(
-        map(p => ['SUPER_ADMIN','ADMIN'].includes(p.user_role) || personal),
-        catchError(() => of(personal))
-      );
-    }],
     loadComponent: () => import('./features/admin/admin-center.component').then((module) => module.AdminCenterComponent),
   },
   {
@@ -106,4 +97,14 @@ const pages: Routes = [
 ];
 
 export const routes: Routes = pages.map(page => page.redirectTo !== undefined
-  ? page : { ...page, canDeactivate: [leaveEditor] });
+  ? page : {
+    ...page,
+    canDeactivate: [leaveEditor],
+    canActivate: [() => {
+      const access = inject(WorkspaceAccess);
+      // On initial navigation the shell withholds the outlet until the profile resolves.
+      if (!access.ready || access.canOpen('/' + page.path!.split('/')[0])) return true;
+      const landing = page.path === 'admin' ? '/profile' : access.landing();
+      return landing ? inject(Router).parseUrl(landing) : false;
+    }],
+  });

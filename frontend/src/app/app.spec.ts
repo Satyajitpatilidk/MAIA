@@ -2,10 +2,64 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { useTestDialogs, confirmation } from './shared/confirmation.testing';
+import { Router } from '@angular/router';
 import { App } from './app';
 
 describe('App', () => {
   useTestDialogs();
+  it('waits for permissions and suppresses inaccessible Admin dependencies and shortcuts', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    const http = TestBed.inject(HttpTestingController);
+    app.token = 'test-session';
+    app.loadAccountShell();
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    expect(root.querySelector('#workspace-nav')).toBeNull();
+    http.expectNone(app.api + '/company-contexts');
+    http.expectNone(app.api + '/notifications/unread-count');
+    http.expectOne(app.api + '/me/profile').flush({
+      user_id: 'admin', user_role: 'ADMIN', capabilities: ['chat:read', 'geo:read', 'research:read', 'admin.audit:read'],
+      preferences: { default_landing_page: '/research' },
+    });
+    fixture.detectChanges();
+    const visible = Array.from(root.querySelectorAll('.sidebar a:not(.misa-permission-hidden)'),
+      link => link.getAttribute('href'));
+    expect(visible).toEqual(['/chat', '/admin', '/profile']);
+    expect(TestBed.inject(Router).navigateByUrl).toHaveBeenCalledWith('/admin', { replaceUrl: true });
+    expect(root.querySelector('.notification-menu')).toBeNull();
+    http.verify();
+  });
+
+  it('preserves an allowed direct URL while the page is still loading', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    const router = TestBed.inject(Router);
+    vi.spyOn(router, 'currentNavigation').mockReturnValue({
+      extractedUrl: router.parseUrl('/chat/thread'),
+    } as NonNullable<ReturnType<Router['currentNavigation']>>);
+    app.token = 'test-session';
+    app.loadAccountShell();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(app.api + '/me/profile').flush({
+      user_id: 'admin', user_role: 'ADMIN', capabilities: ['chat:read', 'admin.audit:read'],
+      preferences: { default_landing_page: '/research' },
+    });
+    expect(router.navigateByUrl).not.toHaveBeenCalled();
+    http.verify();
+  });
+
+  it('offers a clear empty workspace and sign out when no workspace pages are permitted', () => {
+    const fixture = TestBed.createComponent(App);
+    const app = fixture.componentInstance;
+    app.token = 'test-session';
+    app.loadAccountShell();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne(app.api + '/me/profile').flush({ user_id: 'u', user_role: 'USER', capabilities: [] });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('No workspace pages');
+    expect(fixture.nativeElement.textContent).toContain('Sign out');
+    http.verify();
+  });
   it('treats clearing a newly typed optional field as a reversion', () => {
     const app = TestBed.createComponent(App).componentInstance;
     app.openForm('context');
@@ -47,6 +101,7 @@ describe('App', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     })
       .compileComponents();
+    vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
   });
 
   it('shows Apply decisions immediately when the reader preview returns', async () => {
@@ -95,7 +150,7 @@ describe('App', () => {
     const app = fixture.componentInstance;
     app.token = 'test-session';
     fixture.detectChanges();
-    const sidebar: HTMLElement = fixture.nativeElement.querySelector('#workspace-nav');
+    let sidebar: HTMLElement = fixture.nativeElement.querySelector('#workspace-nav');
     const headings = () => [...sidebar.querySelectorAll('nav h2')].map(h => h.textContent);
     expect(headings()).toEqual(['WORKSPACE', 'MARKET INTELLIGENCE', 'GROWTH & CONTENT', 'LIBRARY']);
     expect(sidebar.textContent).not.toContain('Opportunity Intelligence');
@@ -103,9 +158,15 @@ describe('App', () => {
     expect(sidebar.querySelector('.account-nav button:last-child')?.textContent).toContain('Sign out');
     const http = TestBed.inject(HttpTestingController);
     app.loadAccountShell();
-    http.expectOne(app.api + '/me/profile').flush({ user_role: 'ADMIN' });
+    http.expectOne(app.api + '/me/profile').flush({
+      user_id: 'admin', user_role: 'ADMIN',
+      capabilities: ['company_context:read','opportunities:read','notifications:read','admin.users:read'],
+    });
     http.expectOne(app.api + '/opportunities/access').flush({ read: true });
     http.expectOne(app.api + '/notifications/unread-count').flush({ unread_count: 0 });
+    http.expectOne(app.api + '/company-contexts').flush([]);
+    http.expectOne(app.api + '/me/preferences').flush({});
+    sidebar = fixture.nativeElement.querySelector('#workspace-nav');
     expect(headings().at(-1)).toBe('MANAGEMENT');
     expect(sidebar.textContent).toContain('Opportunity Intelligence');
     for (const nav of sidebar.querySelectorAll('nav')) {
@@ -123,13 +184,13 @@ describe('App', () => {
       app.token = 'test-session';
       fixture.detectChanges();
       app.loadAccountShell();
-      http.expectOne(app.api + '/opportunities/access').flush({read: false});
-      http.expectOne(app.api + '/notifications/unread-count').flush({unread_count: 0});
+      http.expectNone(app.api + '/opportunities/access');
+      http.expectNone(app.api + '/notifications/unread-count');
       const profile = app.api + '/me/profile';
       http.expectOne(profile).flush({}, {status: 503, statusText: 'Unavailable'});
       expect(app.currentRole).toBe('');
       await vi.advanceTimersByTimeAsync(750);
-      http.expectOne(profile).flush({user_role: 'SUPER_ADMIN'});
+      http.expectOne(profile).flush({user_id:'root', user_role: 'SUPER_ADMIN', capabilities:['admin.users:read']});
       expect(fixture.nativeElement.querySelector('#workspace-nav').textContent).toContain('Administration');
       expect(app.error).toBe('');
       http.verify();
@@ -146,12 +207,11 @@ describe('App', () => {
       app.token = 'old-session';
       app.loadAccountShell();
       const profile = http.expectOne(app.api + '/me/profile');
+      profile.flush({user_id:'old', user_role: 'USER', capabilities:['company_context:read','opportunities:read']});
       http.expectOne(app.api + '/opportunities/access').flush({}, {status: 503, statusText: 'Unavailable'});
-      http.expectOne(app.api + '/notifications/unread-count').flush({unread_count: 0});
       app.token = 'new-session';
-      profile.flush({user_role: 'SUPER_ADMIN'});
       await vi.advanceTimersByTimeAsync(1500);
-      expect(app.currentRole).toBe('');
+      expect(app.workspaceAccess.ready).toBe(false);
       expect(app.opportunitiesVisible).toBe(false);
       http.verify();
     } finally {

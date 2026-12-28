@@ -16,6 +16,17 @@
   </section></main>
 } @else if (!token) {
   <main class="login-page"><section class="login-card glass"><div class="brand-mark">MISA</div><p class="eyebrow">MARKETING INTELLIGENCE</p><h1>Welcome back</h1><p class="muted">Sign in to your private research workspace.</p>@if(signInMessage){<p role="status">{{signInMessage}}</p>}@if(error){<div class="login-error" role="alert">{{error}} <button type="button" class="quiet small" (click)="error=''">Dismiss</button></div>}<form (ngSubmit)="login()"><label>Login ID<input name="loginId" [(ngModel)]="loginId" autocomplete="username" required></label><label>Password<input name="password" [(ngModel)]="password" type="password" autocomplete="current-password" required></label><button class="primary wide" [disabled]="busy">{{busy?'Signing in…':'Sign in'}}</button></form><small>Accounts are provisioned by your administrator.</small></section></main>
+} @else if (awaitingProfile || profileFailed) {
+  <main class="login-page">
+    <section class="login-card glass">
+      @if (awaitingProfile) {
+        <p role="status">Loading your permissions...</p>
+      } @else {
+        <misa-request-state [error]="error" [retryable]="true" (retry)="loadAccountShell()" />
+      }
+      <button type="button" class="quiet" (click)="requestLogout()">Sign out</button>
+    </section>
+  </main>
 } @else {
 <div class="app-shell">
   <aside #sidebar id="workspace-nav" class="sidebar" [class.open]="mobileNavOpen"
@@ -26,37 +37,37 @@
     <div class="nav-groups">
       <nav aria-labelledby="nav-workspace">
         <h2 id="nav-workspace">WORKSPACE</h2>
-        <a href="/company-contexts" [class.misa-permission-hidden]="workspaceAccess.denied('company_context:read')" class="nav-item" [class.active]="activeSection==='contexts'" [attr.aria-current]="activeSection==='contexts' ? 'page' : null" (click)="go($event,'contexts')"><span aria-hidden="true" class="nav-icon"></span> Company Contexts</a>
-        <a href="/chat" [class.misa-permission-hidden]="workspaceAccess.denied('chat:read')" class="nav-item" [class.active]="activeSection==='chat'" [attr.aria-current]="activeSection==='chat' ? 'page' : null" (click)="go($event,'chat')"><span aria-hidden="true" class="nav-icon"></span> AI Chat</a>
+        <a href="/company-contexts" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/company-contexts')" class="nav-item" [class.active]="activeSection==='contexts'" [attr.aria-current]="activeSection==='contexts' ? 'page' : null" (click)="go($event,'contexts')"><span aria-hidden="true" class="nav-icon"></span> Company Contexts</a>
+        <a href="/chat" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/chat')" class="nav-item" [class.active]="activeSection==='chat'" [attr.aria-current]="activeSection==='chat' ? 'page' : null" (click)="go($event,'chat')"><span aria-hidden="true" class="nav-icon"></span> AI Chat</a>
       </nav>
       <nav aria-labelledby="nav-market">
         <h2 id="nav-market">MARKET INTELLIGENCE</h2>
-        <a href="/competitor-discovery" [class.misa-permission-hidden]="workspaceAccess.denied('competitors:discover')" class="nav-item" [class.active]="activeSection==='discovery'" [attr.aria-current]="activeSection==='discovery' ? 'page' : null" (click)="go($event,'discovery')"><span aria-hidden="true" class="nav-icon"></span> Competitor Discovery</a>
-        <a href="/competitors" [class.misa-permission-hidden]="workspaceAccess.denied('competitors:read')" class="nav-item" [class.active]="activeSection==='competitors'" [attr.aria-current]="activeSection==='competitors' ? 'page' : null" (click)="go($event,'competitors')"><span aria-hidden="true" class="nav-icon"></span> Competitor Directory</a>
-        <a href="/research" [class.misa-permission-hidden]="workspaceAccess.denied('research:read')" class="nav-item" [class.active]="activeSection==='research'" [attr.aria-current]="activeSection==='research' ? 'page' : null" (click)="go($event,'research')"><span aria-hidden="true" class="nav-icon"></span> Research Center</a>
-        <a href="/agents" [class.misa-permission-hidden]="workspaceAccess.denied('research:read')" class="nav-item" [class.active]="activeSection==='agents'" [attr.aria-current]="activeSection==='agents' ? 'page' : null" (click)="go($event,'agents')"><span aria-hidden="true" class="nav-icon"></span> Research Agents</a>
+        <a href="/competitor-discovery" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/competitor-discovery')" class="nav-item" [class.active]="activeSection==='discovery'" [attr.aria-current]="activeSection==='discovery' ? 'page' : null" (click)="go($event,'discovery')"><span aria-hidden="true" class="nav-icon"></span> Competitor Discovery</a>
+        <a href="/competitors" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/competitors')" class="nav-item" [class.active]="activeSection==='competitors'" [attr.aria-current]="activeSection==='competitors' ? 'page' : null" (click)="go($event,'competitors')"><span aria-hidden="true" class="nav-icon"></span> Competitor Directory</a>
+        <a href="/research" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/research')" class="nav-item" [class.active]="activeSection==='research'" [attr.aria-current]="activeSection==='research' ? 'page' : null" (click)="go($event,'research')"><span aria-hidden="true" class="nav-icon"></span> Research Center</a>
+        <a href="/agents" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/agents')" class="nav-item" [class.active]="activeSection==='agents'" [attr.aria-current]="activeSection==='agents' ? 'page' : null" (click)="go($event,'agents')"><span aria-hidden="true" class="nav-icon"></span> Research Agents</a>
       </nav>
       <nav aria-labelledby="nav-growth">
         <h2 id="nav-growth">GROWTH & CONTENT</h2>
-        <a href="/geo-locator" [class.misa-permission-hidden]="workspaceAccess.denied('geo:read')" class="nav-item" [class.active]="activeSection==='geo'" [attr.aria-current]="activeSection==='geo' ? 'page' : null" (click)="go($event,'geo')"><span aria-hidden="true" class="nav-icon"></span> Geo Locator</a>
+        <a href="/geo-locator" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/geo-locator')" class="nav-item" [class.active]="activeSection==='geo'" [attr.aria-current]="activeSection==='geo' ? 'page' : null" (click)="go($event,'geo')"><span aria-hidden="true" class="nav-icon"></span> Geo Locator</a>
         @if (opportunitiesVisible) {
           <a href="/opportunity-intelligence" class="nav-item" [class.active]="activeSection==='opportunities'" [attr.aria-current]="activeSection==='opportunities' ? 'page' : null" (click)="go($event,'opportunities')"><span aria-hidden="true" class="nav-icon"></span> Opportunity Intelligence</a>
         }
-        <a href="/post-recommendations" [class.misa-permission-hidden]="workspaceAccess.denied('company_context:read')" class="nav-item" [class.active]="activeSection==='posts'" [attr.aria-current]="activeSection==='posts' ? 'page' : null" (click)="go($event,'posts')"><span aria-hidden="true" class="nav-icon"></span> Post Recommendations</a>
+        <a href="/post-recommendations" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/post-recommendations')" class="nav-item" [class.active]="activeSection==='posts'" [attr.aria-current]="activeSection==='posts' ? 'page' : null" (click)="go($event,'posts')"><span aria-hidden="true" class="nav-icon"></span> Post Recommendations</a>
       </nav>
       <nav aria-labelledby="nav-library">
         <h2 id="nav-library">LIBRARY</h2>
-        <a href="/reports" [class.misa-permission-hidden]="workspaceAccess.denied('reports:read')" class="nav-item" [class.active]="activeSection==='reports'" [attr.aria-current]="activeSection==='reports' ? 'page' : null" (click)="go($event,'reports')"><span aria-hidden="true" class="nav-icon"></span> Reports & Analysis</a>
-        <a href="/files" [class.misa-permission-hidden]="workspaceAccess.denied('files:read')" class="nav-item" [class.active]="activeSection==='files'" [attr.aria-current]="activeSection==='files' ? 'page' : null" (click)="go($event,'files')"><span aria-hidden="true" class="nav-icon"></span> Files & Downloads</a>
+        <a href="/reports" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/reports')" class="nav-item" [class.active]="activeSection==='reports'" [attr.aria-current]="activeSection==='reports' ? 'page' : null" (click)="go($event,'reports')"><span aria-hidden="true" class="nav-icon"></span> Reports & Analysis</a>
+        <a href="/files" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/files')" class="nav-item" [class.active]="activeSection==='files'" [attr.aria-current]="activeSection==='files' ? 'page' : null" (click)="go($event,'files')"><span aria-hidden="true" class="nav-icon"></span> Files & Downloads</a>
       </nav>
-      @if (currentRole === 'SUPER_ADMIN' || currentRole === 'ADMIN') {
+      @if (workspaceAccess.canOpen('/admin')) {
         <nav aria-labelledby="nav-management">
           <h2 id="nav-management">MANAGEMENT</h2>
           <a href="/admin" class="nav-item" [class.active]="activeSection==='admin'" [attr.aria-current]="activeSection==='admin' ? 'page' : null" (click)="go($event,'admin')"><span aria-hidden="true" class="nav-icon"></span> Administration</a>
         </nav>
       }
       <nav class="account-nav" aria-label="Account">
-        <a href="/notifications" [class.misa-permission-hidden]="workspaceAccess.denied('notifications:read')" class="nav-item" [class.active]="activeSection==='notifications'" [attr.aria-current]="activeSection==='notifications' ? 'page' : null" (click)="go($event,'notifications')"><span aria-hidden="true" class="nav-icon"></span> Notifications</a>
+        <a href="/notifications" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/notifications')" class="nav-item" [class.active]="activeSection==='notifications'" [attr.aria-current]="activeSection==='notifications' ? 'page' : null" (click)="go($event,'notifications')"><span aria-hidden="true" class="nav-icon"></span> Notifications</a>
         <a href="/profile" class="nav-item" [class.active]="activeSection==='profile'" [attr.aria-current]="activeSection==='profile' ? 'page' : null" (click)="go($event,'profile')"><span aria-hidden="true" class="nav-icon"></span> My Profile</a>
         <button type="button" class="nav-item" (click)="requestLogout()"><span aria-hidden="true">&#8618;</span> Sign out</button>
       </nav>
@@ -74,7 +85,9 @@
         } @error {
           <span class="jump-status" role="alert">Page search unavailable. Use the sidebar.</span>
         }
+        @if (workspaceAccess.canOpen('/notifications')) {
         <div class="notification-menu"><button class="quiet small" type="button" (click)="accountOpen=false;toggleNotifications()" [attr.aria-expanded]="notificationOpen">Notifications@if(unreadNotifications){ <b>{{unreadNotifications}}</b> }</button>@if(notificationOpen){<section class="notification-popover"><h3>Recent notifications</h3>@for(item of notifications;track item.id){<button class="notification-entry" type="button" (click)="openNotification(item)"><b>{{item.title}}</b><small>{{item.created_at|date:'short'}}</small></button>}@empty{<p>No recent notifications</p>}<button [class.misa-permission-hidden]="workspaceAccess.denied('notifications:read')" class="all-notifications" type="button" (click)="navigateTo('notifications');notificationOpen=false">View all notifications</button></section>}</div>
+        }
         <div class="account-menu" (keydown.escape)="accountOpen=false;accountToggle.focus()"
              (focusout)="closeAccountOnLeave($event)">
           <button #accountToggle class="account-button" type="button" aria-label="Your account"
@@ -93,12 +106,12 @@
       </div></header>
     @if (notice) {<div class="toast success" role="status">{{notice}}</div>} @if(error){<div class="toast danger"><span role="alert">{{error}}</span> <button type="button" class="quiet small" (click)="error=''">Dismiss</button></div>}
     <div class="content">
-      @if (activeSection !== 'contexts' || companyExplorer) {
-        @if (awaitingProfile) {
-          <p role="status">Loading account?</p>
-        } @else {
-          <router-outlet></router-outlet>
-        }
+      @if (workspaceAccess.ready && !workspaceAccess.landing() && activeSection !== 'profile') {
+        <p role="status">No workspace pages are available to this account. Ask an administrator for access.</p>
+      } @else if (workspaceAccess.ready && !currentPageAllowed) {
+        <p role="status">Opening an available page...</p>
+      } @else if (activeSection !== 'contexts' || companyExplorer) {
+        <router-outlet></router-outlet>
       } @else {
       <div class="companies">
       @if (!selected) {
