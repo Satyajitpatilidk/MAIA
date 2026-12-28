@@ -46,7 +46,7 @@
       }
     </nav>
     <label class="section-select">Opportunity section
-      <select [ngModel]="tab" (ngModelChange)="show($event)">
+      <select [ngModel]="tab" #tabPicker (ngModelChange)="show($event, tabPicker)">
         @for (group of visibleGroups; track group.label) {
           <optgroup [label]="group.label">
             @for (item of group.items; track item) { <option [value]="item">{{ item }}</option> }
@@ -1044,11 +1044,11 @@
       }
     } @else if (tab !== 'Explore Leads' && (!data.browser_only || data.leads.length)) {
       <div class="row toolbar lead-filters" role="group" aria-label="Lead filters">
-        <button [class.on]="!filter" [attr.aria-pressed]="!filter" (click)="filter = ''">All sources</button>
+        <button [class.on]="!filter" [attr.aria-pressed]="!filter" (click)="setLeadOrder('filter', '')">All sources</button>
         @for (s of config.sources; track s) {
-          <button [class.on]="filter === s.value" [attr.aria-pressed]="filter === s.value" (click)="filter = s.value">{{ s.value }}</button>
+          <button [class.on]="filter === s.value" [attr.aria-pressed]="filter === s.value" (click)="setLeadOrder('filter', s.value)">{{ s.value }}</button>
         }
-        <select aria-label="Qualification" [(ngModel)]="tier">
+        <select aria-label="Qualification" [ngModel]="tier" (ngModelChange)="setLeadOrder('tier', $event, tierControl)" #tierControl>
           <option>All</option>
           <option>Hot</option>
           <option>Warm</option>
@@ -1058,7 +1058,7 @@
         @if (selectedIds.length) {
           <button (click)="bulk()">Save selected ({{ selectedIds.length }})</button>
         }
-        <select aria-label="Sort leads" (change)="remember()" [(ngModel)]="sort">
+        <select aria-label="Sort leads" [ngModel]="sort" #sortControl (ngModelChange)="setLeadOrder('sort', $event, sortControl)">
           <option>Score</option>
           <option>Newest</option>
         </select>
@@ -1086,7 +1086,7 @@
               <button
                 class="lead"
                 [class.on]="lead.id === l.id" [attr.aria-pressed]="lead.id === l.id"
-                (click)="selected = l.id; mobileDetail = true"
+                (click)="selectLead(l.id)"
               >
                 <span class="row heading"
                   ><b>{{ l.sources.join(' · ') }}</b
@@ -1148,12 +1148,12 @@
               }
               <h3>Lead review</h3>
               <div class="row">
-                <select #stage aria-label="Lead status" [ngModel]="current.status">
+                <select #stage (change)="trackField('stage', stage.value, current.status)" aria-label="Lead status" [ngModel]="current.status">
                   @for (s of statuses; track s) {
                     <option>{{ s }}</option>
                   }
                 </select>
-                <select #feedback aria-label="Relevance" [ngModel]="flow.feedback || ''">
+                <select #feedback (change)="trackField('feedback', feedback.value, flow.feedback || '')" aria-label="Relevance" [ngModel]="flow.feedback || ''">
                   <option value="">Rate relevance</option>
                   <option>Excellent</option>
                   <option>Relevant</option>
@@ -1161,26 +1161,26 @@
                 </select>
               </div>
               <textarea
-                #notes
+                #notes (input)="trackField('notes', notes.value, current.notes || '')"
                 aria-label="Internal notes"
                 placeholder="Internal notes"
-                [value]="current.notes"
+                [value]="current.notes || ''"
                 maxlength="3000"
               ></textarea>
               <div class="row options">
-                <label>Tags<input #tags [value]="flow.tags || ''" maxlength="300" /></label>
-                <label>Follow up<input #follow type="date" [value]="flow.follow_up || ''" /></label>
+                <label>Tags<input #tags (input)="trackField('tags', tags.value, flow.tags || '')" [value]="flow.tags || ''" maxlength="300" /></label>
+                <label>Follow up<input #follow (input)="trackField('follow', follow.value, flow.follow_up || '')" type="date" [value]="flow.follow_up || ''" /></label>
                 <label class="grow"
                   >Dismissal or loss reason<input
-                    #reason
+                    #reason (input)="trackField('reason', reason.value, flow.reason || '')"
                     [value]="flow.reason || ''"
                     maxlength="240"
                 /></label>
               </div>
               <div class="row">
-                <label><input type="checkbox" #monitor [checked]="flow.monitor" /> Monitor</label>
+                <label><input type="checkbox" #monitor (input)="trackField('monitor', monitor.checked, !!flow.monitor)" [checked]="flow.monitor" /> Monitor</label>
                 <label
-                  ><input type="checkbox" #blocked [checked]="flow.blocked" /> Do not contact</label
+                  ><input type="checkbox" #blocked (input)="trackField('blocked', blocked.checked, !!flow.blocked)" [checked]="flow.blocked" /> Do not contact</label
                 >
                 <button
                   class="primary"
@@ -1223,7 +1223,7 @@
                 <h3>Reply assistant</h3>
                 <div class="row">
                   <select
-                    #sender
+                    #sender (change)="trackField('replysender', sender.value, flow.draft?.sender || 'Manual')"
                     aria-label="Official account"
                     [ngModel]="flow.draft?.sender || 'Manual'"
                   >
@@ -1234,7 +1234,7 @@
                       }
                     }
                   </select>
-                  <select #tone aria-label="Tone" [ngModel]="flow.draft?.tone || 'Professional'">
+                  <select #tone (change)="trackField('replytone', tone.value, flow.draft?.tone || 'Professional')" aria-label="Tone" [ngModel]="flow.draft?.tone || 'Professional'">
                     <option>Professional</option>
                     <option>Friendly</option>
                     <option>Concise</option>
@@ -1258,9 +1258,9 @@
                   <textarea
                     #reply
                     aria-label="Reply"
-                    [value]="d.message"
+                    [value]="d.message || ''"
                     maxlength="3000"
-                    (input)="edited = true"
+                    (input)="trackField('reply', reply.value, d.message || ''); edited = true"
                   ></textarea>
                   <div class="row">
                     <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.edit')" (click)="draft(current, 'edit', sender.value, tone.value, reply.value)">
@@ -1270,7 +1270,7 @@
                     ><button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:outreach.discard')" (click)="draft(current, 'discard')">Discard</button>
                   </div>
                   <label
-                    ><input #rules type="checkbox" /> I checked the original thread, community rules
+                    ><input #rules (input)="trackField('replyrules', rules.checked, false)" type="checkbox" /> I checked the original thread, community rules
                     and sender.</label
                   >
                   @if (

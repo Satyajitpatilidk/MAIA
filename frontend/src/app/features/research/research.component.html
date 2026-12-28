@@ -78,7 +78,7 @@
         </label>
         <label class="field-label">
           Company Context
-          <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="selectedSourceIds.clear(); resetReddit()">
+          <select class="misa-select" [ngModel]="companyContextId" #companyPicker (ngModelChange)="switchCompany($event, companyPicker)">
             <option value="">No Company Context</option>
             @for (context of options.company_contexts; track context.id) {
               <option [value]="context.id">{{ context.name }}</option>

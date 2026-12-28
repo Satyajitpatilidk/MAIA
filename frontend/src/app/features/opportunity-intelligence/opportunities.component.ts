@@ -1,3 +1,4 @@
+import { editor, watchEdits, snapshot } from '../../core/unsaved';
 import { AccountStorage } from '../../core/account-storage';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -205,6 +206,49 @@ export function googleRedditSearch(
   styleUrl: './opportunities.component.scss',
 })
 export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
+  private revision = 0;
+  private leadChanges = new Set<string>();
+  private readonly reviewEdits = editor('lead notes or replies', () =>
+    this.leadChanges.size && [this.company, this.selected, this.revision]);
+  private configBase = '';
+  private readonly settingsEdits = editor('discovery settings', () =>
+    this.configBase && this.data?.config && snapshot(this.config) !== this.configBase && this.config);
+  private readonly campaignEdits = watchEdits('the campaign', () => this.campaign);
+  private readonly searchEdits = watchEdits('the search brief', () =>
+    [this.community,this.phrase,this.linkInput,this.source,this.group,this.query]);
+  trackField(field: string, value: unknown, original: unknown) {
+    ++this.revision;
+    if (value === original) this.leadChanges.delete(field);
+    else this.leadChanges.add(field);
+  }
+  private reviewSaved(reply: boolean) {
+    for (const field of this.leadChanges)
+      if (field.startsWith('reply') === reply) this.leadChanges.delete(field);
+  }
+  private leaveReview(action: () => void) {
+    const proceed = () => { this.leadChanges.clear(); action(); this.cd.markForCheck(); };
+    if (!this.reviewEdits.intercept(proceed)) proceed();
+  }
+  selectLead(id: string) {
+    if (this.active?.id === id) { this.mobileDetail = true; return; }
+    this.leaveReview(() => { this.selected = id; this.mobileDetail = true; });
+  }
+  setLeadOrder(key: 'filter' | 'tier' | 'sort', value: string, control?: HTMLSelectElement) {
+    const current = this.active?.id;
+    const previous = this[key];
+    const apply = () => {
+      this[key] = value;
+      if (control) control.value = value;
+      if (key === 'sort') this.remember();
+    };
+    // A reorder can retain the exact same live editor. Keep tracking it.
+    this[key] = value;
+    const keepsLead = this.active?.id === current;
+    this[key] = previous;
+    if (keepsLead) return apply();
+    if (control) control.value = previous;
+    this.leaveReview(apply);
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private storage = inject(AccountStorage);
   private api = inject(ApiService);
@@ -650,6 +694,10 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.mobileDetail = false;
     this.selectedIds = [];
     this.company = id;
+    this.configBase = '';
+    this.leadChanges.clear();
+    this.searchEdits.saved();
+    this.campaignEdits.saved();
     this.data = undefined;
     this.source = '';
     this.query = '';
@@ -660,6 +708,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.clearPreviews();
     this.community = this.phrase = this.linkInput = '';
     this.data = await firstValueFrom(this.api.request<Workspace>('GET', this.path));
+    this.configBase = snapshot(this.config);
     this.tab = this.data.browser_only ? 'Explore Leads' : 'Lead Inbox';
     this.setup = !this.data.browser_only && !this.config.sources.length;
     this.sort = this.storage.read('oi-sort-' + id, true) || 'Score';
@@ -669,9 +718,9 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
   private readonly recommendations = viewChild(PostRecommendationsComponent);
 
   async change(id: string, control?: HTMLSelectElement) {
-    const prompt = id !== this.company && this.recommendations()?.confirmCompanySwitch(() => [
+    const prompt = (id !== this.company && this.recommendations()?.confirmCompanySwitch(() => [
       this.company, this.companies.find(c => c.id === id), this.tab, this.selected, this.busy,
-    ]);
+    ])) || this.reviewEdits.subtree(() => [this.company, this.tab, this.selected, this.busy]);
     if (prompt) {
       if (control) control.value = this.company;
       if (!await prompt) return;
@@ -679,9 +728,16 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     }
     this.work('Opening company', () => this.load(id));
   }
-  show(tab: string) {
-    if (this.recommendations()?.edits.within(() => this.setTab(tab))) return;
-    this.setTab(tab);
+  show(tab: string, control?: HTMLSelectElement) {
+    if (tab === this.tab) return;
+    if (control) control.value = this.tab;
+    const apply = () => {
+      if (control) control.value = tab;
+      this.setTab(tab);
+      this.cd.markForCheck();
+    };
+    if (this.recommendations()?.edits.within(apply)) return;
+    this.leaveReview(apply);
   }
   private setTab(tab: string) {
     if (tab === 'Explore Leads' && this.tab === tab) return;
@@ -701,9 +757,11 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     this.storage.write('oi-sort-' + this.company, this.sort, true);
   }
   openLead(l: Lead) {
-    this.show(l.status === 'New' ? 'Lead Inbox' : 'Saved Leads');
-    this.selected = l.id;
-    this.mobileDetail = true;
+    this.leaveReview(() => {
+      this.setTab(l.status === 'New' ? 'Lead Inbox' : 'Saved Leads');
+      this.selected = l.id;
+      this.mobileDetail = true;
+    });
   }
   copy(text: string) {
     this.work('Copying', async () => {
@@ -791,9 +849,11 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
   async persist() {
     if (this.stale)
       throw new Error('Review the updated company context and acknowledge it before saving.');
-    this.data.config = await firstValueFrom(
-      this.api.request<Config>('PUT', this.path, this.config),
-    );
+    const sent = snapshot(this.config);
+    const saved = await firstValueFrom(this.api.request<Config>('PUT', this.path, this.config));
+    this.configBase = snapshot(saved);
+    if (snapshot(this.config) === sent) this.data.config = saved;
+    else this.config.revision = saved.revision;
   }
   save() {
     this.work('Saving', async () => {
@@ -884,6 +944,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
       );
       this.data.campaigns = [c, ...this.data.campaigns.filter((row) => row.id !== c.id)];
       this.campaign = this.freshCampaign();
+      this.campaignEdits.saved();
       this.notice = 'Campaign saved.';
     });
   }
@@ -911,7 +972,9 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
   }
   review(l: Lead, status: string, notes: string, extra: Record<string, unknown> = {}) {
     this.work('Saving review', async () => {
+      const revision = this.revision;
       await this.update(l, status, notes, extra);
+      if (revision === this.revision) this.reviewSaved(false);
       this.notice = 'Review saved.';
     });
   }
@@ -934,6 +997,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
     rules = false,
   ) {
     this.work('Updating outreach', async () => {
+      const revision = this.revision;
       const row = await firstValueFrom(
         this.api.request('POST', this.path + '/leads/' + l.id + '/outreach', {
           action,
@@ -945,6 +1009,7 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
         }),
       );
       Object.assign(l, row);
+      if (revision === this.revision) this.reviewSaved(true);
       this.notice = action === 'publish' ? 'Response published.' : 'Outreach updated.';
     });
   }

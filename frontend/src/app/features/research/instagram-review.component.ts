@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
@@ -46,6 +47,9 @@ export interface InstagramReviewSnapshot {
   styleUrl: './instagram-review.component.scss',
 })
 export class InstagramReviewComponent implements OnChanges {
+  private submitted = false;
+  private readonly edits = editor('Instagram review', () => !this.submitted &&
+    (this.objective || this.chosen.size) && [this.objective,this.chosen]);
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   @Input({ required: true }) collectionId!: string;
   @Input({ required: true }) iterationId!: string;
@@ -64,6 +68,7 @@ export class InstagramReviewComponent implements OnChanges {
   readonly overrides = new Map<string, string>();
 
   ngOnChanges(): void {
+    this.submitted = false;
     const key = this.collectionId + ':' + this.iterationId;
     if (key === this.collectionKey) return;
     this.collectionKey = key;
@@ -118,6 +123,7 @@ export class InstagramReviewComponent implements OnChanges {
       next: job => {
         if (collectionKey !== this.collectionKey) return;
         this.busy = false;
+        this.submitted = true;
         void this.router.navigate(['/research', job.id]);
         this.cdr.detectChanges();
       },

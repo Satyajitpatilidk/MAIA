@@ -1,3 +1,4 @@
+import { editor, watchEdits } from '../../core/unsaved';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
@@ -29,6 +30,30 @@ import { PostAnalysisReport, PostAnalysisReportComponent } from './post-analysis
   styleUrls: ['./research.component.scss', './research-workflow.scss'],
 })
 export class ResearchComponent implements OnInit, OnDestroy {
+  private readonly brief = watchEdits('the research brief', () => [
+    this.objective,this.instagramUsername,this.companyContextId,this.selectedCompetitorIds,
+    this.selectedFocus,this.geographicTier,this.country,this.state,this.city,this.constraintsText,this.requireApproval,
+  ]);
+  private submittedBrief = false;
+  private readonly scopeEdits = editor('company sources and Reddit research', () =>
+    !this.submittedBrief && (this.redditProvider || this.redditQuery || this.subreddit || this.redditOnly || this.selectedSourceIds.size)
+      ? [this.companyContextId,this.redditProvider,this.redditQuery,this.subreddit,this.redditOnly,this.selectedSourceIds] : false);
+  private readonly reviews = editor('finding reviews', () =>
+    (this.bulkNote || this.conflictNote || this.selectedFindingIds.size) &&
+      [this.selectedIterationId,this.bulkNote,this.conflictNote,this.selectedFindingIds]);
+
+  switchCompany(next: string, control: HTMLSelectElement) {
+    if (this.companyContextId === next) return;
+    control.value = this.companyContextId;
+    const change = () => {
+      this.companyContextId = next;
+      control.value = next;
+      this.selectedSourceIds.clear();
+      this.resetReddit();
+      this.cdr.markForCheck();
+    };
+    if (!this.scopeEdits.intercept(change)) change();
+  }
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
@@ -144,6 +169,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
       return;
     }
     this.error = '';
+    this.brief.begin();
     this.objective = template.objective;
     this.selectedFocus = new Set(focus);
   }
@@ -316,6 +342,7 @@ export class ResearchComponent implements OnInit, OnDestroy {
       next: () => {
         this.bulkApplying = false;
         this.bulkPreview = null;
+        this.bulkNote = '';
         this.selectedFindingIds.clear();
         this.loadFindings();
         if (this.findingDetail) this.openFinding(this.findingDetail.id);
@@ -601,6 +628,8 @@ export class ResearchComponent implements OnInit, OnDestroy {
     this.api.createResearchJob(payload).subscribe({
       next: (job) => {
         this.submitting = false;
+        this.brief.saved();
+        this.submittedBrief = true;
         this.resetReddit();
         this.job = job;
         this.jobs = [job, ...this.jobs.filter((item) => item.id !== job.id)];
@@ -680,6 +709,11 @@ export class ResearchComponent implements OnInit, OnDestroy {
 
   selectIteration(iterationId: string): void {
     if (!this.job || !iterationId || iterationId === this.selectedIterationId) return;
+    if (!this.reviews.within(() => this.changeIteration(iterationId))) this.changeIteration(iterationId);
+  }
+  private changeIteration(iterationId: string) {
+    this.bulkNote = this.conflictNote = '';
+    this.selectedFindingIds.clear();
     this.selectedIterationId = iterationId;
     this.api.getResearchIteration(this.job.id, iterationId).subscribe({
       next: (detail) => {
