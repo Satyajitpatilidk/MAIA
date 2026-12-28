@@ -27,6 +27,25 @@ import { PaginationComponent, PageRequest } from '../../shared/pagination/pagina
   styleUrl: './security.component.scss',
 })
 export class SecurityComponent implements OnChanges, OnDestroy {
+  private readonly verificationEdits = editor('verification', () => !!this.verification);
+  private readonly accountEdits = editor('account details', () => {
+    const draft = this.draft;
+    if (this.panel === 'create' && (draft.username || draft.login_id || draft.user_role !== 'USER' || draft.hours !== 24)) return draft;
+    if (this.panel === 'confirm' && (this.reason || draft.hours !== 24)) return [this.action, this.reason, draft.hours];
+    return !!(this.change.password || this.change.current_password || this.change.confirmation ||
+      (this.issued && this.saved && this.opening));
+  });
+  dismissVerification() {
+    if (!this.verificationEdits.intercept(() => this.cancelVerification())) this.cancelVerification();
+  }
+  dismiss() {
+    if (this.pending) return this.dismissVerification();
+    const close = () => {
+      this.draft = { username: '', login_id: '', user_role: 'USER', hours: 24 };
+      void this.close();
+    };
+    if (!this.accountEdits.intercept(close)) close();
+  }
   private readonly issuedEdits = editor('Close without saving? You will need to reissue the credentials.',
     () => this.issued && !this.saved && [this.issued.id, this.panel, this.busy]);
   private readonly requestConfirmation = injectConfirmation();
@@ -423,6 +442,7 @@ export class SecurityComponent implements OnChanges, OnDestroy {
     );
   }
   signOut() {
+    this.cleanup();
     this.storage.signOut();
     sessionStorage.removeItem('misa_token');
     location.assign(location.origin);

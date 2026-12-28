@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
@@ -56,6 +57,9 @@ interface Inventory {
   styleUrl: './keys.component.scss',
 })
 export class KeysComponent implements OnInit {
+  private readonly changes = watchEdits('the key settings', () =>
+    [this.action,this.source,this.account,this.connection,!!this.target,!!this.secret,!!this.password], 'dialog input,dialog select');
+  dismiss() { this.changes.leave(() => this.close()); }
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
   @ViewChild('panel') panel!: ElementRef<HTMLDialogElement>;
@@ -129,9 +133,11 @@ export class KeysComponent implements OnInit {
     this.connection = this.data?.accounts[0]?.id || '';
     this.reauth = false;
     this.cdr.detectChanges();
+    this.changes.saved();
     this.panel.nativeElement.showModal();
   }
   close() {
+    this.changes.saved();
     this.secret = this.password = this.error = '';
     this.selected = undefined;
     this.panel.nativeElement.close();

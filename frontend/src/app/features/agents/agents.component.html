@@ -38,7 +38,7 @@
           type="button"
           class="agent-select" [attr.aria-pressed]="selectedAgentName === agent.name"
           [disabled]="!agent.available || !agent.independent_run_supported"
-          (click)="selectAgent(agent.name)"
+          (click)="switchAgent(agent.name)"
         >
           {{ !agent.available ? 'Unavailable' : agent.independent_run_supported ? (selectedAgentName === agent.name ? 'Selected' : 'Use this agent') : 'Workflow only' }}
         </button>
@@ -119,7 +119,7 @@
         } @else {
           <label class="agent-field">
             Company Context
-            <select [(ngModel)]="companyContextId" (ngModelChange)="changeCompanyContext()">
+            <select #companyPicker [ngModel]="companyContextId" (ngModelChange)="switchCompany($event, companyPicker)">
               <option value="">No Company Context</option>
               @for (context of options.company_contexts; track context.id) {
                 <option [value]="context.id">{{ context.name }}</option>

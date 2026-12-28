@@ -1,3 +1,4 @@
+import { watchEdits, editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { CommonModule } from '@angular/common';
@@ -94,6 +95,11 @@ interface Change {
   styleUrl: './policy.component.scss',
 })
 export class PolicyComponent implements OnInit {
+  private readonly accessEdits = watchEdits('the access grant', () =>
+    [this.recipient,this.owner,this.scope,this.recordId,this.hours]);
+  private readonly decisionEdits = editor('the policy review', () =>
+    this.pending && (this.reason || this.password) && [this.pending.url,!!this.reason,!!this.password]);
+  dismiss() { if (!this.decisionEdits.intercept(() => this.close())) this.close(); }
   @Input() queue = false;
   @Input() canStop = false;
   @ViewChild('confirmation') dialog!: ElementRef<HTMLDialogElement>;
@@ -659,6 +665,7 @@ export class PolicyComponent implements OnInit {
           p.reason ? { ...p.body, reason: this.reason.trim() } : undefined,
         ),
       );
+      if (p.url === '/admin/access-grants') this.accessEdits.saved();
       this.close();
       this.notice = 'Change saved.';
       await this.load();

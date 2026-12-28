@@ -115,7 +115,7 @@
           <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-quiet" type="button" (click)="startEditInfo()">Edit details</button>
         } @else {
           <div class="btn-row">
-            <button class="misa-quiet" type="button" (click)="cancelEditInfo()">Cancel</button>
+            <button class="misa-quiet" type="button" (click)="dismissInfo()">Cancel</button>
             <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" class="misa-primary" type="button" [disabled]="saving" (click)="saveInfo()">
               {{ saving ? 'Saving…' : 'Save changes' }}
             </button>
@@ -411,8 +411,8 @@
 }
 
 @if (offeringModalOpen) {
-  <div class="misa-modal-backdrop" (click)="offeringModalOpen = false">
-    <section aria-labelledby="competitor-profile-offeringModalOpen-title" misaDialog (dismissDialog)="offeringModalOpen=false" class="misa-dialog" (click)="$event.stopPropagation()">
+  <div class="misa-modal-backdrop" (click)="dismissOffering()">
+    <section aria-labelledby="competitor-profile-offeringModalOpen-title" misaDialog (dismissDialog)="dismissOffering()" class="misa-dialog" (click)="$event.stopPropagation()">
       <p class="misa-eyebrow">{{ editingOfferingId ? 'EDIT OFFERING' : 'ADD OFFERING' }}</p>
       <h2 id="competitor-profile-offeringModalOpen-title">{{ offeringForm.offering_type === 'PRODUCT' ? 'Competitor Product' : 'Competitor Service' }}</h2>
       <form class="offering-form" (ngSubmit)="saveOffering()">
@@ -432,7 +432,7 @@
           <textarea class="misa-textarea" name="description" rows="3" [(ngModel)]="offeringForm.description"></textarea>
         </label>
         <div class="btn-row end">
-          <button class="misa-quiet" type="button" (click)="offeringModalOpen = false">Cancel</button>
+          <button class="misa-quiet" type="button" (click)="dismissOffering()">Cancel</button>
           <button class="misa-primary" type="submit" [disabled]="saving">Save</button>
         </div>
       </form>

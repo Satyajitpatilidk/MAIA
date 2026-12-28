@@ -46,21 +46,21 @@
           <p class="misa-eyebrow">YOUR WORKSPACE</p>
           <h2>Conversations</h2>
         </div>
-        <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">
+        <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary misa-small" type="button" [disabled]="creating || streaming" (click)="chooseThread()">
           {{ creating ? 'Creating…' : '+ New' }}
         </button>
       </div>
       @if (!loading && !loadFailed && !conversations.length) {
         <div class="empty-history">
           <p>No conversations yet.</p>
-          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">Start a chat</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" type="button" class="misa-quiet misa-small" [disabled]="creating || streaming" (click)="chooseThread()">Start a chat</button>
         </div>
       } @else {
         <nav class="conversation-list">
           @for (conversation of conversations; track conversation.id) {
             <button type="button" class="conversation-item" [class.selected]="conversation.id === selectedConversationId" [attr.aria-pressed]="conversation.id === selectedConversationId"
               [disabled]="streaming && conversation.id !== selectedConversationId"
-              (click)="selectConversation(conversation.id);historyOpen=false">
+              (click)="chooseThread(conversation.id)">
               <strong>{{ conversation.title }}</strong>
               <span>{{ conversation.updated_at | date: 'short' }}</span>
               @if (conversation.last_message) {
@@ -79,7 +79,7 @@
           <div class="welcome-icon">✦</div>
           <h2>Start a new conversation</h2>
           <p class="misa-muted">Choose a company for a focused chat, or start without one.</p>
-          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary" type="button" [disabled]="creating || streaming" (click)="createConversation();historyOpen=false">New conversation</button>
+          <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:create')" class="misa-primary" type="button" [disabled]="creating || streaming" (click)="chooseThread()">New conversation</button>
         </div>
       } @else {
         <header class="conversation-toolbar">
@@ -88,7 +88,7 @@
               <input class="misa-input rename-input" [(ngModel)]="renameDraft" maxlength="240" aria-label="Conversation title"
                 (keydown.enter)="saveRename()" />
               <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:conversation.rename')" type="button" class="misa-quiet misa-small" (click)="saveRename()">Save</button>
-              <button type="button" class="misa-quiet misa-small" (click)="renaming = false">Cancel</button>
+              <button type="button" class="misa-quiet misa-small" (click)="cancelRename()">Cancel</button>
             } @else {
               <h2>{{ currentConversation?.title || 'Conversation' }}</h2>
               <button [class.misa-permission-hidden]="workspaceAccess.denied('chat:conversation.rename')" type="button" class="misa-quiet misa-small" [disabled]="streaming" (click)="beginRename()" aria-label="Rename conversation">Rename</button>

@@ -39,6 +39,11 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
   private sourceEdits = watchEdits('source materials', () => [this.paste,this.region,this.keep,this.chosen]);
   private briefEdits = watchEdits('the idea brief', () => [this.topic,this.format,this.platform,this.stage,
     this.count,this.objective,this.customObjective,this.usePerformance,this.support]);
+  private completedFormats: Record<string,string> = {};
+  private readonly formatEdits = editor('idea conversions', () => {
+    const changes = Object.keys(this.targets).filter(id => (this.targets[id] || '') !== (this.completedFormats[id] || ''));
+    return changes.length && changes.map(id => [id,this.targets[id]]);
+  });
   private posts = viewChild(OurPostsComponent);
   changeTab(tab: string) {
     if (tab === this.tab) return;
@@ -464,6 +469,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
     this.jobs = [];
     this.sets = [];
     this.comparing = undefined;
+    this.completedFormats = {};
     this.targets = {};
     this.stage = 'concept';
     this.format = 'static';
@@ -789,6 +795,7 @@ export class BrandStudioComponent implements OnChanges, OnDestroy {
 
         this.comparing = undefined;
         if (!body.parent_id) this.briefEdits.saved();
+        if (body.action === 'convert') this.completedFormats[body.parent_id] = body.format;
         if (run?.idea_set_id) {
           this.sets = [run, ...this.sets.filter((old) => old.idea_set_id !== run.idea_set_id)];
         } else {

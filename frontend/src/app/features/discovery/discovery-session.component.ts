@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -18,6 +19,14 @@ import { ApiService } from '../../core/api.service';
   styleUrl: './discovery-session.component.scss',
 })
 export class DiscoverySessionComponent implements OnInit {
+  private singleEdits = editor('the candidate decision', () =>
+    this.singleTarget && this.singleNote && [this.singleTarget.id,this.singleDecision,this.singleNote]);
+  private bulkEdits = editor('the bulk decision', () =>
+    this.bulkModalOpen && this.bulkNote && [this.bulkMode,this.bulkNote]);
+  private selectionEdits = editor('the candidate selection', () =>
+    this.selectedCandidateIds.size && this.selectedCandidateIds);
+  dismissSingle() { if (!this.singleEdits.intercept(() => this.singleTarget = null)) this.singleTarget = null; }
+  dismissBulk() { if (!this.bulkEdits.intercept(() => this.bulkModalOpen = false)) this.bulkModalOpen = false; }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);

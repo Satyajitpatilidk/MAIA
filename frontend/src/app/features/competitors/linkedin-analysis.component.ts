@@ -1,3 +1,4 @@
+import { editor, watchEdits } from '../../core/unsaved';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
 import { WorkspaceAccess } from '../../core/workspace-access';
@@ -52,6 +53,14 @@ Keep observations separate from interpretation. Do not claim that the post perfo
   styleUrl: './linkedin-analysis.component.scss',
 })
 export class LinkedInAnalysisComponent implements OnInit, OnDestroy {
+  private readonly linkEdits = editor('the LinkedIn URL', () =>
+    this.editingLink && this.profileUrl !== this.linkDraft && [this.competitorId,this.linkDraft]);
+  private readonly analysisEdits = watchEdits('the analysis request', () =>
+    [this.prompt,this.screenshots.map(s => s.file)], '#prompt-template,#analysis-prompt,input[type=file]');
+  cancelLink() {
+    const close = () => { this.editingLink = false; this.linkError = ''; this.cdr.markForCheck(); };
+    if (!this.linkEdits.intercept(close)) close();
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(ApiService);
@@ -178,6 +187,7 @@ Treat multiple screenshots as one post. Describe the visual hierarchy, format, i
   }
 
   removeScreenshot(index: number): void {
+    this.analysisEdits.begin();
     const [removed] = this.screenshots.splice(index, 1);
     if (removed) URL.revokeObjectURL(removed.preview);
   }
@@ -229,6 +239,7 @@ Treat multiple screenshots as one post. Describe the visual hierarchy, format, i
     };
     this.api.createLinkedInAnalysis(this.competitorId, payload).subscribe({
       next: (analysis) => {
+        this.analysisEdits.saved();
         this.currentAnalysis = analysis;
         this.analyses = [analysis, ...this.analyses];
         this.submitting = false;
@@ -251,6 +262,7 @@ Treat multiple screenshots as one post. Describe the visual hierarchy, format, i
   }
 
   private addScreenshots(files: File[]): void {
+    this.analysisEdits.begin();
     this.error = '';
     const allowed = files.filter((file) => ['image/png', 'image/jpeg', 'image/webp'].includes(file.type));
     if (allowed.length !== files.length) this.error = 'Use PNG, JPEG, or WebP screenshots.';

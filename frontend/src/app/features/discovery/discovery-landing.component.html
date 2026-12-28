@@ -77,7 +77,7 @@
             type="button"
             class="misa-quiet misa-small"
             [class.active-mode]="entryMode === 'context'" [attr.aria-pressed]="entryMode === 'context'"
-            (click)="onEntryModeChange('context')"
+            (click)="switchEntry('context')"
           >
             A. Saved Company Context
           </button>
@@ -85,7 +85,7 @@
             type="button"
             class="misa-quiet misa-small"
             [class.active-mode]="entryMode === 'independent'" [attr.aria-pressed]="entryMode === 'independent'"
-            (click)="onEntryModeChange('independent')"
+            (click)="switchEntry('independent')"
           >
             B. Independent Company Entry
           </button>
@@ -94,7 +94,7 @@
         @if (entryMode === 'context') {
           <label class="field-label">
             Select Company Context *
-            <select class="misa-select" [(ngModel)]="companyContextId" (ngModelChange)="onContextChange()">
+            <select class="misa-select" #companyPicker [ngModel]="companyContextId" (ngModelChange)="switchCompany($event, companyPicker)">
               <option value="">Choose a saved Company Context</option>
               @for (ctx of contexts; track ctx.id) {
                 <option [value]="ctx.id">{{ ctx.name }} ({{ ctx.industry || 'No industry' }})</option>
@@ -116,7 +116,7 @@
                     <p class="misa-muted">Choose one or more products to find product-specific competitors.</p>
                   </div>
                   <div class="mini-actions">
-                    <button type="button" class="misa-quiet misa-small" (click)="selectAllProducts()">Select all</button>
+                    <button type="button" class="misa-quiet misa-small" (click)="selectAllProducts(true)">Select all</button>
                     <button type="button" class="misa-quiet misa-small" (click)="clearProducts()">Clear</button>
                   </div>
                 </div>

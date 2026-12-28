@@ -155,7 +155,7 @@
     </details>
   }
 </section>
-<dialog #panel aria-labelledby="key-action" (cancel)="$event.preventDefault(); !busy && close()">
+<dialog #panel aria-labelledby="key-action" (cancel)="$event.preventDefault(); !busy && dismiss()">
   @if (selected; as r) {
     <form (ngSubmit)="submit()" #form="ngForm">
       <h3 id="key-action">{{ labels[action] }} ? {{ names[r.key] }}</h3>
@@ -256,7 +256,7 @@
         <p role="alert">{{ error }}</p>
       }
       <footer>
-        <button type="button" (click)="close()" [disabled]="busy">Close</button>
+        <button type="button" (click)="dismiss()" [disabled]="busy">Close</button>
         <button class="primary" [disabled]="busy || form.invalid" type="submit">
           {{ reauth ? 'Confirm identity' : labels[action] }}
         </button>

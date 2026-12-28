@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -19,6 +20,25 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
   styleUrl: './discovery-landing.component.scss',
 })
 export class DiscoveryLandingComponent implements OnInit {
+  private readonly brief = watchEdits('the discovery brief', () => [
+    this.seedCompanyName,this.seedWebsite,this.industry,this.description,this.city,this.state,this.country,
+    this.resultLimit,this.useGemini,this.exaQueryTemplate,this.geminiPromptTemplate,this.tiers,this.sourceCategories,
+    this.selectedTargetIds,this.selectedFocus,this.customUrlInput,this.customApprovedUrls,this.instagramHandleInput,this.instagramHandles,
+  ]);
+  private readonly sources = watchEdits('discovery sources', () => [
+    this.selectedProductIds,this.selectedWebsiteSourceIds,this.selectedDocumentIds,
+  ], 'input[type=checkbox]');
+  switchEntry(mode: 'independent' | 'context') {
+    if (mode !== this.entryMode) this.sources.leave(() => this.onEntryModeChange(mode));
+  }
+  switchCompany(id: string, picker: HTMLSelectElement) {
+    picker.value = this.companyContextId;
+    this.sources.leave(() => {
+      picker.value = this.companyContextId = id;
+      this.onContextChange();
+      this.cdr.markForCheck();
+    });
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
@@ -189,18 +209,22 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   selectAllApprovedCompetitors(): void {
+    this.brief.begin();
     this.selectedTargetIds = new Set((this.availableSources.approved_competitors || []).map((c: any) => c.id));
   }
 
   clearApprovedCompetitors(): void {
+    this.brief.begin();
     this.selectedTargetIds.clear();
   }
 
-  selectAllProducts(): void {
+  selectAllProducts(manual = false): void {
+    if (manual) this.sources.begin();
     this.selectedProductIds = new Set((this.availableSources.products || []).map((product: any) => product.id));
   }
 
   clearProducts(): void {
+    this.sources.begin();
     this.selectedProductIds.clear();
   }
 
@@ -262,10 +286,12 @@ export class DiscoveryLandingComponent implements OnInit {
   }
 
   selectAllFocus(): void {
+    this.brief.begin();
     this.selectedFocus = new Set(this.focusOptions.map((item) => item.key));
   }
 
   clearFocus(): void {
+    this.brief.begin();
     this.selectedFocus.clear();
   }
 
@@ -345,6 +371,8 @@ export class DiscoveryLandingComponent implements OnInit {
     this.api.createDiscoverySession(payload).subscribe({
       next: (session) => {
         this.submitting = false;
+        this.brief.saved();
+        this.sources.saved();
         this.router.navigate(['/competitor-discovery', session.id]);
       },
       error: (err) => {

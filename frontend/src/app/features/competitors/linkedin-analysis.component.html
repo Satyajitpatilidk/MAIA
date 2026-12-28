@@ -43,7 +43,7 @@
           <input id="company-url" type="url" class="control" placeholder="https://www.linkedin.com/company/example/" [(ngModel)]="linkDraft"/>
           <div class="link-actions">
             <button [class.misa-permission-hidden]="workspaceAccess.denied('competitors:profile.edit')" type="button" [disabled]="savingLink || !linkDraft.trim()" (click)="saveProfileLink()">Save link</button>
-            <button type="button" [disabled]="savingLink" (click)="editingLink=false;linkError=''">Cancel</button>
+            <button type="button" [disabled]="savingLink" (click)="cancelLink()">Cancel</button>
           </div>
         </div>
       }

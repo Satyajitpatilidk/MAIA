@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -20,6 +21,24 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
   styleUrl: './agents.component.scss',
 })
 export class AgentsComponent implements OnInit {
+  private readonly brief = watchEdits('the agent brief', () => [
+    this.objective,this.companyName,this.companyWebsite,this.companyProductsText,this.city,this.country,this.state,
+    this.geographicTier,this.selectedCompetitorIds,this.instagramAccountMode,
+  ]);
+  private readonly handleEdits = watchEdits('the Instagram username', () => this.instagramUsername);
+  private readonly focusEdits = watchEdits('the agent focus', () => this.selectedFocus, 'input[type=checkbox]');
+  private readonly sources = watchEdits('agent sources', () => this.selectedSourceIds, 'input[type=checkbox]');
+  switchAgent(name: string) {
+    if (name !== this.selectedAgentName) this.focusEdits.leave(() => this.selectAgent(name));
+  }
+  switchCompany(id: string, picker: HTMLSelectElement) {
+    picker.value = this.companyContextId;
+    this.sources.leave(() => {
+      picker.value = this.companyContextId = id;
+      this.changeCompanyContext();
+      this.cdr.markForCheck();
+    });
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -243,6 +262,7 @@ export class AgentsComponent implements OnInit {
         this.instagramUsername = competitor?.profile?.instagram_username || username;
         this.instagramSuggestions = [];
         this.instagramManualEntry = false;
+        this.handleEdits.saved();
         this.instagramAccountNotice = notice;
         this.instagramAccountSaving = false;
         this.cdr.detectChanges();
@@ -305,6 +325,10 @@ export class AgentsComponent implements OnInit {
     }).subscribe({
       next: (job) => {
         this.submitting = false;
+        this.handleEdits.saved();
+        this.brief.saved();
+        this.focusEdits.saved();
+        this.sources.saved();
         this.router.navigate(['/research', job.id]);
         this.cdr.detectChanges();
       },

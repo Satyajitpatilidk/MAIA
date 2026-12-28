@@ -543,10 +543,10 @@
     <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
   </p>
 </footer>
-<dialog #panel aria-labelledby="geo-title">
+<dialog #panel aria-labelledby="geo-title" (cancel)="$event.preventDefault(); dismissCorrection()">
   <div class="row between">
     <h2 id="geo-title">{{ draft ? 'Confirm or correct location' : 'Location details' }}</h2>
-    <button (click)="panel.close()">Close</button>
+    <button (click)="dismissCorrection()">Close</button>
   </div>
   @if (error) {
     <p role="alert" class="error">{{ error }}</p>

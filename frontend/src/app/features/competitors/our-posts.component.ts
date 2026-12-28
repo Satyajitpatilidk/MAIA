@@ -77,8 +77,11 @@ class PostPreview implements OnDestroy {
 })
 export class OurPostsComponent implements OnChanges, OnDestroy {
   readonly edits = watchEdits('this post', () => this.panel === 'Edit' ?
-    [this.form, this.alt, this.transcript] : this.panel === 'Snapshot' ? this.snap :
+    this.form : this.panel === 'Detail' ? [this.alt,this.transcript] :
+    this.panel === 'Snapshot' ? this.snap :
     this.panel === 'Import' ? [this.mapping,this.zone,this.file,this.preview?.rows?.map((r:any) => r.checked)] : null);
+  editCurrent() { this.edits.leave(() => this.edit(this.current)); }
+  measureCurrent(s?: any) { this.edits.leave(() => this.observation(this.current,s)); }
   backToLibrary() {
     this.edits.leave(() => { this.start(''); this.clearLink.emit(); });
   }
@@ -403,6 +406,9 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
     });
   }
   archive(p: any) {
+    this.edits.leave(() => this.applyArchive(p));
+  }
+  private applyArchive(p: any) {
     this.run(async () => {
       await this.call('/' + p.id + '/archive?archived=' + !p.archived, {});
       this.start('');
@@ -449,6 +455,7 @@ export class OurPostsComponent implements OnChanges, OnDestroy {
       } else {
         await this.call('/' + this.current.id + '/media', data);
         await this.load();
+        this.edits.saved();
         this.message = 'Media saved.';
       }
     });

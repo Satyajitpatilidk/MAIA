@@ -206,6 +206,8 @@ export function googleRedditSearch(
   styleUrl: './opportunities.component.scss',
 })
 export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
+  private readonly selectionEdits = editor('selected leads', () =>
+    this.selectedIds.length && [this.company,this.selectedIds]);
   private revision = 0;
   private leadChanges = new Set<string>();
   private readonly reviewEdits = editor('lead notes or replies', () =>
@@ -737,6 +739,10 @@ export class OpportunitiesComponent implements OnInit, OnDestroy, DoCheck {
       this.cd.markForCheck();
     };
     if (this.recommendations()?.edits.within(apply)) return;
+    if (this.selectedIds.length && this.selectionEdits.within(() => {
+      this.leadChanges.clear();
+      apply();
+    })) return;
     this.leaveReview(apply);
   }
   private setTab(tab: string) {

@@ -266,14 +266,14 @@
 }
 
 @if (modalOpen) {
-  <div class="misa-modal-backdrop" (click)="closeModal()">
-    <section aria-labelledby="competitor-directory-closeModal-title" misaDialog (dismissDialog)="closeModal()" class="misa-dialog" (click)="$event.stopPropagation()">
+  <div class="misa-modal-backdrop" (click)="dismiss()">
+    <section aria-labelledby="competitor-directory-closeModal-title" misaDialog (dismissDialog)="dismiss()" class="misa-dialog" (click)="$event.stopPropagation()">
       <div class="modal-head">
         <div>
           <p class="misa-eyebrow">{{ editingId ? 'EDIT COMPETITOR' : 'MANUAL COMPETITOR ENTRY' }}</p>
           <h2 id="competitor-directory-closeModal-title">{{ editingId ? 'Edit Competitor' : 'Add Approved Competitor' }}</h2>
         </div>
-        <button class="close-btn" type="button" aria-label="Close dialog" (click)="closeModal()">×</button>
+        <button class="close-btn" type="button" aria-label="Close dialog" (click)="dismiss()">×</button>
       </div>
       @if (formError) {
         <div class="misa-banner error" role="alert">{{ formError }}</div>
@@ -291,7 +291,7 @@
           </label>
           <label>
             Company Context
-            <select class="misa-select" name="company_context_id" [(ngModel)]="form.company_context_id" (ngModelChange)="onFormContextChange()">
+            <select class="misa-select" name="company_context_id" #contextPicker [ngModel]="form.company_context_id" (ngModelChange)="changeContext($event, contextPicker)">
               <option value="">Independent (no linked context)</option>
               @for (ctx of contexts; track ctx.id) {
                 <option [value]="ctx.id">{{ ctx.name }}</option>
@@ -366,7 +366,7 @@
           <textarea class="misa-textarea" name="classification_reason" rows="2" [(ngModel)]="form.classification_reason"></textarea>
         </label>
         <div class="modal-actions">
-          <button class="misa-quiet" type="button" (click)="closeModal()">Cancel</button>
+          <button class="misa-quiet" type="button" (click)="dismiss()">Cancel</button>
           <button class="misa-primary" type="submit" [disabled]="saving">
             {{ saving ? 'Saving…' : editingId ? 'Save changes' : 'Add to Directory' }}
           </button>

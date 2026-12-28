@@ -25,7 +25,29 @@ interface InstagramGraphTokenStatus {
   styleUrl: './admin-center.component.scss',
 })
 export class AdminCenterComponent implements OnInit, OnDestroy {
-  private readonly edits = editor('Administration', () => false);
+  private readonly edits = editor('Administration', () => {
+    const p = this.providerForm, i = this.integrationForm;
+    const credentials = Object.keys(this.credentialInputs).filter(k => this.credentialInputs[k]);
+    const config = i.config_text !== '{}';
+    if (p.provider_name || p.display_name || p.base_url || p.model_name || credentials.length ||
+        i.integration_type || i.name || i.automatic_fallback || config)
+      return [this.activeTab, credentials, !!p.base_url, p.provider_name, p.display_name,
+        p.model_name, i.integration_type, i.name, i.automatic_fallback, config];
+    return this.agents.some(a => this.agentChanged(a)) && this.agentConfig;
+  });
+  private agentChanged(agent: any) {
+    const values = this.agentConfig[agent.name];
+    return values && (values.timeout_seconds !== (agent.timeout_seconds ?? 30) ||
+      values.max_retries !== (agent.max_retries ?? 1));
+  }
+  private discardForms() {
+    this.providerForm = { provider_name: '', display_name: '', model_name: '', base_url: '' };
+    this.integrationForm = { integration_type: '', name: '', config_text: '{}', automatic_fallback: false };
+    this.credentialInputs = {};
+    for (const a of this.agents) this.agentConfig[a.name] = {
+      timeout_seconds: a.timeout_seconds ?? 30, max_retries: a.max_retries ?? 1,
+    };
+  }
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -141,9 +163,14 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
     this.error = messages[reason] || 'Instagram authorization failed. Check the Meta app configuration and try again.';
   }
 
-  selectTab(tab: AdminTab): void {
+  selectTab(tab: AdminTab, control?: HTMLSelectElement): void {
     if(!this.canOpenTab(tab))return;
-    if (tab !== this.activeTab && this.edits.within(() => this.openTab(tab))) return;
+    if (control) control.selectedIndex = this.tabs.filter(t => this.canOpenTab(t)).indexOf(this.activeTab);
+    if (this.edits.within(() => {
+      this.discardForms();
+      this.openTab(tab);
+      this.cdr.markForCheck();
+    })) return;
     this.openTab(tab);
   }
 
@@ -359,7 +386,8 @@ export class AdminCenterComponent implements OnInit, OnDestroy {
   saveAgentConfig(agent: any): void {
     this.request<any>('POST', `/admin/agents/${encodeURIComponent(agent.name)}/configuration`, this.agentConfig[agent.name], undefined, () => {
       this.notify(`New settings saved for ${agent.name}; running jobs are unchanged`);
-      this.loadAgents();
+      Object.assign(agent, this.agentConfig[agent.name]);
+      if (!this.agents.some(a => this.agentChanged(a))) this.loadAgents();
     });
   }
 }

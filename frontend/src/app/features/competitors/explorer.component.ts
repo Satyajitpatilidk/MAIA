@@ -1,4 +1,4 @@
-import { editor } from '../../core/unsaved';
+import { editor, watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -21,7 +21,11 @@ interface Page {
   templateUrl: './explorer.component.html', styleUrl: './explorer.component.scss'
 })
 export class ExplorerComponent implements OnInit {
-  private readonly nestedEdits = editor('website recommendations', () => false);
+  private readonly nestedEdits = watchEdits('website recommendations', () => this.selected, 'input[type=checkbox]');
+  private readonly websiteEdits = watchEdits('the starting URL', () => this.startUrl, 'input');
+  private readonly crawlEdits = watchEdits('the crawl request', () => [this.manual,this.direct], 'input');
+  private readonly analysisEdits = watchEdits('website analysis', () => [this.goal,this.comparing], 'input');
+  private readonly posts = editor('website recommendations', () => false);
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
@@ -94,7 +98,7 @@ export class ExplorerComponent implements OnInit {
     } catch { return value; }
   }
 
-  homepage() { this.startUrl = new URL('/', this.state.website).href; }
+  homepage() { this.websiteEdits.begin(); this.startUrl = new URL('/', this.state.website).href; }
   get selection() { return [...this.selected]; }
   get rivalIds() { return [...this.comparing]; }
   get collected() { return this.pages.filter(p => p.versions.length); }
@@ -130,6 +134,7 @@ export class ExplorerComponent implements OnInit {
 
   toggle(set:Set<string>,url:string) { if (!set.delete(url)) set.add(url); }
   pick(recommended=false) {
+    this.nestedEdits.begin();
     this.selected.clear();
     for (const p of this.visible) {
       if (this.tab === 'Explorer' && p.versions.length) continue;
@@ -139,8 +144,8 @@ export class ExplorerComponent implements OnInit {
   }
   switchTab(tab:string) {
     if (this.tab === 'Post Recommendations' && tab !== this.tab &&
-        this.nestedEdits.within(() => this.setTab(tab))) return;
-    this.setTab(tab);
+        this.posts.within(() => this.setTab(tab))) return;
+    this.nestedEdits.leave(() => this.setTab(tab));
   }
   private setTab(tab:string) {
     this.tab = tab;
@@ -171,7 +176,10 @@ export class ExplorerComponent implements OnInit {
         this.notice = message;
         if (body.mode === 'recommend') this.order = 'priority';
         this.selected.clear();
+        this.nestedEdits.saved();
         this.manual = '';
+        if (path === '/batches') this.crawlEdits.saved();
+        if (path === '/research' || path === '/compare') this.analysisEdits.saved();
         if ((body.mode && body.mode !== 'recommend') || path === '/compare') this.switchTab('AI insights');
         this.load();
       }, error: e => this.fail(e)
@@ -234,12 +242,12 @@ export class ExplorerComponent implements OnInit {
       } catch { this.error = 'Enter a complete public website URL including https://'; return; }
       this.api.request('PATCH','/company-contexts/'+this.id,{website:this.normalize(this.startUrl),version:this.state.version})
         .pipe(takeUntilDestroyed(this.destroy)).subscribe({
-          next:()=>{this.startUrl='';this.load();},error:e=>this.fail(e)
+          next:()=>{this.websiteEdits.saved();this.startUrl='';this.load();},error:e=>this.fail(e)
         });
       return;
     }
     this.api.updateCompetitor(this.id,{website:this.startUrl}).subscribe({
-      next:()=>{this.startUrl='';this.load();},error:e=>this.fail(e)
+      next:()=>{this.websiteEdits.saved();this.startUrl='';this.load();},error:e=>this.fail(e)
     });
   }
 }

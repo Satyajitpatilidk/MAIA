@@ -31,6 +31,25 @@ export class App implements AfterViewChecked {
   token = sessionStorage.getItem('misa_token') || '';
   loginId = ''; password = ''; error = ''; notice = ''; busy = false;
   private readonly edits = inject(Unsaved);
+  private formBase = '';
+  private formSnapshot() {
+    // ngModel writes an empty string or null when a previously absent field is cleared.
+    return snapshot(Object.entries(this.formData).filter(([, v]) => v != null && v !== ''));
+  }
+  private formEdits = editor('company details', () =>
+    this.formKind && this.formSnapshot() !== this.formBase &&
+      [this.selected?.id, this.formKind, this.formRecordId, this.formData]);
+  private decisionEdits = editor('the reader decision', () =>
+    this.reviewItem && this.replaceExisting && [this.reviewItem.id, this.reviewDecision]);
+  private bulkEdits = editor('the reader review', () =>
+    this.bulkOpen && this.bulkItems.some(s => s.replace_existing || s.decision !== (s.conflict ? 'REJECT' : 'ACCEPT'))
+      && this.bulkItems.map(s => [s.id, s.decision, s.replace_existing]));
+  private signInEdits = editor('sign-in details', () => !this.token &&
+    (this.setupToken ? !!(this.setupPassword || this.confirmPassword) : !!(this.loginId || this.password)));
+  dismissForm() { if (!this.formEdits.intercept(() => this.closeForm())) this.closeForm(); }
+  dismissDecision() { if (!this.decisionEdits.intercept(() => this.reviewItem = null)) this.reviewItem = null; }
+  dismissBulk() { if (!this.bulkEdits.intercept(() => this.bulkOpen = false)) this.bulkOpen = false; }
+  dismissSetup() { if (!this.signInEdits.intercept(() => this.clearSetup())) this.clearSetup(); }
   private information = editor('Company Information', () => {
     if (!this.editing || !this.selected) return false;
     const fields = (r: Row) => [r.name,r.website,r.industry,r.description,...this.profileFields.map(k => r.profile?.[k])].map(v=>v??'');
@@ -59,8 +78,12 @@ export class App implements AfterViewChecked {
   allCompanies() {
     this.leaveCompany(() => { this.tabTo('Overview'); this.selected = null; });
   }
-  changeSection(tab: string) {
-    if (tab !== this.tab) this.leaveCompany(() => this.tabTo(tab));
+  changeSection(tab: string, picker?: HTMLSelectElement) {
+    if (picker) picker.value = this.tab;
+    if (tab !== this.tab) this.leaveCompany(() => {
+      this.tabTo(tab);
+      if (picker) picker.value = tab;
+    });
   }
   private readonly storage = inject(AccountStorage);
   awaitingProfile = false;
@@ -166,6 +189,9 @@ export class App implements AfterViewChecked {
     this.router?.events.pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd)).subscribe((ev)=>{
       if (this.activeSection === 'contexts' && !this.companyExplorer &&
           ev.urlAfterRedirects.split('?')[0] !== '/company-contexts') {
+        this.closeForm();
+        this.reviewItem = null;
+        this.bulkOpen = false;
         if (this.selected && this.editing) this.cancelInformation();
         if (this.growthEditing) this.cancelGrowth();
       }
@@ -468,8 +494,8 @@ export class App implements AfterViewChecked {
   }
 
   createContext(){this.openForm('context');}
-  openForm(kind:string,record:Row={}){this.formKind=kind;this.formRecordId=record.id||'';this.formData={...record};}
-  closeForm(){this.formKind='';this.formData={};this.formRecordId='';}
+  openForm(kind:string,record:Row={}){this.formKind=kind;this.formRecordId=record.id||'';this.formData={...record};this.formBase=this.formSnapshot();}
+  closeForm(){this.formKind='';this.formData={};this.formBase='';this.formRecordId='';}
   submitForm(){const kind=this.formKind,c=this.selected,id=c?.id;let path='',method='POST',payload:Row={...this.formData};if(kind==='context'){path='/company-contexts';payload={name:payload.name};}
     else if(kind==='source'){path=`/company-contexts/${id}/sources`;payload={source_url:payload.source_url,expected_context_version:c.version};}
     else {const routes:Record<string,string>={offering:'offerings',audience:'audience-segments',location:'locations',market:'markets'};path=`/company-contexts/${id}/${routes[kind]}`;method=this.formRecordId?'PATCH':'POST';if(this.formRecordId)path+=`/${this.formRecordId}`;payload={expected_context_version:c.version};const keys:Record<string,string[]>={offering:['offering_type','name','description','attributes'],audience:['name','customer_type','industry','country','state','city','needs','buying_factors','target_roles'],location:['country','state','city','notes','latitude','longitude'],market:['name','country','state','city','notes','latitude','longitude']};for(const key of keys[kind])payload[key]=this.formData[key];if(kind==='offering')payload.attributes=payload.attributes||{};if(kind==='audience'){payload.buying_factors=(payload.buying_factors||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);payload.target_roles=(payload.target_roles||'').toString().split(',').map((x:string)=>x.trim()).filter(Boolean);}for(const key of ['latitude','longitude'])if(payload[key]==='')payload[key]=null;else if(payload[key]!=null)payload[key]=Number(payload[key]);}

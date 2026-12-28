@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -20,6 +21,10 @@ type ExportFormat = 'PDF' | 'DOCX' | 'XLSX' | 'CSV';
   styleUrl: './reports.component.scss',
 })
 export class ReportsComponent implements OnInit {
+  private readonly formEdits = watchEdits('the report', () =>
+    [this.formTitle,this.formReportType,this.formJobId,this.selectedCompetitorIds,this.selectedFormats],
+    '[misaDialog] input,[misaDialog] select');
+  dismissForm() { this.formEdits.leave(() => this.closeReportForm()); }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -134,7 +139,7 @@ export class ReportsComponent implements OnInit {
     this.formReportType = job?.available_report_types?.[0] || '';
     this.setJobCompetitors();
     this.selectedFormats = new Set<ExportFormat>(['PDF']);
-    this.reportFormOpen = true;
+    this.formEdits.saved(); this.reportFormOpen = true;
   }
 
   startNewVersion(): void {
@@ -149,11 +154,11 @@ export class ReportsComponent implements OnInit {
         || [],
     );
     this.selectedFormats = new Set<ExportFormat>(['PDF']);
-    this.reportFormOpen = true;
+    this.formEdits.saved(); this.reportFormOpen = true;
   }
 
   closeReportForm(): void {
-    this.reportFormOpen = false;
+    this.formEdits.saved(); this.reportFormOpen = false;
   }
 
   onJobChanged(): void {
@@ -220,7 +225,7 @@ export class ReportsComponent implements OnInit {
     request.subscribe({
       next: (report) => {
         this.submitting = false;
-        this.reportFormOpen = false;
+        this.formEdits.saved(); this.reportFormOpen = false;
         this.notice = report.status === 'READY'
           ? 'Report and exports are ready.'
           : 'Report saved. Exports are still generating.';

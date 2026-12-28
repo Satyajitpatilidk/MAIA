@@ -1,3 +1,4 @@
+import { editor, watchEdits } from '../../core/unsaved';
 import { AccountStorage } from '../../core/account-storage';
 import { injectConfirmation } from '../../shared/confirmation.component';
 import { RequestStateComponent } from '../../shared/request-state.component';
@@ -59,6 +60,10 @@ function initialPage(section: Section) {
   styleUrl: './geo.component.scss',
 })
 export class GeoComponent implements OnInit, OnDestroy {
+  private readonly inputEdits = editor('the Geo Locator input', () =>
+    (this.single || this.multiple || this.file) && [this.company,this.single,this.multiple,this.file,this.mapping,this.sheet,this.header]);
+  private readonly ruleEdits = watchEdits('the network correction', () => this.draft, 'dialog input,dialog select,dialog textarea');
+  dismissCorrection() { this.ruleEdits.leave(() => this.panel.nativeElement.close()); }
   private readonly requestConfirmation = injectConfirmation();
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private storage = inject(AccountStorage);
@@ -569,6 +574,7 @@ export class GeoComponent implements OnInit, OnDestroy {
   }
   correct(row: any = {}, editing = false) {
     this.impact = null;
+    this.ruleEdits.saved();
     this.draft = {
       id: editing ? row.id : null,
       ip_prefix: row.ip_prefix || '',
@@ -599,6 +605,7 @@ export class GeoComponent implements OnInit, OnDestroy {
     await this.safe(async () => {
       const { id, ...body } = this.draft;
       await this.call(id ? 'PATCH' : 'POST', id ? '/overrides/' + id : '/overrides', body);
+      this.ruleEdits.saved();
       this.panel.nativeElement.close();
       await this.loadRules();
       this.notice = 'Correction saved for future runs.';

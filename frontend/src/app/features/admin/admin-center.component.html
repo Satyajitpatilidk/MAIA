@@ -6,7 +6,7 @@
   @if (error) { <misa-request-state [error]="error" [retryable]="!!retryRead && !busy" (retry)="retryRead?.()" /> }
   @if (notice) { <div class="feedback success" role="status">{{ notice }}</div> }
   <label class="section-picker">Administration section
-    <select [ngModel]="activeTab" (ngModelChange)="selectTab($event)" class="misa-select">
+    <select #tabPicker [ngModel]="activeTab" (ngModelChange)="selectTab($event, tabPicker)" class="misa-select">
       @for (tab of tabs; track tab) {
         @if (canOpenTab(tab)) { <option [ngValue]="tab">{{ tab === 'api keys' ? 'API Keys' : (tab | titlecase) }}</option> }
       }

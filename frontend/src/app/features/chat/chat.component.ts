@@ -1,3 +1,4 @@
+import { editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -38,6 +39,23 @@ interface ChatMessage {
   styleUrl: './chat.component.scss',
 })
 export class ChatComponent implements OnInit, OnDestroy {
+  private readonly composer = editor('the chat message', () =>
+    this.draft && [this.selectedConversationId, this.draft]);
+  private readonly titleEdits = editor('the conversation title', () =>
+    this.renaming && this.renameDraft !== this.currentConversation?.title && [this.selectedConversationId,this.renameDraft]);
+  cancelRename() {
+    if (!this.titleEdits.intercept(() => this.renaming = false)) this.renaming = false;
+  }
+  chooseThread(id?: string) {
+    if (id === this.selectedConversationId || this.streaming || this.creating) return;
+    const proceed = () => {
+      this.historyOpen = false;
+      if (id) this.selectConversation(id);
+      else this.createConversation();
+      this.cdr.markForCheck();
+    };
+    if (!this.composer.within(proceed)) proceed();
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private readonly api = inject(ApiService);
   private readonly cdr = inject(ChangeDetectorRef);
@@ -146,6 +164,7 @@ export class ChatComponent implements OnInit, OnDestroy {
       this.error = 'Stop the current response before switching conversations.';
       return;
     }
+    if (this.selectedConversationId !== id) this.draft = '';
     this.selectedConversationId = id;
     this.messages = [];
     this.loadingMessages = true;
@@ -291,6 +310,10 @@ export class ChatComponent implements OnInit, OnDestroy {
       this.refreshConversations();
       this.cdr.detectChanges();
     }).catch((err: unknown) => {
+      if (optimisticUser?.id.startsWith('pending-') && !this.draft && this.messages.includes(optimisticUser)) {
+        this.draft = optimisticUser.content;
+        this.messages = this.messages.filter(item => item !== optimisticUser);
+      }
       const failedId = this.activeAssistantId;
       this.streaming = false;
       this.cancelPending = false;

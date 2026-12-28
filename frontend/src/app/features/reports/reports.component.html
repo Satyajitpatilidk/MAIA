@@ -236,12 +236,12 @@
 </section>
 
 @if (reportFormOpen) {
-  <div class="modal-backdrop" (click)="closeReportForm()">
-    <section misaDialog (dismissDialog)="closeReportForm()" class="dialog glass wide-dialog" aria-labelledby="report-form-title"
+  <div class="modal-backdrop" (click)="dismissForm()">
+    <section misaDialog (dismissDialog)="dismissForm()" class="dialog glass wide-dialog" aria-labelledby="report-form-title"
       (click)="$event.stopPropagation()">
       <div class="panel-heading"><div><p class="eyebrow misa-eyebrow">{{ creatingVersion ? 'VERSIONED SNAPSHOT' : 'FROM SAVED RESEARCH' }}</p>
         <h2 id="report-form-title">{{ creatingVersion ? 'Create a new report version' : 'Create a report' }}</h2></div>
-        <button class="quiet small misa-quiet misa-small" (click)="closeReportForm()">Close</button>
+        <button class="quiet small misa-quiet misa-small" (click)="dismissForm()">Close</button>
       </div>
       @if (!creatingVersion) {
         <label class="field-label">Completed research job
@@ -276,7 +276,7 @@
       </fieldset>
       <p class="hint">Only accepted findings and their persisted evidence are included. Report creation does not rerun research. Simulated data remains labeled.</p>
       <div class="dialog-actions">
-        <button class="quiet misa-quiet" (click)="closeReportForm()">Cancel</button>
+        <button class="quiet misa-quiet" (click)="dismissForm()">Cancel</button>
         <button class="primary misa-primary" [disabled]="submitting" (click)="submitReport()">
           {{ submitting ? 'Saving…' : creatingVersion ? 'Create version' : 'Generate report' }}
         </button>

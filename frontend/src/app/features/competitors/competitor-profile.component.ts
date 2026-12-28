@@ -1,3 +1,4 @@
+import { watchEdits, editor } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -18,6 +19,11 @@ import { ApiService } from '../../core/api.service';
   styleUrl: './competitor-profile.component.scss',
 })
 export class CompetitorProfileComponent implements OnInit {
+  readonly infoEdits = watchEdits('competitor information', () => this.infoForm);
+  readonly productEdits = watchEdits('the offering', () => this.offeringForm, '[misaDialog] input,[misaDialog] select,[misaDialog] textarea');
+  private crawlEdits = editor('the crawl URL', () => this.competitor && this.crawlUrlInput !== (this.competitor.website || '') && [this.crawlUrlInput]);
+  dismissInfo() { this.infoEdits.leave(() => this.cancelEditInfo()); }
+  dismissOffering() { this.productEdits.leave(() => this.offeringModalOpen = false); }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private route = inject(ActivatedRoute);
   private api = inject(ApiService);
@@ -84,8 +90,11 @@ export class CompetitorProfileComponent implements OnInit {
     this.route.paramMap.subscribe((params) => {
       const id = params.get('id') || '';
       if (id && id !== this.competitorId) {
+        this.editingInfo = this.offeringModalOpen = false;
+        this.infoEdits.saved();
+        this.productEdits.saved();
         this.competitorId = id;
-        this.loadProfile();
+        this.loadProfile(true);
       }
     });
     this.route.queryParamMap.subscribe((params) => {
@@ -94,15 +103,18 @@ export class CompetitorProfileComponent implements OnInit {
     });
   }
 
-  loadProfile(): void {
+  loadProfile(resetUrl = false): void {
+    const id = this.competitorId;
     this.loadFailed = false;
     this.loading = true;
     this.error = '';
     this.api.getCompetitorProfile(this.competitorId).subscribe({
       next: (res) => {
+        if (id !== this.competitorId) return;
+        const keepUrl = !resetUrl && this.competitor && this.crawlUrlInput !== (this.competitor.website || '');
         this.data = res;
-        this.syncInfoForm();
-        this.crawlUrlInput = res?.competitor?.website || '';
+        if (!this.editingInfo) { this.syncInfoForm(); this.infoEdits.saved(); }
+        if (!keepUrl) this.crawlUrlInput = res?.competitor?.website || '';
         this.loading = false;
         this.cdr.detectChanges();
       },
@@ -129,12 +141,12 @@ export class CompetitorProfileComponent implements OnInit {
 
   startEditInfo(): void {
     this.syncInfoForm();
-    this.editingInfo = true;
+    this.infoEdits.saved(); this.editingInfo = true;
   }
 
   cancelEditInfo(): void {
     this.syncInfoForm();
-    this.editingInfo = false;
+    this.infoEdits.saved(); this.editingInfo = false;
   }
 
   saveInfo(): void {
@@ -181,7 +193,7 @@ export class CompetitorProfileComponent implements OnInit {
     this.api.updateCompetitor(this.competitorId, payload).subscribe({
       next: () => {
         this.saving = false;
-        this.editingInfo = false;
+        this.infoEdits.saved(); this.editingInfo = false;
         this.showNotice('Competitor information saved.');
         this.loadProfile();
       },
@@ -196,7 +208,7 @@ export class CompetitorProfileComponent implements OnInit {
   openAddOffering(type: 'PRODUCT' | 'SERVICE'): void {
     this.editingOfferingId = '';
     this.offeringForm = { offering_type: type, name: '', description: '' };
-    this.offeringModalOpen = true;
+    this.productEdits.saved(); this.offeringModalOpen = true;
   }
 
   openEditOffering(item: any): void {
@@ -206,7 +218,7 @@ export class CompetitorProfileComponent implements OnInit {
       name: item.name || '',
       description: item.description || '',
     };
-    this.offeringModalOpen = true;
+    this.productEdits.saved(); this.offeringModalOpen = true;
   }
 
   saveOffering(): void {
@@ -218,7 +230,7 @@ export class CompetitorProfileComponent implements OnInit {
     req$.subscribe({
       next: () => {
         this.saving = false;
-        this.offeringModalOpen = false;
+        this.productEdits.saved(); this.offeringModalOpen = false;
         this.showNotice(this.editingOfferingId ? 'Offering updated.' : 'Offering added.');
         this.loadProfile();
       },
@@ -251,7 +263,7 @@ export class CompetitorProfileComponent implements OnInit {
       next: () => {
         this.saving = false;
         this.showNotice('Crawl URL approved explicitly for future research.');
-        this.loadProfile();
+        this.loadProfile(true);
       },
       error: (err) => {
         this.saving = false;

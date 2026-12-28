@@ -275,7 +275,7 @@
 </ng-template>
 @if (panel) {
   <div class="shade" [class.side]="panel === 'details'">
-    <section class="sheet" misaDialog (dismissDialog)="close()" aria-labelledby="security-heading">
+    <section class="sheet" misaDialog (dismissDialog)="dismiss()" aria-labelledby="security-heading">
       <header>
         <h2 id="security-heading">
           {{
@@ -288,7 +288,7 @@
                   : user?.username
           }}
         </h2>
-        <button [disabled]="busy" aria-label="Close" (click)="close()">✕</button>
+        <button [disabled]="busy" aria-label="Close" (click)="dismiss()">✕</button>
       </header>
       @if (error) {
         <p class="bad" role="alert">{{ error }}</p>
@@ -321,7 +321,7 @@
               [disabled]="busy"
           /></label>
           <button class="primary" [disabled]="busy || !verification">Verify and continue</button>
-          <button type="button" [disabled]="busy" (click)="cancelVerification()">
+          <button type="button" [disabled]="busy" (click)="dismissVerification()">
             Back to form
           </button>
         </form>
@@ -410,7 +410,7 @@
         @if (saved) {
           <p role="status">Check your clipboard or downloaded file before closing.</p>
         }
-        <button [disabled]="busy" (click)="close()">Done</button>
+        <button [disabled]="busy" (click)="dismiss()">Done</button>
       }
       @if (panel === 'details') {
         <p>{{ user.login_id }} · {{ user.user_role }}</p>

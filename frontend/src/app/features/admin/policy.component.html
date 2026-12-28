@@ -425,7 +425,7 @@
     }
   }
 </section>
-<dialog #confirmation aria-labelledby="review" (cancel)="$event.preventDefault(); !busy && close()">
+<dialog #confirmation aria-labelledby="review" (cancel)="$event.preventDefault(); !busy && dismiss()">
   @if (pending; as p) {
     <form (ngSubmit)="save()" ngNativeValidate>
       <h3 id="review">Review access change</h3>
@@ -471,7 +471,7 @@
         <p role="alert">{{ error }}</p>
       }
       <footer>
-        <button type="button" [disabled]="busy" (click)="close()">Cancel</button>
+        <button type="button" [disabled]="busy" (click)="dismiss()">Cancel</button>
         <button
           type="submit"
           [disabled]="

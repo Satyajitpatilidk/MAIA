@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { inject as injectAccess } from '@angular/core';
@@ -19,6 +20,17 @@ import { isPublicWebsiteUrl, normalizeWebsiteUrl } from '../../core/public-websi
   styleUrl: './competitor-directory.component.scss',
 })
 export class CompetitorDirectoryComponent implements OnInit {
+  readonly edits = watchEdits('competitor details', () => this.form, '[misaDialog] input,[misaDialog] select,[misaDialog] textarea');
+  dismiss() { this.edits.leave(() => this.closeModal()); }
+  changeContext(id: string, picker: HTMLSelectElement) {
+    picker.value = this.form.company_context_id;
+    const apply = () => {
+      picker.value = this.form.company_context_id = id;
+      this.onFormContextChange();
+      this.cdr.markForCheck();
+    };
+    if (!this.form.product_service_overlap.length || !this.edits.intercept(apply)) apply();
+  }
   readonly workspaceAccess = injectAccess(WorkspaceAccess);
   private api = inject(ApiService);
   private cdr = inject(ChangeDetectorRef);
@@ -212,6 +224,7 @@ export class CompetitorDirectoryComponent implements OnInit {
     this.formError = '';
     this.form = this.emptyForm();
     this.formProducts = [];
+    this.edits.saved();
     this.modalOpen = true;
   }
 
@@ -234,6 +247,7 @@ export class CompetitorDirectoryComponent implements OnInit {
       product_service_overlap: [...(item.product_service_overlap || [])],
     };
     this.loadFormProducts(this.form.company_context_id);
+    this.edits.saved();
     this.modalOpen = true;
   }
 
@@ -258,6 +272,7 @@ export class CompetitorDirectoryComponent implements OnInit {
   }
 
   toggleProductOverlap(name: string): void {
+    this.edits.begin();
     const selected = new Set<string>(this.form.product_service_overlap || []);
     if (selected.has(name)) selected.delete(name);
     else selected.add(name);
@@ -265,7 +280,7 @@ export class CompetitorDirectoryComponent implements OnInit {
   }
 
   closeModal(): void {
-    this.modalOpen = false;
+    this.edits.saved(); this.modalOpen = false;
     this.formError = '';
   }
 
@@ -317,7 +332,7 @@ export class CompetitorDirectoryComponent implements OnInit {
     request$.subscribe({
       next: () => {
         this.saving = false;
-        this.modalOpen = false;
+        this.edits.saved(); this.modalOpen = false;
         this.showNotice(this.editingId ? 'Competitor updated.' : 'Competitor added to directory.');
         this.loadDirectory();
       },

@@ -97,8 +97,8 @@
       </h4>
       <div class="bar">
         @if (!current.archived) {
-          <button (click)="edit(current)">Edit post</button
-          ><button class="action" (click)="observation(current)">Add snapshot</button>
+          <button (click)="editCurrent()">Edit post</button
+          ><button class="action" (click)="measureCurrent()">Add snapshot</button>
         }
         <button [class.misa-permission-hidden]="workspaceAccess.denied('brand_profiles:post.archive')" (click)="archive(current)">{{ current.archived ? 'Restore' : 'Archive' }}</button>
         @if (current.url) {
@@ -163,7 +163,7 @@
             }
           </div>
           @if (!current.archived) {
-            <button (click)="observation(current, s)">Correct</button>
+            <button (click)="measureCurrent(s)">Correct</button>
           }
         </article>
       } @empty {

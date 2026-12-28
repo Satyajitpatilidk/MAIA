@@ -6,6 +6,19 @@ import { App } from './app';
 
 describe('App', () => {
   useTestDialogs();
+  it('treats clearing a newly typed optional field as a reversion', () => {
+    const app = TestBed.createComponent(App).componentInstance;
+    app.openForm('context');
+    const warns = () => !window.dispatchEvent(new Event('beforeunload', { cancelable: true }));
+    expect(warns()).toBe(false);
+    app.formData.name = 'Temporary name';
+    expect(warns()).toBe(true);
+    app.formData.name = '';
+    expect(warns()).toBe(false);
+    app.dismissForm();
+    expect(app.formKind).toBe('');
+  });
+
   it('clears company drafts, review selections and editor state on sign out', () => {
     const app = TestBed.createComponent(App).componentInstance;
     app.token = 'dummy';

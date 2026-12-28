@@ -1,3 +1,4 @@
+import { watchEdits } from '../../core/unsaved';
 import { RequestStateComponent } from '../../shared/request-state.component';
 import { requestMessage } from '../../core/request-message';
 import { SecurityComponent } from '../admin/security.component';
@@ -55,6 +56,9 @@ import { ApiService } from '../../core/api.service';
   `],
 })
 export class ProfileComponent implements OnInit, OnDestroy {
+  private readonly edits = watchEdits('your profile', () => this.profile && [
+    this.profile.display_name,this.profile.contact_email,this.profile.contact_phone,this.profile.preferences,
+  ], 'input:not([type=password]),select');
   private readonly cdr = inject(ChangeDetectorRef);
   private readonly api = inject(ApiService);
   usage?: {research_jobs: number; research_tokens: number | null; recommendation_tokens: number | null; instagram_status: string};
@@ -92,7 +96,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       next: (profile) => {
         profile.preferences.notification_preferences ??= {};
         for (const { key } of this.categories) profile.preferences.notification_preferences[key] ??= true;
-        this.profile = profile;
+        this.edits.saved(); this.profile = profile;
         if (profile.profile_picture_url) this.loadPicture();
       },
       error: (error) => this.error = requestMessage(error, 'Could not load profile'),
@@ -107,7 +111,7 @@ export class ProfileComponent implements OnInit, OnDestroy {
       contact_phone: this.profile.contact_phone || null,
       preferences: this.profile.preferences,
     }).pipe(finalize(() => this.cdr.markForCheck())).subscribe({
-      next: (profile) => { this.profile = profile; this.busy = false; this.notice = 'Profile preferences saved'; this.error = ''; },
+      next: (profile) => { this.edits.saved(); this.profile = profile; this.busy = false; this.notice = 'Profile preferences saved'; this.error = ''; },
       error: (error) => { this.busy = false; this.error = requestMessage(error, 'Could not save profile'); },
     });
   }
