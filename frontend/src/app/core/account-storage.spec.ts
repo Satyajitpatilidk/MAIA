@@ -35,12 +35,17 @@ describe('account storage boundaries', () => {
     store.identify(null);
     expect(store.read(survey)).toBeNull();
     const next = new AccountStorage();
+    next.identify('one');
+    expect(next.read(survey)).toBe('one');
+    const previousKey = next.key(survey);
+    next.identify(null);
     next.identify('one/other');
+    expect(sessionStorage.getItem(previousKey)).toBeNull();
     for (const key of settings) expect(next.read(key, true)).toBeNull();
     for (const key of [survey, pending, request, 'maia.google.nextLaunch']) expect(next.read(key)).toBeNull();
     next.write(survey, 'other');
     next.identify('one');
-    expect(next.read(survey)).toBe('one');
+    expect(next.read(survey)).toBeNull();
     next.write(survey + '.second', 'two');
     next.signOut();
     next.identify('one');
@@ -50,7 +55,7 @@ describe('account storage boundaries', () => {
     expect(next.read(request)).toBe('one');
     for (const key of settings) expect(next.read(key, true)).toBe('one');
     next.identify('one/other');
-    expect(next.read(survey)).toBe('other');
+    expect(next.read(survey)).toBeNull();
   });
 
   it('keeps the old ID until verified and copied successfully', () => {

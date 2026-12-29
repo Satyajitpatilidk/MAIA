@@ -6,12 +6,15 @@ export class AccountStorage {
 
   constructor() {
     // Legacy questionnaires have no trustworthy owner. Never attach them to a login.
-    this.purge('misa.style.');
+    this.purge(key => key.startsWith('misa.style.'));
   }
 
   identify(userId: unknown) {
     const id = typeof userId === 'string' ? userId.trim() : '';
-    this.prefix = id ? 'misa.account/' + encodeURIComponent(id) + '/' : '';
+    const next = id ? 'misa.account/' + encodeURIComponent(id) + '/' : '';
+    // Expiry leaves drafts recoverable until the next verified identity is known.
+    if (next) this.clearQuestionnairesExcept(next);
+    this.prefix = next;
   }
 
   get ready() { return !!this.prefix; }
@@ -53,15 +56,20 @@ export class AccountStorage {
   }
 
   signOut() {
-    if (this.prefix) this.purge(this.key('misa.style.'));
+    this.clearQuestionnairesExcept();
     this.identify(null);
   }
 
-  private purge(prefix: string) {
+  private clearQuestionnairesExcept(owner?: string) {
+    this.purge(key => /^misa\.account\/[^/]+\/misa\.style\./.test(key) &&
+      (!owner || !key.startsWith(owner)));
+  }
+
+  private purge(matches: (key: string) => boolean) {
     try {
       for (let i = sessionStorage.length - 1; i >= 0; i--) {
         const key = sessionStorage.key(i);
-        if (key?.startsWith(prefix)) sessionStorage.removeItem(key);
+        if (key && matches(key)) sessionStorage.removeItem(key);
       }
     } catch { /* Storage unavailable. */ }
   }
