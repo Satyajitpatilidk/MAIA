@@ -1,5 +1,38 @@
 # Revision 13 Project Decisions
 
+> [!IMPORTANT]
+> **Confirmed database decision (30 December 2026).**
+> **PostgreSQL is primary** and **SQL Server is legacy/compatibility**. **MySQL is not supported.** Verified in code: `backend/app/core/config.py:177-178,343-344` rejects any `DATABASE_TYPE` other than `postgresql` or `sqlserver`, `backend/tests/test_database_config.py:31` asserts `mysql://` URLs fail validation, and `backend/app/modules/research/checkpoint.py:52` states MySQL is not a supported saver. *(Note: residual MySQL dialect branches, `PyMySQL` in `requirements.txt`/`requirements.lock`, test fixtures and scripts still exist in the repo from earlier compatibility work and are retained unremoved pending any separate cleanup.)* Earlier **SQL Server-only** and **PostgreSQL or MySQL** statements are **superseded** (history preserved).
+
+## 30 December 2026 — Browser-only mode default (`6d1f88ee`)
+
+`OPPORTUNITY_BROWSER_ONLY` defaults to `True` in `backend/app/core/config.py`. In browser-only mode, platform account verification/connect is blocked (`HTTP 409` on the API; **Verify & connect** disabled in the UI with `"Account verification is paused in browser-only mode."`), scheduled API discovery cannot be enabled or resumed, and API publishing is paused. **Disconnect** remains available for existing connections so drafts tied to a disconnected sender can still be cleared.
+
+## 29–30 December 2026 — Questionnaire draft storage boundaries (`89001850`, `1ea7e12d`, `51ac1683`)
+
+Questionnaire drafts are scoped in `sessionStorage` under `misa.account/<encodedUserId>/misa.style.*` through `AccountStorage` (`frontend/src/app/core/account-storage.ts`):
+
+- Legacy unowned `misa.style.*` keys are purged on startup.
+- On **session expiry** (`identify(null)`), drafts remain stored under the previous account prefix so the **same account** recovers them after signing back in.
+- On **sign-in by a different account** (`identify(newUserId)`), questionnaire drafts belonging to any other account are removed.
+- On **explicit sign out** (`signOut()`), all questionnaire drafts are removed.
+
+Automated storage boundary tests exist (`account-storage.spec.ts`); manual browser verification of the draft lifecycle remains open (see [PROGRESS.md](PROGRESS.md)).
+
+## 28 December 2026 — Permission-gated landing and navigation (`7b7527ea`)
+
+Workspace landing and navigation are gated by effective page permissions via `WorkspaceAccess` (`frontend/src/app/core/workspace-access.ts`). Admins land only on permitted pages; `/admin` opens for `SUPER_ADMIN`, or for `ADMIN` only with at least one of `admin.users:read`, `admin.monitoring:read`, `admin.audit:read`, `admin.security:read`, or `admin.security:activity`. No new permissions were added.
+
+## 26–28 December 2026 — Frontend UI baseline (Steps 1–7)
+
+- Three light styles (`classic`/Lavender, `sand`/Peach, `mint`/Cyan) and three dark styles (`midnight`/Midnight, `graphite`/Graphite, `black`/Black) plus `system` mode following OS preference (`frontend/src/_design.scss`, `frontend/src/app/app.html`).
+- Shared unsaved-changes guard (`frontend/src/app/core/unsaved.ts`, route `canDeactivate: [leaveEditor]`) protecting workspace editors and dialog exits across navigation, switches and tab/window unload.
+- Step 7 redesigns implemented for Administration (`1674557f`), Research Center (`8ae103a6`, plus background-refresh and retry fixes `7f0d15f3`, `25b4999c`, `7e82cddf`, `ae81a2dc`) and Opportunity Intelligence (`7656735a`). Supersedes the "design proposals only" status in [../frontend/STEP7-PLANS.md](../frontend/STEP7-PLANS.md).
+
+## 19 December 2026 — API key selection management (`r13_0021`)
+
+Implemented additive migration `r13_0021_keys.py` (`misa_credential_selections`) and Super Admin key-selection workflow documented in [API-KEYS.md](API-KEYS.md). Supersedes the "Proposed implementation" label in Section 30 of [Marketing_Intelligence_SaaS_Project_Decision_Log_Revision_13.md](Marketing_Intelligence_SaaS_Project_Decision_Log_Revision_13.md).
+
 ## Geo Locator · 17 December 2026
 
 Geo Locator will use database-neutral SQLAlchemy models and the active Revision 13 Alembic chain targeting PostgreSQL, with SQLite for isolated tests. Project-wide database migration and changes to existing database compatibility remain separate work. Geo Locator introduces no SQL Server-specific dependencies.
@@ -13,7 +46,7 @@ Use the [implementation plan](OPPORTUNITY-INTELLIGENCE.md) as the delivery check
 - Product name: **MISA**
 - Frontend: Angular
 - Backend: Python, FastAPI and a modular-monolith layout
-- PostgreSQL: primary application-database target for new deployments
+- PostgreSQL: primary application-database target for new deployments *(confirmed 30 December 2026; SQL Server is legacy/compatibility; MySQL is not supported — earlier SQL Server-only and MySQL statements are superseded)*
 - Migration namespace: `misa_`
 - Migration version table: `misa_alembic_version`
 - Active migration chain: `backend/alembic_revision13`
@@ -59,6 +92,12 @@ Use the [implementation plan](OPPORTUNITY-INTELLIGENCE.md) as the delivery check
 
 ## Open decisions
 
+- Manual browser check of questionnaire draft lifecycle (expiry recovery, different-account purge, sign-out purge)
+- PostgreSQL testing (live/disposable PostgreSQL test runs)
+- Build-tool `npm audit` findings *(reported; triage/resolution pending)*
+- Frontend initial bundle warning (`656.85 kB` reported vs `650 kB` warning / `700 kB` error limit)
+- Stacked old styles cleanup (`frontend/src/styles.scss` layered alongside `_design.scss`, `_controls.scss`, `_table-cards.scss`)
+- Optional cleanup of residual MySQL dialect branches, `PyMySQL` dependency, scripts and test fixtures (separate code task; runtime already rejects MySQL)
 - Numeric provider budgets and freshness thresholds
 - Long-term file/object-storage retention policy
 - Whether Admin receives content write/delete permissions

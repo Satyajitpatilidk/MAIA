@@ -1,12 +1,12 @@
 # Opportunity Intelligence operator guide
 
-Use with the [delivery checklist](OPPORTUNITY-INTELLIGENCE.md). The application name in this repository is MISA. The new page is /opportunity-intelligence. This guide describes the local implementation, with external services disabled by default.
+Use with the [delivery checklist](OPPORTUNITY-INTELLIGENCE.md) and [PROGRESS.md](PROGRESS.md). The application name in this repository is MISA. The new page is /opportunity-intelligence. This guide describes the local implementation, with external services disabled by default.
 
 ## Explore Leads (default)
 
-**Search Google** opens a new tab on google.com with a site restriction for Reddit or the selected subreddit and a time filter. Google controls ranking, date estimates and snippets. Posts and comments can appear together. Open a result and paste its permalink in Saved Reddit links. MAIA stores only the link. This action requires no API credentials.
+**Search Google** opens a new tab on google.com with a site restriction for Reddit or the selected subreddit and a time filter. Google controls ranking, date estimates and snippets. Posts and comments can appear together. Open a result and paste its permalink in Saved Reddit links. MISA stores only the link. This action requires no API credentials.
 
-**Google in MAIA** is optional. Create a [Programmable Search Engine](https://programmablesearchengine.google.com/controlpanel/all) for `www.reddit.com/r/*`. Copy its public Search engine ID into the project-root `.env` as `OPPORTUNITY_GOOGLE_CX=your_engine_id` and restart the API. Users with discovery permission can load the [Google Search Element](https://developers.google.com/custom-search/docs/element) on demand. Google renders its own results in a sandboxed frame. Inline search defaults to the last seven local calendar dates. Google estimates when a page changed and may show different dates from the original Reddit post. Results follow Google ranking. The application does not extract results. If the widget is blocked, use Search Google.
+**Google in MISA** is optional. Create a [Programmable Search Engine](https://programmablesearchengine.google.com/controlpanel/all) for `www.reddit.com/r/*`. Copy its public Search engine ID into the project-root `.env` as `OPPORTUNITY_GOOGLE_CX=your_engine_id` and restart the API. Users with discovery permission can load the [Google Search Element](https://developers.google.com/custom-search/docs/element) on demand. Google renders its own results in a sandboxed frame. Inline search defaults to the last seven local calendar dates. Google estimates when a page changed and may show different dates from the original Reddit post. Results follow Google ranking. The application does not extract results. If the widget is blocked, use Search Google.
 
 ### Google verification and repeat searches
 
@@ -14,13 +14,13 @@ The embedded Google button starts a search only on a deliberate click. It change
 
 Each launch starts a 15-second cooldown. Configure the duration in milliseconds via the Angular `GOOGLE_COOLDOWN_MS` injection token in `google-search.ts`. The only cooldown value saved to session storage is a timestamp. It survives reload in the same tab. If storage is unavailable, the open component guards repeat launches in memory. The timer never initiates a search. External links and Google's own controls remain separate.
 
-Expand **Having trouble with Google verification?** above the panel if Google requests a human check. Complete it manually and avoid refreshing mid-check. The help links open the submitted search directly where supported. A script failure and a verification challenge are different conditions. MAIA does not inspect the widget, track clicks, retry it automatically or solve challenges.
+Expand **Having trouble with Google verification?** above the panel if Google requests a human check. Complete it manually and avoid refreshing mid-check. The help links open the submitted search directly where supported. A script failure and a verification challenge are different conditions. MISA does not inspect the widget, track clicks, retry it automatically or solve challenges.
 
 Clearing results, starting Exa, changing company, leaving Explore Leads or losing discovery permission discards the embedded panel. The cooldown remains in effect. Google controls the frequency of challenges, including those related to shared network traffic.
 
 **Time range support**
 
-| Range | Google in MAIA | External Google | Reddit with a phrase | Exa |
+| Range | Google in MISA | External Google | Reddit with a phrase | Exa |
 | --- | --- | --- | --- | --- |
 | Past hour or 24 hours | Disabled | Native preset | Native preset | Rolling hours |
 | Past 6 or 12 hours | Disabled | Disabled | Disabled | Rolling hours |
@@ -44,7 +44,7 @@ Copy a discussion permalink from Reddit and use Save link. Users with review per
 
 ## Deployment order
 
-1. Follow [the database procedure](../README-MISA.md). Verify the intended target, native backup and restore rehearsal, then upgrade through r13_0014 and r13_0015. The first adds workspaces and leads. The second adds campaigns, runs, lead workflow and revision locking. Never manually stamp an unverified schema. No hosted database was migrated during development.
+1. Follow [the database procedure](../README-MISA.md). Verify the intended target, native backup and restore rehearsal, then upgrade through r13_0014 and r13_0015 (minimum Opportunity Intelligence schema; the current repository head is `r13_0021`). The first adds workspaces and leads. The second adds campaigns, runs, lead workflow and revision locking. Never manually stamp an unverified schema. No hosted database was migrated during development.
 2. Deploy backend and frontend together. Grant company_context/read and the appropriate opportunities actions. Standard users have read, manage, discover, campaigns, review, draft, approve, analytics and export by default. Connection management and publication require separate connect and publish grants. Owner checks apply even to a privileged user. Competitor data also requires competitors/read.
 3. Start with providers disabled. Select a company containing offerings. Save a manual watchlist, add customer phrases, configure filters, save a paused campaign and open run history. An unavailable connector should produce an explicit warning, never fabricated conversations.
 4. Verify provider permissions, credits, allowed content processing and deletion obligations for the intended business use before enabling access. Test a single approved source and inspect its links, attribution, rate-limit errors, dates and data retention. Check costs independently.

@@ -1,5 +1,11 @@
 # Marketing Intelligence SaaS — Project Decision Log
 
+> [!IMPORTANT]
+> **Historical Revision 13 log (through 19 December 2026).** For current decisions and status, see [DECISIONS.md](DECISIONS.md) and [PROGRESS.md](PROGRESS.md).
+> - **Database decision superseded (30 December 2026):** Statements below describing **PostgreSQL or MySQL** as dual first-class supported databases (including Revision 11 notes and Section 21) are **superseded**, as is any earlier **SQL Server-only** statement. **PostgreSQL is primary**, **SQL Server is legacy/compatibility**, and **MySQL is not supported**.
+> - **Section 30 superseded:** API key selection management (`r13_0021`) has been implemented; see [API-KEYS.md](API-KEYS.md).
+> - Retained intact below for decision history.
+
 **Purpose:** Running record of project requirements, architectural decisions, agent responsibilities, workflow behavior, open questions, and changes discussed in chat.\
 **Last updated:** 19 December 2026\
 **Current architecture document:** `Marketing_Intelligence_SaaS_Architecture_Documentation_Revision_13.docx`\
@@ -25,13 +31,13 @@ The product is being designed as a **modular monolith** initially, not as a micr
 | Search / source discovery | Exa API | Confirmed integration |
 | Website mapping / crawling / extraction | Firecrawl API | Confirmed integration |
 | Instagram data | Meta Instagram Graph API | Permission- and account-dependent |
-| Application database | PostgreSQL or MySQL | Both are first-class supported; one active engine is selected through `DATABASE_URL` |
+| Application database | PostgreSQL or MySQL *(superseded 30 Dec 2026 — see top notice: PostgreSQL primary, SQL Server legacy, MySQL not supported)* | Both are first-class supported; one active engine is selected through `DATABASE_URL` |
 | Queue / cache / transient event distribution | Redis | Not the durable source of truth |
 | File storage | Persistent local filesystem | Replaces S3-compatible object storage |
 | Migrations | Alembic | Proposed with SQLAlchemy |
 | Live job progress | FastAPI WebSockets | Keep for progress and notifications only |
 
-**Revision 11 database decision (supersedes earlier PostgreSQL-only recommendations):** PostgreSQL and MySQL are both first-class supported application databases. One engine is selected per deployment through `DATABASE_URL`. The application uses SQLAlchemy 2.x and Alembic so the same domain models and migration chain can target either dialect. Existing application tables are inspected and versioned; missing tables are created by reviewed migrations; unrelated tables are never modified. The separate LangGraph checkpointer is not automatically interchangeable with the business database: use a supported checkpointer backend and configure it separately. See Section 21 below.
+**Revision 11 database decision (supersedes earlier PostgreSQL-only recommendations) *(SUPERSEDED 30 December 2026 — PostgreSQL is primary, SQL Server is legacy, MySQL is not supported)*:** PostgreSQL and MySQL are both first-class supported application databases. One engine is selected per deployment through `DATABASE_URL`. The application uses SQLAlchemy 2.x and Alembic so the same domain models and migration chain can target either dialect. Existing application tables are inspected and versioned; missing tables are created by reviewed migrations; unrelated tables are never modified. The separate LangGraph checkpointer is not automatically interchangeable with the business database: use a supported checkpointer backend and configure it separately. See Section 21 below.
 
 **Initial capacity assumption:** approximately 5–50 concurrent research jobs. This is a planning target, not a capacity guarantee; realistic load testing is required.
 

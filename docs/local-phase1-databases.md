@@ -4,7 +4,7 @@
 
 PostgreSQL is the target for new MISA deployments.
 
-The currently verified development connection uses a Windows OpenSSH local forward to the Hostinger cloud PostgreSQL host. Its observed endpoint and pending migration are recorded in [Hostinger PostgreSQL operations](hostinger-postgresql-operations.md). Do not treat `127.0.0.1:15432` as a local database: it forwards to the remote Hostinger server.
+The currently verified development connection uses a Windows OpenSSH local forward to the hosted PostgreSQL server (`<db-host>`). Its observed setup and migration record are in [Hostinger PostgreSQL operations](hostinger-postgresql-operations.md). Do not treat `127.0.0.1:<tunnel-port>` as a local database: it forwards to the remote hosted server.
 
 Use two database roles:
 

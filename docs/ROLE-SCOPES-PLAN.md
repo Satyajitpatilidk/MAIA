@@ -42,7 +42,7 @@ Verification passed 25 backend identity and role tests, 150 Angular tests, and t
 
 ### Database follow-up
 
-The MySQL tests ran on a fresh loopback instance with temporary data. The fixtures now persist account rows before company records, use an independent SA to issue support grants and check rejection at an exactly representable UTC expiry. The invalid-role test verifies MySQL error 3819 and the named constraint. MySQL is an integration test target only.
+The MySQL tests ran on a fresh loopback instance with temporary data. The fixtures now persist account rows before company records, use an independent SA to issue support grants and check rejection at an exactly representable UTC expiry. The invalid-role test verifies MySQL error 3819 and the named constraint. MySQL is an integration test target only *(superseded 30 December 2026: MySQL is not supported; PostgreSQL is primary and SQL Server is legacy)*.
 
 The simultaneous grant test now uses the migrated PostgreSQL runtime fixture when both PostgreSQL test URLs are configured. The existing PostgreSQL CI job supplies these URLs and runs the backend suite. Locally, Windows Device Guard blocked the PostgreSQL executable. No policy settings were changed. The available SQL Server login is a sysadmin and the dedicated test database already exists. The suite requires a restricted test login and disposable targets. No SQL Server data was changed.
 

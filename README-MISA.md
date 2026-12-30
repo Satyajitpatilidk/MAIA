@@ -1,6 +1,9 @@
 # MISA setup
 
-MISA is the marketing intelligence application. FastAPI and its optional research worker use PostgreSQL for application data. Angular connects to the FastAPI API. The steps below install into a fresh PostgreSQL database. Existing SQL Server or other legacy data requires a separately reviewed transfer and verification plan.
+MISA is the marketing intelligence application. FastAPI and its optional research worker use PostgreSQL for application data in the current code and setup docs. Angular connects to the FastAPI API. The steps below install into a fresh PostgreSQL database. Existing SQL Server or other legacy data requires a separately reviewed transfer and verification plan.
+
+> [!IMPORTANT]
+> **Confirmed database decision (30 December 2026):** **PostgreSQL is primary**, **SQL Server is legacy/compatibility**, and **MySQL is not supported**. Earlier **SQL Server-only** and **MySQL** statements are **superseded**. See [docs/DECISIONS.md](docs/DECISIONS.md). For current progress and open items, see [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## 1. Prepare PostgreSQL on the server
 
@@ -78,7 +81,7 @@ python -m app.cli db doctor
 python -m app.cli identity bootstrap-super-admin
 ```
 
-For an existing database, complete and record a native backup and successful restore rehearsal before migrating. See the [Hostinger PostgreSQL operations note](docs/hostinger-postgresql-operations.md) for the currently verified cloud tunnel, schema state, and required backup references. The doctor should report the current head revision (`r13_0016`) and no missing application tables after migration. Give the runtime role read-only access to the migration record by running this in `psql`, connected to `misa` as `misa_migrator`.
+For an existing database, complete and record a native backup and successful restore rehearsal before migrating. See the [Hostinger PostgreSQL operations note](docs/hostinger-postgresql-operations.md) for the currently verified cloud tunnel, schema state, and required backup references. The doctor should report the current head revision (`r13_0021`) and no missing application tables after migration. Give the runtime role read-only access to the migration record by running this in `psql`, connected to `misa` as `misa_migrator`.
 
 ```sql
 REVOKE INSERT, UPDATE, DELETE ON TABLE public.misa_alembic_version FROM misa_app;
@@ -101,7 +104,7 @@ To enable live providers, set `DEFAULT_LLM_PROVIDER=gemini`, `DEFAULT_LLM_MODEL`
 
 ## Database verification and legacy installations
 
-The active migration chain is `backend/alembic_revision13` and uses `misa_alembic_version`; the current head is `r13_0016`. Later upgrades to an existing schema require backup and restore verification evidence. SQLite is used by the default test suite and as a separate research checkpoint store. PostgreSQL API tests run against the migrated disposable database `misa_postgres_test` using `TEST_POSTGRESQL_URL` and `TEST_POSTGRESQL_APP_URL`. The PostgreSQL test suite uses loopback URLs and resets application rows between tests.
+The active migration chain is `backend/alembic_revision13` and uses `misa_alembic_version`; the current head in source is `r13_0021` (adding Geo Locator `r13_0017`, Traffic Intelligence `r13_0018`, Publications / Style Guides & Our Posts `r13_0019`, account security `r13_0020`, and API key selections `r13_0021` after `r13_0016`). Later upgrades to an existing schema require backup and restore verification evidence. SQLite is used by the default test suite and as a separate research checkpoint store. PostgreSQL API tests run against the migrated disposable database `misa_postgres_test` using `TEST_POSTGRESQL_URL` and `TEST_POSTGRESQL_APP_URL`. The PostgreSQL test suite uses loopback URLs and resets application rows between tests.
 
 For the current Hostinger LinkedIn feature migration status and the proposed temporary SQLite sidecar option, see [Hostinger PostgreSQL operations](docs/hostinger-postgresql-operations.md). The sidecar is not implemented; the LinkedIn analysis API still depends on migration `r13_0013`.
 
@@ -109,7 +112,7 @@ For an existing SQL Server installation, see the [legacy SQL Server operations g
 
 ## Opportunity Intelligence
 
-Open the [implementation checklist](docs/OPPORTUNITY-INTELLIGENCE.md) and [operator guide](docs/OPPORTUNITY-OPERATIONS.md). The module requires the r13_0015 schema, company-context permissions and separate provider configuration for live retrieval. Scheduling needs a recurring worker invocation. Provider reads, external AI analysis of conversations and publication default off.
+Open the [implementation checklist](docs/OPPORTUNITY-INTELLIGENCE.md) and [operator guide](docs/OPPORTUNITY-OPERATIONS.md). The module requires at least the `r13_0015` schema (repo head is `r13_0021`), company-context permissions and separate provider configuration for live retrieval. Scheduling needs a recurring worker invocation. Provider reads, external AI analysis of conversations and publication default off, and `OPPORTUNITY_BROWSER_ONLY` defaults to `true` (blocking platform account verification/connect while keeping **Disconnect** available).
 
 ## Brand recommendations
 

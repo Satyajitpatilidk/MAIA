@@ -25,13 +25,13 @@ The PostgreSQL 14.25 native dump and verification record are in the private .mis
 The development workstation is connected to the Hostinger cloud PostgreSQL server through an SSH local forward:
 
 ```text
-Workstation 127.0.0.1:15432
-  -> SSH tunnel to srv1931647.hstgr.cloud
-  -> PostgreSQL 127.0.0.1:5432 on the Hostinger host
+Workstation 127.0.0.1:<tunnel-port>
+  -> SSH tunnel to <db-host>
+  -> PostgreSQL 127.0.0.1:<pg-port> on the hosted server
   -> database misa
 ```
 
-The live server reported PostgreSQL `14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)`. The migration and runtime URLs both target `127.0.0.1:15432/misa` through this tunnel and use separate PostgreSQL roles. The local tunnel is provided by Windows OpenSSH (`ssh.exe`); the database is hosted remotely, not in a local PostgreSQL installation.
+The live server reported PostgreSQL `14.25 (Ubuntu 14.25-0ubuntu0.22.04.2)`. The migration and runtime URLs both target `127.0.0.1:<tunnel-port>/misa` through this tunnel and use separate PostgreSQL roles. The local tunnel is provided by Windows OpenSSH (`ssh.exe`); the database is hosted remotely, not in a local PostgreSQL installation.
 
 This check used the configured connection and a read-only query for `current_database()`, server address, port, and version. It did not print or record connection credentials.
 

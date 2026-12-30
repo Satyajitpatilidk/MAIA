@@ -1,5 +1,8 @@
 # Step 7 screen plans for approval
 
+> **Status (30 December 2026): Implemented (historical plan).**
+> All three Step 7 screens below have been implemented — Administration (`1674557f`), Research Center (`8ae103a6`, plus refresh/retry fixes `7f0d15f3`, `25b4999c`, `7e82cddf`, `ae81a2dc`) and Opportunity Intelligence (`7656735a`). The proposal-only wording below is retained as history. For current status and open items, see [docs/PROGRESS.md](../docs/PROGRESS.md).
+
 Design proposals only. Implement one approved screen at a time in the order below. Keep URLs and deep links, permission checks, validation, request payloads, retry rules, sidebar order and task order unchanged. Reuse existing tokens, cards, request states and misaDialog. No additional libraries.
 
 ## 1. Administration

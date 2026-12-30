@@ -175,7 +175,7 @@ Visible engagement is summarized only for groups with at least two posts of the 
 - **Competitor account discovery.** Full frontend suite: 60 passed; final agent-focused suite: 14 passed. Relevant backend suites: 49 passed, with 5 focused tests passing after an audit-log follow-up. Production build passed with the existing `app.scss` budget warning (14.63 kB vs 14.00 kB). No live Exa search or Meta collection was performed.
 
 - **Earlier post analysis checks.** 51 backend tests and 3 frontend tests passed. The frontend build passed with the existing `app.scss` budget warning. Tests covered evidence reuse, fabricated quotes, unsupported patterns, engagement grouping, and report rendering.
-- **Earlier connection checks.** The local API and frontend responded after restart. PostgreSQL on port `15432` was not listening at that time, so the database health check timed out. Gemini returned HTTP 503 on the synthetic prompt checks. A complete live report run remains unverified.
+- **Earlier connection checks.** The local API and frontend responded after restart. PostgreSQL on port `<tunnel-port>` was not listening at that time, so the database health check timed out. Gemini returned HTTP 503 on the synthetic prompt checks. A complete live report run remains unverified.
 - **Earlier checks.** The Graph API token screen passed 27 Instagram integration tests and 6 admin UI tests. An earlier full backend run had 181 passes, 18 skips, and one report export failure because Windows Application Control blocked `lxml`.
 
 ## Next useful steps

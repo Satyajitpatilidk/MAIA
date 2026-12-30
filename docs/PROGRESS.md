@@ -1,5 +1,94 @@
 # MISA Implementation Progress
 
+This is the **single main `PROGRESS.md`** for MISA. Other former trackers ([`frontend/PROGRESS.md`](../frontend/PROGRESS.md) and [`QA_PROGRESS.md`](../QA_PROGRESS.md)) now point here.
+
+## Current status (`ver-2` · 30 December 2026)
+
+- **Branch / HEAD:** `ver-2` at `9d1ba547` (*Freeze throttle clock in account security test*). Verified via git.
+- **Database migrations in source (`backend/alembic_revision13`):** `r13_0001` through `r13_0021` (`r13_0017` Geo Locator, `r13_0018` Traffic Intelligence, `r13_0019` publications / Style Guides & Our Posts, `r13_0020` account security & revocable sessions, `r13_0021` API key selections). Verified in source.
+- **Confirmed database decision (30 December 2026):** **PostgreSQL is primary**, **SQL Server is legacy/compatibility**, and **MySQL is not supported**. Verified in code: `backend/app/core/config.py:177-178,343-344` rejects any `DATABASE_TYPE` other than `postgresql` or `sqlserver`, `backend/tests/test_database_config.py:31` asserts `mysql://` fails validation, and `backend/app/modules/research/checkpoint.py:52` rejects MySQL. Residual MySQL compatibility code (`doctor.py:164`, `revision13/base.py:29`, `migration_lock.py`, `models.py:539,1645`, early migrations `r13_0003`/`r13_0004`/`r13_0008`, `PyMySQL` in `requirements.txt`/`requirements.lock`, scripts and test fixtures) still exists in the repo from earlier work. Earlier **SQL Server-only** and **MySQL** statements are **superseded**. See [DECISIONS.md](DECISIONS.md).
+
+### Completed milestones since 17 December 2026
+
+| Area | Details | Evidence | Status |
+|---|---|---|---|
+| **UI Steps 1–7** | Themes, responsive tables, request states, shared confirmations (`b905b1ab`, Step 5); Step 6 account-isolated drafts & unsaved-changes guard (`89001850`, `35431cd5`, `388f424a`, `ce2a5cc5`, `2fed919f`); Step 7 plans (`3edd7ddb`) & redesigns for Administration (`1674557f`), Research Center (`8ae103a6` + fixes `7f0d15f3`, `25b4999c`, `7e82cddf`, `ae81a2dc`) and Opportunity Intelligence (`7656735a`). | Commits verified in git. Steps 1–4 individual runs not in git log (consolidated into `b905b1ab`, whose message reports Step 5 accepted on Linux at `641.12 kB`, 184 tests passing). | Done (Steps 1–4 details reported) |
+| **Themes / styles** | 3 light styles (`classic`/Lavender, `sand`/Peach, `mint`/Cyan), 3 dark styles (`midnight`/Midnight, `graphite`/Graphite, `black`/Black) and `system` mode following OS preference. | Verified in `frontend/src/_design.scss` and `frontend/src/app/app.html`. | Verified in code |
+| **Unsaved-changes guard** | Shared `Unsaved` service & route `canDeactivate: [leaveEditor]` protecting workspace editors, dialogs, tabs/switches and unload. | Verified in `frontend/src/app/core/unsaved.ts` and `frontend/src/app/app.routes.ts`. | Verified in code |
+| **Permission-gated landing (`7b7527ea`)** | Workspace landing and navigation gated by effective page permissions via `WorkspaceAccess`. Admins land only on permitted pages (`/admin` requires `SUPER_ADMIN`, or `ADMIN` with at least one of `admin.users:read`, `admin.monitoring:read`, `admin.audit:read`, `admin.security:read`, `admin.security:activity`). **No new permissions added.** | Verified in `7b7527ea` (6 frontend files only; no backend/permission changes) and `frontend/src/app/core/workspace-access.ts`. | Verified in code & git |
+| **Questionnaire drafts (`89001850`, `1ea7e12d`, `51ac1683`)** | Stored in `sessionStorage` under `misa.account/<encodedUserId>/misa.style.*`. Legacy unowned `misa.style.*` keys purged on startup. Kept for the **same account** after session expiry (`identify(null)`), removed for a **different account** on sign-in (`clearQuestionnairesExcept(next)`) and removed on **sign out** (`signOut()`). | Verified in `frontend/src/app/core/account-storage.ts` and `account-storage.spec.ts`. Browser check still open. | Verified in code; browser check open |
+| **Browser-only mode (`6d1f88ee`)** | `OPPORTUNITY_BROWSER_ONLY` defaults to `True`. Blocks platform account verification/connect (`HTTP 409`; **Verify & connect** disabled with `"Account verification is paused in browser-only mode."`), enabling/resuming scheduled API discovery, and API publishing. **Disconnect** still works and clears matching drafts. | Verified in `backend/app/core/config.py:231`, `backend/app/api/v1/opportunities.py:365-382`, `opportunities.component.html` and `6d1f88ee`. | Verified in code & git |
+| **API key management (`r13_0021`)** | Additive migration `r13_0021_keys.py` (`misa_credential_selections`) and Super Admin key-selection workflow. See [API-KEYS.md](API-KEYS.md) and [hostinger-postgresql-operations.md](hostinger-postgresql-operations.md). | Migration file & docs verified; live key checks remain provider-specific. | Implemented |
+| **Account security & onboarding (`r13_0020`)** | Single-use temporary passwords, revocable sessions, in-place sensitive-action confirmation, security activity and credential delivery. | Migration `r13_0020_account_security.py` and `9d1ba547` verified in git. | Implemented |
+| **Publications / Style Guides & Our Posts (`r13_0019`)** | Four private tables (`misa_brand_publications`, `misa_brand_post_media`, `misa_brand_observations`, `misa_brand_post_records`) plus read-only platform sync option. | Migration `r13_0019_publications.py` verified in source. | Implemented |
+
+### Latest verification snapshot (HEAD `9d1ba547`)
+
+| Check | Result | Verification level |
+|---|---|---|
+| Git HEAD | `9d1ba547` on `ver-2` | Verified |
+| Frontend tests (`npm test`) | `209/209` passed | **Reported** (not re-run here; latest local log in `outputs/misa-qa-20261221/opportunity-7e82cddf/test-5.log` is `204/204` from prior Step 7 commit) |
+| Backend tests (`pytest`) | `491 passed, 18 skipped` | **Reported** (not re-run here) |
+| Frontend production initial bundle | `656.85 kB` (budget: `650kB` warning, `700kB` error in `frontend/angular.json`) | Budget **verified**; `656.85 kB` size **reported** (no local Linux build log at `9d1ba547`) |
+
+### Open items
+
+- **Browser draft check:** manual browser verification of questionnaire draft recovery after session expiry (same account), purge for a different account on sign-in, and purge on sign out.
+- **PostgreSQL testing:** run live/disposable PostgreSQL test suites (previously blocked locally by Windows Device Guard / pending test URLs).
+- **Build-tool `npm audit` findings:** reported; needs triage and remediation tracking.
+- **Bundle size warning:** reported initial bundle `656.85 kB` exceeds the `650kB` warning threshold (limit `700kB`).
+- **Stacked old styles:** legacy/layered rules remain in `frontend/src/styles.scss` alongside `_design.scss`, `_controls.scss` and `_table-cards.scss`.
+- **Previously open operational checks:** live provider verification (Gemini, Exa, Firecrawl, Meta, Reddit/X), Redis/Celery multi-worker reliability, production backup/DR rehearsal evidence, object-storage decision and screen-reader/full accessibility conformance.
+
+### Archived tracker details (complete record from replaced trackers)
+
+#### Step 6–7 frontend history (formerly `frontend/PROGRESS.md`)
+
+- **Guard Brand Studio and issued credentials during navigation (`35431cd5`):** Shared confirmation, stale answer checks, native unload handling and sign-in device appearance. Chrome dummy checks covered palette, sidebar, Back, sign-out, reload and close on Markdown, plus issued credential Back and Forward. Fixed Enter also clicking the newly focused Cancel button. Verification: `191 passed (191)`, workaround compilation passed; logs in `outputs/misa-qa-20261221/step6b-89001850/s1final-*.log`.
+- **Protect Company Information and Growth Profile edits (`388f424a`):** Compare current values with saved company and growth data. Guard cancel, company switch, tabs, library return and navigation. Later edits survive in-flight saves. Verification: `192 passed (192)`, workaround compilation passed; logs in `outputs/misa-qa-20261221/step6b-89001850/s2-*.log`.
+- **Protect lead reviews, outreach replies and research briefs (`ce2a5cc5`):** Resumed five working-tree changes from `388f424a`. Owner reported a Linux snapshot of `650.73 kB` before follow-up fixes. Fixed a sort that dropped dirty tracking on the same lead and normalized missing note and reply values; added sorting and reversion regression. Chromium with intercepted fixtures passed lead changes, reverting, 422 and successful saves for both editors, simultaneous drafts, research scope and dropdown cancellation (`final3-browser.log`). Verification: `192 passed (192)`, workaround compilation passed; logs in `outputs/misa-qa-20261221/step6b-89001850/done3-*.log`.
+- **Guard remaining workspace editors and dialog exits (`2fed919f`):** Extended shared guard to account and administration, company dialogs, chat, agents, competitor tools, discovery, post media and import, geo, reports and additional lead selections. Fixed an empty company field triggering a false warning after reversion and added a regression. Chromium passed 18 sampled editor paths (`final4browser.log`), prior-stage navigation (`guardfinal-browser.log`), lead selections and transcript discard (`verify3browser.log`, `verifyMedia.log`). Targeted checks, not a replay of every Step 6 matrix cell. Verification: `193 passed (193)`, workaround compilation passed; logs in `outputs/misa-qa-20261221/step6b-89001850/verify4-*.log`.
+- **Document Step 7 screen plans for review (`3edd7ddb`):** Plans in `STEP7-PLANS.md` for Administration, Research Center and Opportunity Intelligence (superseded as plans once implemented). Verification: `193 passed (193)`, workaround compilation passed; logs in `outputs/misa-qa-20261221/step6b-89001850/plans-*.log`.
+- **Redesign Administration (Step 7, `1674557f`):** Six HTML/SCSS files (`admin-center`, `policy`, `security`); no changes to permissions, routes, API contracts, requests or guards. Role badge beside title, feedback adjacent to active section, wrapping desktop tabs / narrow section picker (900–901 px gap closed), Unicode ellipsis (`…`), policy target banner (`scope-target`), distinct personal security border/label (`.box.personal`), aligned user identity/role/access columns and decorative `aria-hidden="true"` Active/Inactive icons. Dummy-data Chromium checks passed across all 8 style modes (0 contrast warnings on tested pairs, keyboard tab order/visible focus, 900/901 px breakpoints, personal security, loading, empty, offline retry, 6 guard checks). Verification: `193 passed (193)` across 5 sequential runs; workaround compilation `641.45 kB` raw initial (existing `research.component.scss` warning); logs in `outputs/misa-qa-20261221/admin-3edd7ddb/final-*.log`, `review-gate.log`, `guard7-final.log`.
+- **Redesign Research Center (Step 7, `8ae103a6`):** Brief and `/research/:id` across `research.component.{html,scss,ts,spec.ts}`; no changes to permissions, routes, API contracts, requests or guards. Deduplicated `research.component.scss` locally to `13,790 bytes` raw (under `14.00 kB` warning budget; zero warnings). Grouped brief inputs into Objective and Scope & sources fieldsets, fixed letter-by-letter status pill wrapping in Recent research (full-width objectives above aligned Status, Date and Action columns; labelled cards on phones), separated Simulated result banner heading, added side-by-side sticky Finding Detail on wide screens (stacked with selected state, `aria-current` and focus return on Close on narrow widths), safe URL wrapping, and hardened live polling (no `findingLoading` flicker or reset of typing/scroll/focus/comparison; polite live region for meaningful transitions). Verification: `195 passed (195)` across 5 sequential runs; workaround compilation `641.45 kB` raw initial, `research-component` `113.64 kB`, 0 warnings. Matrix (`320/390/768/1440 x 8` style modes) and behavior checks passed with 0 errors, 0 writes, 0 contrast warnings on tested pairs. Logs in `outputs/misa-qa-20261221/research-1674557f/final2-*.log`, `after2.log`, `verify-behavior2.log`.
+- **Keep Research Center background refresh failures silent (Step 7, `7f0d15f3`):** Failed background findings, iteration and job refreshes preserve displayed data and existing action errors; later successful findings polls leave bulk review errors visible; foreground requests still report failures; failed job poll still stops polling. Incoming findings regression failed on `8ae103a6`. All 17 Research Center tests passed; 5 sequential runs `197/197`; Windows workaround build `641.45 kB` raw initial, `research-component` `113.56 kB`, 0 warnings, `research.component.scss` `13,790 bytes`. Logs in `outputs/misa-qa-20261221/research-fix-8ae103a6/`. Reported `653.00 kB` Linux result applied to the prior redesign.
+- **Show when Research Center live updates stop (Step 7, `25b4999c`):** Failed job poll shows a separate `"Live updates stopped"` alert; Retry reads only the job, clearing alert and resuming polling for queued/running jobs on success, keeping Retry on failure. Selected-iteration read failure keeps displayed detail while polling continues. New Retry test failed on `7f0d15f3`. All 18 Research Center tests passed; 5 sequential runs `198/198`; Windows workaround build `641.45 kB` raw initial, `research-component` `114.33 kB`, 0 warnings, stylesheet `13,790 bytes`. Logs in `outputs/misa-qa-20261221/research-retry-7f0d15f3/`.
+- **Refresh final research results on Retry (Step 7, `7e82cddf`):** Retry uses the same read-only path as a scheduled poll, refreshing selected iteration, findings and conflicts even if the job finished while disconnected; only queued/running jobs resume polling; findings/conflicts refresh independently of iteration detail; typed notes, filters, selection and unrelated errors stay intact. Regression failed on `25b4999c`. All 20 Research Center tests passed; 5 sequential runs `200/200`; Windows workaround build `641.45 kB` raw initial, `research-component` `114.20 kB`, 0 warnings, stylesheet `13,790 bytes`. Logs in `outputs/misa-qa-20261221/research-final-25b4999c/`.
+- **Retry stale final research results (`ae81a2dc`):** Owner accepted `7e82cddf` at `653.00 kB` on Linux with five `200/200` runs. When polling ends, failed background findings or conflicts show a results warning and Retry reads only failed resources. Three regression cases failed first; then all 23 Research Center tests passed. Logs in `outputs/misa-qa-20261221/opportunity-7e82cddf/research-*.log`.
+- **Redesign Opportunity Intelligence (Step 7, `7656735a`):** Explicit active group/view; discovery and lead filters near results; selection count beside Save selected; two-column inbox stacking on narrow screens with focus transfer between list and conversation; score/identity before separate note and reply controls; lead-specific editors reject stale saves; background discovery keeps edited lead and version visible. Template parity with `7e82cddf`: all 34 permission conditions, 104 event bindings (mobile return focuses list), 48 model bindings and 21 API call expressions accounted for. Chromium intercepted fixtures: 3 roles covered 800 view/width/appearance combinations at `320/390/768/1440 px` across 6 styles + both System preferences, 0 horizontal overflow, 96 filtered inbox checks with 0 sampled contrast failures; checked focus, 200% zoom, empty queue, offline Retry, expiry, navigation guards, dropdown cancellation, two dirty editors, simulated 422 and double-click sending 1 request each. Five sequential runs `204/204`; Windows workaround build `641.45 kB` raw initial, `opportunities-component` `104.04 kB`, `research-component` `114.92 kB`, 0 warnings, local styles `11,423 bytes` raw. Logs in `outputs/misa-qa-20261221/opportunity-7e82cddf/`.
+
+#### QA tracker snapshot (formerly `QA_PROGRESS.md`, 25 December 2026)
+
+Release verification remained open. Rechecked **161 scenarios** (including 80 buttons) and retained **69 earlier results**, covering the **230 outstanding cases** from the **1,288-control** inventory (`ManualTests` columns I–K; `Retest` lists 29 priorities). Chromium used isolated data and some preset screen states. Across all 131 button cases, the browser clicked 127 (`X Paused` and `Search Google` disabled; two standalone buttons replaced by shared pagination in both authorized views).
+
+| Evidence | Cases | What the test covered |
+| --- | ---: | --- |
+| UI state | 54 | Selected values, filters, validation or results. |
+| External link | 33 | URL and return path with network access blocked. |
+| Saved state | 24 | Read through local API or after reload. |
+| Failure handling | 15 | Verified error path. Success remains open. |
+| Panel toggle | 13 | Opening, closing and reopening a section. |
+| Internal route | 8 | Destination screen and route. |
+| Queued request | 8 | Verified submission. Worker completion remains open. |
+| Mock response | 6 | Result with a simulated dependency. |
+
+| Feature group | Cases | Controls checked |
+| --- | ---: | --- |
+| Research | 46 | Agents, research jobs, Instagram, Reddit and post analysis |
+| Post recommendations | 39 | Style guides, post library and drafts |
+| Competitors | 32 | Directory, profiles, discovery, LinkedIn and website analysis |
+| Opportunity Intelligence | 28 | Lead search, watchlists, campaigns and outreach |
+| Geo Locator | 9 | Location and traffic analysis |
+| Other screens | 7 | Chat, reports and list filters |
+
+- **Chat regression fixed:** double-click previously sent two requests and created two conversations; handler now ignores repeat submissions while pending (`Start a chat`, `New conversation`, `+ New` each created 1 on retest). Empty chat recovered after network failure; refreshing before request reached server left count unchanged. Evidence refs: `outputs/misa-qa-20261221/round5/{changes.diff,red.log,edge.jsonl,chatisolated.jsonl}`.
+- **Permissions and session expiry:** Super Admin revoked/restored chat access (User received `403` while blocked, created 1 chat after restoration). Admin policy change returned `403`; stale update returned `409`. Forcing one session to expire in the test database returned that browser to login while 3 other sessions stayed signed in; natural expiry over time was not tested.
+- **Regression results and limits (25 Dec 2026):** 656 distinct automated tests passed (156 frontend, 490 backend base run, +7 MySQL *(historical — MySQL is not supported at runtime)*, +3 PostgreSQL). Windows Application Control blocked SQL Server driver for 8 cases. Success remained open for 15 failure checks and completion for 8 queued actions; 6 checks used simulations; live OAuth, paid APIs and publishing excluded. Evidence refs: `outputs/misa-qa-20261221/{MISA-QA-Continuation.xlsx,round6/230.csv,round6/commands.txt,round6/index.html,MISA-QA-Round6.zip,round6/frontend.log,round6/backend.log,round6/mysql.log,round6/verify.log}`. `QA_PROGRESS.docx` is left unchanged as a binary archive.
+
+---
+
+## Historical log (through 17 December 2026)
+
 ## Traffic Intelligence · 17 December 2026
 
 Implemented the [six-phase Geo Locator plan](GEO-TRAFFIC-INTELLIGENCE-PLAN.md). The deployed database is at r13_0018. See the [operator record](hostinger-postgresql-operations.md) for backup and migration checks. The feature applies to new log uploads. Legacy runs remain accessible.
@@ -69,7 +158,7 @@ The active system is MISA, implemented as an Angular frontend and FastAPI modula
 - Notification records and filtering
 - Audit events and account lifecycle history
 - Provider, integration and agent configuration records
-- Migrations `r13_0001` through `r13_0016` in source and on the hosted PostgreSQL database as of 16 December 2026.
+- Migrations `r13_0001` through `r13_0016` in source and on the hosted PostgreSQL database as of 16 December 2026 *(historical snapshot; source chain now reaches `r13_0021`)*.
 
 ### Opportunity Intelligence (local implementation)
 
@@ -161,7 +250,7 @@ Live provider success is not assumed until credentials, app permissions and an o
 
 ## Database operations
 
-Active migration chain:
+Active migration chain *(historical snapshot as of 16 December 2026; current source head is `r13_0021`)*:
 
 ```text
 backend/alembic_revision13
