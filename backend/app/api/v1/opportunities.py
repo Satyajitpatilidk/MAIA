@@ -370,6 +370,8 @@ def account(context_id: UUID,body: Sender,actor: CurrentUserAccount,db: Session=
     if not token:
         raise HTTPException(404,"Account is not provisioned for this company.")
     if body.connected:
+        if getattr(settings, "OPPORTUNITY_BROWSER_ONLY", False):
+            raise HTTPException(409, "Platform account verification is paused.")
         with httpx.Client(timeout=10,follow_redirects=False) as client:
             outreach.verify(client,body.sender,token,settings)
     else:

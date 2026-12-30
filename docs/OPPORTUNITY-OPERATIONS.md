@@ -40,7 +40,7 @@ Open Opportunity Intelligence → Explore Leads. Choose Reddit, enter a phrase o
 
 Copy a discussion permalink from Reddit and use Save link. Users with review permission can add and remove links. The workspace stores up to 500 links per company, strips tracking parameters and never fetches the pasted page. Existing imported leads remain separate. Bookmarks share the workspace revision with settings and stay out of provider requests and campaign snapshots.
 
-`OPPORTUNITY_BROWSER_ONLY` defaults to true. Restart the API and any running opportunity worker after upgrading. This mode pauses X, Reddit API collection, scheduled discovery and API publishing. Existing campaign schedules are retained. Workers cancel queued API runs when processing them in this mode. Review enabled schedules before turning browser-only mode off, since overdue schedules can run when the worker resumes. Optional AI suggestions still use the configured provider when requested.
+`OPPORTUNITY_BROWSER_ONLY` defaults to true. Restart the API and any running opportunity worker after upgrading. This mode pauses X, Reddit API collection, scheduled discovery, API publishing and sender account verification. The browser disables Verify & connect and displays “Account verification is paused in browser-only mode.” Disconnect remains available for existing connections. Existing campaign schedules are retained. Workers cancel queued API runs when processing them in this mode. Review enabled schedules before turning browser-only mode off, since overdue schedules can run when the worker resumes. Optional AI suggestions still use the configured provider when requested.
 
 ## Deployment order
 
@@ -102,7 +102,7 @@ All routes below use /api/v1/opportunities and the existing authenticated API. U
 | POST /{company}/campaigns, POST /{company}/campaigns/{id}/{action} | Create or edit, run, duplicate, pause, resume or delete |
 | GET, PATCH, DELETE /{company}/leads/{id} | Review one lead, record feedback and follow-up, remove source data |
 | POST /{company}/leads/{id}/outreach | Template, AI draft, edit, discard, approve, publish or record manual contact |
-| POST /{company}/accounts | Verify and connect or disconnect a provisioned sender |
+| POST /{company}/accounts | Verify and connect a provisioned sender when browser-only mode is off, or disconnect an existing connection |
 | GET /{company}/analytics?days=30 | Aggregates, attribution, topic suggestions and optional export |
 | GET /links/{kind}/{id} | Owner-checked resolution of notification links |
 

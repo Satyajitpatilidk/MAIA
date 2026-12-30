@@ -494,3 +494,20 @@ def test_missing_schema_returns_actionable_service_error(flow):
     assert response.status_code == 503
     assert "r13_0015" in response.json()["detail"]
     assert flow.client.get("/api/v1/opportunities/access").status_code == 200
+
+
+def test_paused_platform_account_verification_makes_no_provider_request(flow, monkeypatch):
+    from app.modules.opportunities import outreach
+    f = flow
+    f.settings.OPPORTUNITY_BROWSER_ONLY = True
+    monkeypatch.setattr(api, "check", lambda db, actor, cid, action=None: f.ctx)
+    f.settings.OPPORTUNITY_SENDERS = SecretStr('{"' + str(f.ctx.id) + '":{"@official":"fixture-token"}}')
+    def forbidden(*args, **kwargs):
+        raise AssertionError("Paused platform verification attempted an outbound request")
+    monkeypatch.setattr(outreach.httpx, "Client", forbidden)
+    response = f.client.post(f.path + "/accounts", json={"sender": "@official", "connected": True})
+    assert response.status_code == 409
+    assert "paused" in response.text.lower()
+    assert f.client.get(f.path).json()["senders"].get("@official") is not True
+    # Local disconnect remains available while paused.
+    assert f.client.post(f.path + "/accounts", json={"sender": "@official", "connected": False}).status_code == 200

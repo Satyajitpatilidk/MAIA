@@ -910,11 +910,14 @@
           <div class="row entry">
             <b>{{ s.key }}</b>
             <button [class.misa-permission-hidden]="workspaceAccess.denied('opportunities:connect')"
-              [disabled]="!data.permissions.includes('connect')"
+              [disabled]="!data.permissions.includes('connect') || (data.browser_only && !s.value)"
               (click)="connect(s.key, !s.value)"
             >
               {{ s.value ? 'Disconnect' : 'Verify & connect' }}
             </button>
+            @if (data.browser_only && !s.value) {
+              <small role="status">Account verification is paused in browser-only mode.</small>
+            }
           </div>
         } @empty {
           <p>No official accounts provisioned. Draft, copy and record replies manually.</p>

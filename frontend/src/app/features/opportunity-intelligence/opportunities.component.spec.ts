@@ -492,7 +492,7 @@ describe('Opportunity Intelligence', () => {
     expect(fixture.nativeElement.textContent).toContain('Configure discovery');
   });
 
-  async function reviewFixture() {
+  async function reviewFixture(overrides: Record<string, unknown> = {}) {
     const lead = {
       id: 'l1',
       sources: ['r/shop'],
@@ -535,7 +535,7 @@ describe('Opportunity Intelligence', () => {
         of(
           url.endsWith('analytics')
             ? { counts: { hot: 1 }, dimensions: [], topics: [] }
-            : dashboard,
+          : { ...dashboard, ...overrides },
         ),
       );
     TestBed.configureTestingModule({
@@ -551,9 +551,64 @@ describe('Opportunity Intelligence', () => {
     fixture.detectChanges();
     const page = fixture.componentInstance;
     await vi.waitFor(() => expect(page.data).toBeDefined());
+    await fixture.whenStable();
     fixture.detectChanges();
     return { fixture, page, request };
   }
+
+  it('explains browser-only account verification and leaves disconnect available', async () => {
+    const { fixture, page, request } = await reviewFixture({
+      browser_only: true,
+      permissions: ['connect'],
+      senders: { '@paused': false, '@linked': true },
+    });
+    page.show('Outreach');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) => Array.from(root.querySelectorAll('button')).find(
+      item => item.textContent?.trim() === label,
+    )!;
+    const connect = button('Verify & connect') as HTMLButtonElement;
+    const disconnect = button('Disconnect') as HTMLButtonElement;
+
+    expect(connect.disabled).toBe(true);
+    expect(root.textContent).toContain('Account verification is paused in browser-only mode.');
+    connect.click();
+    await fixture.whenStable();
+    expect(request).not.toHaveBeenCalledWith(
+      'POST', '/opportunities/c1/accounts', expect.objectContaining({ connected: true }),
+    );
+
+    expect(disconnect.disabled).toBe(false);
+    disconnect.click();
+    await fixture.whenStable();
+    expect(request).toHaveBeenCalledWith(
+      'POST', '/opportunities/c1/accounts', { sender: '@linked', connected: false },
+    );
+    expect(root.textContent).not.toContain('The current data has changed.');
+  });
+
+  it('keeps account verification enabled when browser-only mode is off', async () => {
+    const { fixture, page, request } = await reviewFixture({
+      browser_only: false,
+      permissions: ['connect'],
+      senders: { '@official': false },
+    });
+    page.show('Outreach');
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const connect = Array.from(root.querySelectorAll('button')).find(
+      item => item.textContent?.trim() === 'Verify & connect',
+    ) as HTMLButtonElement;
+
+    expect(connect.disabled).toBe(false);
+    expect(root.textContent).not.toContain('Account verification is paused in browser-only mode.');
+    connect.click();
+    await fixture.whenStable();
+    expect(request).toHaveBeenCalledWith(
+      'POST', '/opportunities/c1/accounts', { sender: '@official', connected: true },
+    );
+  });
 
   it('never posts a stale note or draft when switching leads, even with identical saved text', async () => {
     const { fixture, page, request } = await reviewFixture();
