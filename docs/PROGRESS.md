@@ -22,16 +22,17 @@ This is the **single main `PROGRESS.md`** for MISA. Other former trackers ([`fro
 | **Account security & onboarding (`r13_0020`)** | Single-use temporary passwords, revocable sessions, in-place sensitive-action confirmation, security activity and credential delivery. | Migration `r13_0020_account_security.py` and `9d1ba547` verified in git. | Implemented |
 | **Publications / Style Guides & Our Posts (`r13_0019`)** | Four private tables (`misa_brand_publications`, `misa_brand_post_media`, `misa_brand_observations`, `misa_brand_post_records`) plus read-only platform sync option. | Migration `r13_0019_publications.py` verified in source. | Implemented |
 
-### Latest verification snapshot (HEAD `9d1ba547`)
+### Latest verification snapshot (30 December 2026 · post-`css-what`/`domutils` update)
 
 | Check | Result | Verification level |
 |---|---|---|
-| Git HEAD | `9d1ba547` on `ver-2` | Verified |
-| Frontend tests (`npm test`) | `209/209` passed | **Reported** (not re-run here; latest local log in `outputs/misa-qa-20261221/opportunity-7e82cddf/test-5.log` is `204/204` from prior Step 7 commit) |
-| Backend tests (`pytest`) | `491 passed, 18 skipped` | **Reported** (not re-run here) |
-| Frontend production initial bundle | `656.85 kB` (`main` `616.20 kB` + `styles` `40.64 kB`; warning by `6.84 kB` over `650.00 kB`, limit `700.00 kB`) | **Verified** on Windows normal `npm run build` (30 Dec 2026) |
+| Git branch / baseline | `ver-2` (started at `9d1ba547`; steps committed sequentially) | **Verified** |
+| Backend tests (`pytest -q --tb=short`, isolated SQLite, blank keys) | **`491 passed, 18 skipped`** in `534.84s` (0 failed) | **Verified** (30 Dec 2026) |
+| Frontend tests (`npm test -- --watch=false`, 5 sequential runs) | **`209/209` passed (`36/36` files) on all 5 runs** | **Verified** (30 Dec 2026) |
+| Frontend production build (`npm run build`) | **Passed** — `656.85 kB` initial (`main` `616.20 kB` + `styles` `40.64 kB`; transfer `150.25 kB`; warning by `6.84 kB` over `650.00 kB`, limit `700.00 kB`) | **Verified** (30 Dec 2026) |
+| `npm audit` (after `css-what@8.1.0` & `domutils@4.1.2`) | **`0 vulnerabilities`** (down from 1 moderate, 1 high) | **Verified** (30 Dec 2026) |
 | Browser draft check (fresh SQLite) | **3/3 passed** in headless Chrome against isolated SQLite API + fresh build (blank external keys, `.env` loading blocked): (1) same user kept `1` key across 401 expiry and resumed exact text; (2) different user cleared User A's key (`1 → 0` immediately on login), saw no prompt or text; (3) sign out deleted User B's key (`1 → 0`) and re-login showed no prompt or text. *(Earlier stale Dec 28 `dist` reproduced the pre-`1ea7e12d` leftover-key bug, confirming the fix.)* | **Verified** (30 Dec 2026; automated CDP via ephemeral Chrome profile; `chrome_devtools` MCP was unavailable) |
-| **Build-tool `npm audit`** | Updated `css-what` (`8.0.0 → 8.1.0`) and `domutils` (`4.0.2 → 4.1.2`, which transitively updated `dom-serializer` `3.1.1 → 3.2.0` and added nested `entities@9.0.0`). `package.json` unchanged. Fresh `npm audit` reports `0 vulnerabilities` (down from 1 moderate, 1 high). | **Verified** (30 Dec 2026) |
+| Disposable PostgreSQL (`misa_postgres_test`) | Not tested (no disposable local PostgreSQL DB configured; nothing installed) | **Not tested** |
 
 ### Open items
 
