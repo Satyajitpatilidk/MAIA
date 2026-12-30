@@ -152,7 +152,11 @@ def test_paging_and_recent_login(client, db_session):
     )
 
 
-def test_pending_setup_replaced_and_throttled(client, db_session):
+def test_pending_setup_replaced_and_throttled(client, db_session, monkeypatch):
+    from app.modules.identity import sessions
+
+    throttle_time = utc_now()
+    monkeypatch.setattr(sessions, "utc_now", lambda: throttle_time)
     h, r = create(client, db_session)
     path = BASE + "/" + r["id"]
     body = {"login_id": r["login_id"], "password": r["temporary_password"]}
