@@ -261,3 +261,32 @@ app-root {
     .sidebar:not(.open) { display:none; }
   }
 }
+
+/* Collapsible sidebar */
+app-root .rail-tools { margin-top: auto; display: grid; gap: 6px; padding: 8px 10px 10px; }
+app-root .rail-btn { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; cursor: pointer;
+  border: 1px solid var(--misa-border); background: transparent; color: inherit; font-size: 13px; }
+app-root .rail-btn kbd { margin-left: auto; }
+@media (min-width: 681px) {
+  app-root .topbar .jump-open { display: none; }
+  app-root .nav-collapsed .sidebar { width: 72px; overflow-x: hidden;
+    .brand { justify-content: center; padding-inline: 0; }
+    .brand > div:not(.brand-mark), h2, .rail-btn span:not([aria-hidden]), kbd { display: none; }
+    h2 + * { border-top: 1px solid var(--misa-border); }
+    a.nav-item[href], button.nav-item { font-size: 0; justify-content: center; padding-inline: 0; }
+    .nav-item > span[aria-hidden] { margin: 0; }
+    button.nav-item > span[aria-hidden] { font-size: 17px; }
+    .nav-item b { display: none; }
+    .rail-tools { padding-inline: 8px; }
+    .rail-btn { justify-content: center; padding: 0; }
+  }
+  app-root .app-shell.nav-collapsed .main-area { margin-left: 96px; }
+}
+@media (max-width: 680px) { app-root .rail-tools { display: none; } }
+/* Keep brand and rail tools in view; only the page links scroll. */
+@media (min-width: 681px) {
+  app-root .app-shell .sidebar { overflow: hidden;
+    .nav-groups { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+    .rail-tools { margin-top: 0; flex: none; }
+  }
+}

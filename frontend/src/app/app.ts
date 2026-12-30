@@ -1,3 +1,4 @@
+import { ThemePickerComponent, Aesthetic } from './shared/theme-picker.component';
 import { Unsaved, editor, snapshot } from './core/unsaved';
 import { AccountStorage } from './core/account-storage';
 import { CommandPaletteComponent } from './shared/command-palette.component';
@@ -15,8 +16,12 @@ import { EMPTY, catchError, defer, filter, of, retry, throwError, timer } from '
 import { ThemeMode } from './core/api.service';
 
 type Row = any;
+function readNavCollapsed() {
+  try { return localStorage.getItem('misa.device.nav') === '1'; } catch { return false; }
+}
+
 @Component({
-  selector: 'app-root', standalone: true, imports: [CommandPaletteComponent, RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterOutlet],
+  selector: 'app-root', standalone: true, imports: [ThemePickerComponent, CommandPaletteComponent, RequestStateComponent, DialogDirective, CommonModule, FormsModule, RouterOutlet],
   templateUrl: './app.html', styleUrls: ['./app.scss', './company-contexts.scss']
 })
 export class App implements AfterViewChecked {
@@ -253,6 +258,16 @@ export class App implements AfterViewChecked {
     this.rememberAppearance();
   }
 
+  navCollapsed = readNavCollapsed();
+  toggleSidebar() {
+    this.navCollapsed = !this.navCollapsed;
+    try { localStorage.setItem('misa.device.nav', this.navCollapsed ? '1' : '0'); } catch { /* Optional. */ }
+  }
+  pickAesthetic(a: Aesthetic) {
+    this.setStyle(a.mode, a.style);
+    this.setTheme(a.mode);
+  }
+
   go(event: MouseEvent, section: Parameters<App['navigateTo']>[0]) {
     // Let the browser handle open-in-new-tab clicks.
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
@@ -315,7 +330,9 @@ export class App implements AfterViewChecked {
   }
 
   private restoreAppearance(preferred?: ThemeMode) {
-    this.theme = preferred || (this.storage.read('misa_theme', true) as ThemeMode) || 'light';
+    const changed = preferred && preferred !== this.storage.read('misa_profile_theme', true);
+    this.theme = (changed ? preferred : this.storage.read('misa_theme', true) as ThemeMode) || preferred || 'light';
+    if (preferred) this.storage.write('misa_profile_theme', preferred, true);
     this.lightStyle = this.storage.read('misa_light_style', true) || 'classic';
     this.darkStyle = this.storage.read('misa_dark_style', true) || 'midnight';
     if (!this.storage.ready && !this.token) {
@@ -329,7 +346,7 @@ export class App implements AfterViewChecked {
     this.applyTheme(this.theme);
     document.documentElement.dataset['light'] = this.lightStyle;
     document.documentElement.dataset['dark'] = this.darkStyle;
-    if (preferred) this.storage.write('misa_theme', preferred, true);
+    if (preferred) this.storage.write('misa_theme', this.theme, true);
   }
 
   loadAccountShell() {

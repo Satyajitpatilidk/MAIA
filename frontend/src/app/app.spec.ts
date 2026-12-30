@@ -483,4 +483,168 @@ describe('App', () => {
       expect(text).toContain('Fix first');
     });
   });
+
+  describe('Theme and collapsible sidebar', () => {
+    beforeEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+      document.documentElement.removeAttribute('data-theme');
+      delete document.documentElement.dataset['light'];
+      delete document.documentElement.dataset['dark'];
+    });
+
+    afterEach(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+
+    it('keeps the selected theme after reload and removes the old account dropdowns', () => {
+      const fixture1 = TestBed.createComponent(App);
+      const app1 = fixture1.componentInstance;
+      const http1 = TestBed.inject(HttpTestingController);
+      app1.token = 'test-session';
+      app1.loadAccountShell();
+      http1.expectOne(app1.api + '/me/profile').flush({
+        user_id: 'u-theme', user_role: 'USER', capabilities: ['company_context:read'],
+        preferences: { theme: 'light' },
+      });
+      http1.expectOne(app1.api + '/company-contexts').flush([]);
+      http1.expectOne(app1.api + '/me/preferences').flush({});
+      fixture1.detectChanges();
+
+      const root1: HTMLElement = fixture1.nativeElement;
+      expect(root1.querySelectorAll('#account-options select.theme-select').length).toBe(0);
+
+      const themeTrigger = root1.querySelector<HTMLButtonElement>('misa-theme-picker button.trigger')!;
+      themeTrigger.click();
+      fixture1.detectChanges();
+      const options = Array.from(root1.querySelectorAll<HTMLButtonElement>('#theme-pop button'));
+      expect(options.map(btn => btn.textContent?.replace('✓', '').trim())).toEqual([
+        'Lavender', 'Peach', 'Cyan', 'Midnight', 'Graphite', 'Black',
+      ]);
+      // Choose Graphite (dark/graphite)
+      options[4].click();
+      fixture1.detectChanges();
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+      expect(document.documentElement.dataset['dark']).toBe('graphite');
+      fixture1.destroy();
+
+      // Simulate a full page reload (fresh component + uninitialized workspaceAccess)
+      // where the server still returns the stale profile theme 'light'.
+      app1.workspaceAccess.update();
+      const fixture2 = TestBed.createComponent(App);
+      const app2 = fixture2.componentInstance;
+      const http2 = TestBed.inject(HttpTestingController);
+      app2.token = 'test-session';
+      app2.loadAccountShell();
+      http2.expectOne(app2.api + '/me/profile').flush({
+        user_id: 'u-theme', user_role: 'USER', capabilities: ['company_context:read'],
+        preferences: { theme: 'light' },
+      });
+      http2.expectOne(app2.api + '/company-contexts').flush([]);
+      http2.expectOne(app2.api + '/me/preferences').flush({});
+      fixture2.detectChanges();
+
+      expect(app2.theme).toBe('dark');
+      expect(app2.darkStyle).toBe('graphite');
+      expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
+      expect(document.documentElement.dataset['dark']).toBe('graphite');
+      http2.verify();
+    });
+
+    it('keeps sidebar collapsed state after reload', () => {
+      const fixture1 = TestBed.createComponent(App);
+      const app1 = fixture1.componentInstance;
+      app1.token = 'test-session';
+      fixture1.detectChanges();
+      const root1: HTMLElement = fixture1.nativeElement;
+      const collapseBtn = root1.querySelector<HTMLButtonElement>('.collapse-btn')!;
+      expect(collapseBtn.getAttribute('aria-pressed')).toBe('false');
+      expect(root1.querySelector('.app-shell')?.classList.contains('nav-collapsed')).toBe(false);
+
+      collapseBtn.click();
+      fixture1.detectChanges();
+      expect(app1.navCollapsed).toBe(true);
+      expect(localStorage.getItem('misa.device.nav')).toBe('1');
+      expect(collapseBtn.getAttribute('aria-pressed')).toBe('true');
+      expect(collapseBtn.getAttribute('aria-label')).toBe('Expand sidebar');
+      expect(root1.querySelector('.app-shell')?.classList.contains('nav-collapsed')).toBe(true);
+      fixture1.destroy();
+
+      const fixture2 = TestBed.createComponent(App);
+      const app2 = fixture2.componentInstance;
+      app2.token = 'test-session';
+      fixture2.detectChanges();
+      const root2: HTMLElement = fixture2.nativeElement;
+      expect(app2.navCollapsed).toBe(true);
+      expect(root2.querySelector('.app-shell')?.classList.contains('nav-collapsed')).toBe(true);
+      expect(root2.querySelector('.collapse-btn')?.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('opens search from Jump to button and Ctrl+K and keeps hidden pages hidden', async () => {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'test-session';
+      app.loadAccountShell();
+      http.expectOne(app.api + '/me/profile').flush({
+        user_id: 'limited', user_role: 'ADMIN', capabilities: ['chat:read', 'admin.audit:read'],
+      });
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+      const jumpBtn = root.querySelector<HTMLButtonElement>('.rail-tools .rail-btn')!;
+      jumpBtn.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(app.paletteOpen).toBe(true);
+      const paletteItems = () => Array.from(root.querySelectorAll<HTMLButtonElement>('misa-command li button'))
+        .map(btn => btn.textContent?.trim());
+      expect(paletteItems()).toEqual(['AI Chat', 'Administration', 'My Profile']);
+      expect(paletteItems()).not.toContain('Company Contexts');
+      expect(paletteItems()).not.toContain('Reports & Analysis');
+      expect(paletteItems()).not.toContain('Notifications');
+
+      const dialog = root.querySelector<HTMLDialogElement>('misa-command dialog')!;
+      dialog.close();
+      dialog.dispatchEvent(new Event('close'));
+      fixture.detectChanges();
+      expect(app.paletteOpen).toBe(false);
+      expect(document.querySelector('dialog[open]')).toBeNull();
+
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true, cancelable: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(app.paletteOpen).toBe(true);
+      expect(paletteItems()).toEqual(['AI Chat', 'Administration', 'My Profile']);
+      http.verify();
+    });
+
+    it('suppresses Jump to button and Ctrl+K while permissions load or after profile failure', () => {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'test-session';
+      app.loadAccountShell();
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+      expect(root.querySelector('.rail-tools')).toBeNull();
+      expect(root.querySelector('.jump-open')).toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      expect(app.paletteOpen).toBe(false);
+
+      http.expectOne(app.api + '/me/profile').flush({ detail: 'Server error' }, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(app.profileFailed).toBe(true);
+      expect(root.querySelector('.rail-tools')).toBeNull();
+      expect(root.querySelector('.jump-open')).toBeNull();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
+      expect(app.paletteOpen).toBe(false);
+      http.verify();
+    });
+  });
 });
