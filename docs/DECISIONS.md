@@ -17,7 +17,7 @@ Questionnaire drafts are scoped in `sessionStorage` under `misa.account/<encoded
 - On **sign-in by a different account** (`identify(newUserId)`), questionnaire drafts belonging to any other account are removed.
 - On **explicit sign out** (`signOut()`), all questionnaire drafts are removed.
 
-Automated storage boundary tests exist (`account-storage.spec.ts`); manual browser verification of the draft lifecycle remains open (see [PROGRESS.md](PROGRESS.md)).
+Automated storage boundary tests exist (`account-storage.spec.ts`), and headless Chrome verification on a fresh isolated SQLite DB passed all 3 scenarios on 30 December 2026 (see [PROGRESS.md](PROGRESS.md)).
 
 ## 28 December 2026 — Permission-gated landing and navigation (`7b7527ea`)
 
