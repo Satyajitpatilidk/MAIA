@@ -35,7 +35,7 @@ This is the **single main `PROGRESS.md`** for MISA. Other former trackers ([`fro
 
 ### Open items
 
-- **PostgreSQL testing:** run live/disposable PostgreSQL test suites (previously blocked locally by Windows Device Guard / pending test URLs).
+- **PostgreSQL testing (not tested — no disposable DB available, 30 Dec 2026):** `TEST_POSTGRESQL_URL` and `TEST_POSTGRESQL_APP_URL` are unset; no PostgreSQL service is running; nothing listens on ports `5432`/`5433`/`5434`; no `psql`/`pg_ctl` on `PATH` (did not install anything and did not touch port `<tunnel-port>`, Hostinger DB, or `.env`). Needed to run: an empty loopback PostgreSQL database named `misa_postgres_test` plus both `TEST_POSTGRESQL_URL` (migration/owner role, `postgresql+psycopg://`) and `TEST_POSTGRESQL_APP_URL` (restricted runtime role, `postgresql+psycopg://`).
 - **Bundle size warning:** initial bundle `656.85 kB` exceeds the `650kB` warning threshold (limit `700kB`).
 - **Stacked old styles:** legacy/layered rules remain in `frontend/src/styles.scss` alongside `_design.scss`, `_controls.scss` and `_table-cards.scss`.
 - **Previously open operational checks:** live provider verification (Gemini, Exa, Firecrawl, Meta, Reddit/X), Redis/Celery multi-worker reliability, production backup/DR rehearsal evidence, object-storage decision and screen-reader/full accessibility conformance.
