@@ -5,6 +5,11 @@ describe('account storage boundaries', () => {
   const pending = 'misa.brand.pending.guide';
   const request = 'misa-post-request/company';
 
+  beforeEach(() => {
+    sessionStorage.clear();
+    localStorage.clear();
+  });
+
   afterEach(() => {
     sessionStorage.clear();
     localStorage.clear();
