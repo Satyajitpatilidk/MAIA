@@ -31,12 +31,12 @@ This is the **single main `PROGRESS.md`** for MISA. Other former trackers ([`fro
 | Backend tests (`pytest`) | `491 passed, 18 skipped` | **Reported** (not re-run here) |
 | Frontend production initial bundle | `656.85 kB` (`main` `616.20 kB` + `styles` `40.64 kB`; warning by `6.84 kB` over `650.00 kB`, limit `700.00 kB`) | **Verified** on Windows normal `npm run build` (30 Dec 2026) |
 | Browser draft check (fresh SQLite) | **3/3 passed** in headless Chrome against isolated SQLite API + fresh build (blank external keys, `.env` loading blocked): (1) same user kept `1` key across 401 expiry and resumed exact text; (2) different user cleared User A's key (`1 → 0` immediately on login), saw no prompt or text; (3) sign out deleted User B's key (`1 → 0`) and re-login showed no prompt or text. *(Earlier stale Dec 28 `dist` reproduced the pre-`1ea7e12d` leftover-key bug, confirming the fix.)* | **Verified** (30 Dec 2026; automated CDP via ephemeral Chrome profile; `chrome_devtools` MCP was unavailable) |
+| **Build-tool `npm audit`** | Updated `css-what` (`8.0.0 → 8.1.0`) and `domutils` (`4.0.2 → 4.1.2`, which transitively updated `dom-serializer` `3.1.1 → 3.2.0` and added nested `entities@9.0.0`). `package.json` unchanged. Fresh `npm audit` reports `0 vulnerabilities` (down from 1 moderate, 1 high). | **Verified** (30 Dec 2026) |
 
 ### Open items
 
 - **PostgreSQL testing:** run live/disposable PostgreSQL test suites (previously blocked locally by Windows Device Guard / pending test URLs).
-- **Build-tool `npm audit` findings:** reported; needs triage and remediation tracking.
-- **Bundle size warning:** reported initial bundle `656.85 kB` exceeds the `650kB` warning threshold (limit `700kB`).
+- **Bundle size warning:** initial bundle `656.85 kB` exceeds the `650kB` warning threshold (limit `700kB`).
 - **Stacked old styles:** legacy/layered rules remain in `frontend/src/styles.scss` alongside `_design.scss`, `_controls.scss` and `_table-cards.scss`.
 - **Previously open operational checks:** live provider verification (Gemini, Exa, Firecrawl, Meta, Reddit/X), Redis/Celery multi-worker reliability, production backup/DR rehearsal evidence, object-storage decision and screen-reader/full accessibility conformance.
 

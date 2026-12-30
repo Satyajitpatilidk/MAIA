@@ -94,8 +94,7 @@ Use the [implementation plan](OPPORTUNITY-INTELLIGENCE.md) as the delivery check
 
 - Manual browser check of questionnaire draft lifecycle (expiry recovery, different-account purge, sign-out purge)
 - PostgreSQL testing (live/disposable PostgreSQL test runs)
-- Build-tool `npm audit` findings *(reported; triage/resolution pending)*
-- Frontend initial bundle warning (`656.85 kB` reported vs `650 kB` warning / `700 kB` error limit)
+- Frontend initial bundle warning (`656.85 kB` vs `650 kB` warning / `700 kB` error limit)
 - Stacked old styles cleanup (`frontend/src/styles.scss` layered alongside `_design.scss`, `_controls.scss`, `_table-cards.scss`)
 - Optional cleanup of residual MySQL dialect branches, `PyMySQL` dependency, scripts and test fixtures (separate code task; runtime already rejects MySQL)
 - Numeric provider budgets and freshness thresholds
