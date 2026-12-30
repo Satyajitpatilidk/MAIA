@@ -518,13 +518,16 @@ describe('App', () => {
       const themeTrigger = root1.querySelector<HTMLButtonElement>('misa-theme-picker button.trigger')!;
       themeTrigger.click();
       fixture1.detectChanges();
-      const options = Array.from(root1.querySelectorAll<HTMLButtonElement>('#theme-pop button'));
-      expect(options.map(btn => btn.textContent?.replace('✓', '').trim())).toEqual([
+      const slider = root1.querySelector<HTMLInputElement>('#theme-pop input[type="range"]')!;
+      const options = Array.from(root1.querySelectorAll<HTMLButtonElement>('#theme-pop .stop-label'));
+      expect(options.map(btn => btn.querySelector('span')?.textContent?.trim())).toEqual([
         'Lavender', 'Peach', 'Cyan', 'Midnight', 'Graphite', 'Black',
       ]);
-      // Choose Graphite (dark/graphite)
-      options[4].click();
+      // Choose Graphite (dark/graphite) via the slider
+      slider.value = '4';
+      slider.dispatchEvent(new Event('input', { bubbles: true }));
       fixture1.detectChanges();
+      expect(slider.getAttribute('aria-valuetext')).toBe('Graphite');
       expect(document.documentElement.getAttribute('data-theme')).toBe('dark');
       expect(document.documentElement.dataset['dark']).toBe('graphite');
       fixture1.destroy();
@@ -644,6 +647,61 @@ describe('App', () => {
       expect(root.querySelector('.jump-open')).toBeNull();
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }));
       expect(app.paletteOpen).toBe(false);
+      http.verify();
+    });
+
+    it('shows a floating Jump to Ctrl+K chip only while collapsed and opens search on click', async () => {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      app.token = 'test-session';
+      fixture.detectChanges();
+      const root: HTMLElement = fixture.nativeElement;
+
+      expect(root.querySelector('.rail-jump-chip')).toBeNull();
+
+      root.querySelector<HTMLButtonElement>('.collapse-btn')!.click();
+      fixture.detectChanges();
+      const chip = root.querySelector<HTMLButtonElement>('.rail-jump-chip')!;
+      expect(chip).toBeTruthy();
+      expect(chip.textContent?.replace(/\s+/g, ' ').trim()).toBe('Jump to Ctrl+K');
+
+      chip.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      expect(app.paletteOpen).toBe(true);
+      expect(root.querySelector('misa-command dialog[open]')).toBeTruthy();
+
+      const dialog = root.querySelector<HTMLDialogElement>('misa-command dialog')!;
+      dialog.close();
+      dialog.dispatchEvent(new Event('close'));
+      fixture.detectChanges();
+
+      root.querySelector<HTMLButtonElement>('.collapse-btn')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('.rail-jump-chip')).toBeNull();
+    });
+
+    it('hides sidebar group headings when no links under them are allowed', () => {
+      const fixture = TestBed.createComponent(App);
+      const app = fixture.componentInstance;
+      const http = TestBed.inject(HttpTestingController);
+      app.token = 'test-session';
+      app.loadAccountShell();
+      http.expectOne(app.api + '/me/profile').flush({
+        user_id: 'limited', user_role: 'ADMIN', capabilities: ['chat:read', 'admin.audit:read'],
+      });
+      fixture.detectChanges();
+
+      const root: HTMLElement = fixture.nativeElement;
+      const visibleHeadings = Array.from(root.querySelectorAll('#workspace-nav nav'))
+        .filter(nav => !nav.classList.contains('misa-permission-hidden'))
+        .map(nav => nav.querySelector('h2')?.textContent?.trim())
+        .filter(Boolean);
+      expect(visibleHeadings).toEqual(['WORKSPACE', 'MANAGEMENT']);
+      expect(root.querySelector('nav[aria-labelledby="nav-market"]')?.classList.contains('misa-permission-hidden')).toBe(true);
+      expect(root.querySelector('nav[aria-labelledby="nav-growth"]')?.classList.contains('misa-permission-hidden')).toBe(true);
+      expect(root.querySelector('nav[aria-labelledby="nav-library"]')?.classList.contains('misa-permission-hidden')).toBe(true);
       http.verify();
     });
   });

@@ -35,19 +35,19 @@
       <button #closeDrawer type="button" class="close-drawer" aria-label="Close navigation" (click)="closeNavigation()">&#215;</button>
     </div>
     <div class="nav-groups">
-      <nav aria-labelledby="nav-workspace">
+      <nav aria-labelledby="nav-workspace" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/company-contexts') && !workspaceAccess.canOpen('/chat')">
         <h2 id="nav-workspace">WORKSPACE</h2>
         <a href="/company-contexts" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/company-contexts')" class="nav-item" title="Company Contexts" [class.active]="activeSection==='contexts'" [attr.aria-current]="activeSection==='contexts' ? 'page' : null" (click)="go($event,'contexts')"><span aria-hidden="true" class="nav-icon"></span> Company Contexts</a>
         <a href="/chat" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/chat')" class="nav-item" title="AI Chat" [class.active]="activeSection==='chat'" [attr.aria-current]="activeSection==='chat' ? 'page' : null" (click)="go($event,'chat')"><span aria-hidden="true" class="nav-icon"></span> AI Chat</a>
       </nav>
-      <nav aria-labelledby="nav-market">
+      <nav aria-labelledby="nav-market" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/competitor-discovery') && !workspaceAccess.canOpen('/competitors') && !workspaceAccess.canOpen('/research') && !workspaceAccess.canOpen('/agents')">
         <h2 id="nav-market">MARKET INTELLIGENCE</h2>
         <a href="/competitor-discovery" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/competitor-discovery')" class="nav-item" title="Competitor Discovery" [class.active]="activeSection==='discovery'" [attr.aria-current]="activeSection==='discovery' ? 'page' : null" (click)="go($event,'discovery')"><span aria-hidden="true" class="nav-icon"></span> Competitor Discovery</a>
         <a href="/competitors" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/competitors')" class="nav-item" title="Competitor Directory" [class.active]="activeSection==='competitors'" [attr.aria-current]="activeSection==='competitors' ? 'page' : null" (click)="go($event,'competitors')"><span aria-hidden="true" class="nav-icon"></span> Competitor Directory</a>
         <a href="/research" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/research')" class="nav-item" title="Research Center" [class.active]="activeSection==='research'" [attr.aria-current]="activeSection==='research' ? 'page' : null" (click)="go($event,'research')"><span aria-hidden="true" class="nav-icon"></span> Research Center</a>
         <a href="/agents" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/agents')" class="nav-item" title="Research Agents" [class.active]="activeSection==='agents'" [attr.aria-current]="activeSection==='agents' ? 'page' : null" (click)="go($event,'agents')"><span aria-hidden="true" class="nav-icon"></span> Research Agents</a>
       </nav>
-      <nav aria-labelledby="nav-growth">
+      <nav aria-labelledby="nav-growth" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/geo-locator') && !opportunitiesVisible && !workspaceAccess.canOpen('/post-recommendations')">
         <h2 id="nav-growth">GROWTH & CONTENT</h2>
         <a href="/geo-locator" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/geo-locator')" class="nav-item" title="Geo Locator" [class.active]="activeSection==='geo'" [attr.aria-current]="activeSection==='geo' ? 'page' : null" (click)="go($event,'geo')"><span aria-hidden="true" class="nav-icon"></span> Geo Locator</a>
         @if (opportunitiesVisible) {
@@ -55,7 +55,7 @@
         }
         <a href="/post-recommendations" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/post-recommendations')" class="nav-item" title="Post Recommendations" [class.active]="activeSection==='posts'" [attr.aria-current]="activeSection==='posts' ? 'page' : null" (click)="go($event,'posts')"><span aria-hidden="true" class="nav-icon"></span> Post Recommendations</a>
       </nav>
-      <nav aria-labelledby="nav-library">
+      <nav aria-labelledby="nav-library" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/reports') && !workspaceAccess.canOpen('/files')">
         <h2 id="nav-library">LIBRARY</h2>
         <a href="/reports" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/reports')" class="nav-item" title="Reports & Analysis" [class.active]="activeSection==='reports'" [attr.aria-current]="activeSection==='reports' ? 'page' : null" (click)="go($event,'reports')"><span aria-hidden="true" class="nav-icon"></span> Reports & Analysis</a>
         <a href="/files" [class.misa-permission-hidden]="!workspaceAccess.canOpen('/files')" class="nav-item" title="Files & Downloads" [class.active]="activeSection==='files'" [attr.aria-current]="activeSection==='files' ? 'page' : null" (click)="go($event,'files')"><span aria-hidden="true" class="nav-icon"></span> Files & Downloads</a>
@@ -83,6 +83,11 @@
       </button>
     </div>
   </aside>
+  @if (navCollapsed) {
+    <button type="button" class="rail-jump-chip" aria-label="Jump to a page" aria-keyshortcuts="Control+k Meta+k" (click)="openPalette()">
+      <span>Jump to</span>{{ ' ' }}<kbd>Ctrl+K</kbd>
+    </button>
+  }
   <main class="main-area" [attr.inert]="mobileNavOpen ? '' : null"><header class="topbar"><div class="crumb-row"><button type="button" #navToggle class="quiet small mobile-menu-btn" (click)="openNavigation()" aria-label="Toggle navigation" aria-controls="workspace-nav" [attr.aria-expanded]="mobileNavOpen">☰</button><div class="crumb">Workspace <span>/</span> {{activeSection==='geo'?'Geo Locator':activeSection==='research'?'Research Center':activeSection==='agents'?'Research Agents':activeSection==='chat'?'AI Chat':activeSection==='reports'?'Reports & Analysis':activeSection==='files'?'Files & Downloads':activeSection==='discovery'?'Competitor Discovery':activeSection==='opportunities'?'Opportunity Intelligence':activeSection==='posts'?'Post Recommendations':activeSection==='competitors'?'Competitor Directory':activeSection==='admin'?'Administration':activeSection==='notifications'?'Notifications':activeSection==='profile'?'My Profile':(selected?.name||'Company Contexts')}}</div></div><div class="top-actions">
         <button class="jump-open quiet small" type="button" aria-label="Jump to a page" aria-keyshortcuts="Control+k Meta+k" (click)="openPalette()">
           <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>

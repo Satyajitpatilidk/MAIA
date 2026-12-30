@@ -280,9 +280,20 @@ app-root .rail-btn kbd { margin-left: auto; }
     .rail-tools { padding-inline: 8px; }
     .rail-btn { justify-content: center; padding: 0; }
   }
-  app-root .app-shell.nav-collapsed .main-area { margin-left: 96px; }
+  app-root .app-shell.nav-collapsed .main-area { margin-left: 96px; scroll-padding-bottom: 84px;
+    .content { padding-bottom: 84px; }
+  }
+  app-root .rail-jump-chip {
+    position: fixed; left: 96px; bottom: 20px; z-index: 3;
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 36px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+    border: 1px solid var(--misa-border); background: var(--misa-surface); color: var(--misa-text);
+    box-shadow: 0 6px 18px var(--misa-shadow); font-size: 12px; font-weight: 600;
+  }
+  app-root .rail-jump-chip:hover { background: var(--misa-accent-bg); border-color: var(--misa-accent-text); }
+  app-root .rail-jump-chip kbd { font-size: 11px; color: var(--misa-text-secondary); padding: 2px 6px; border-radius: 6px; border: 1px solid var(--misa-border); }
 }
-@media (max-width: 680px) { app-root .rail-tools { display: none; } }
+@media (max-width: 680px) { app-root .rail-tools, app-root .rail-jump-chip { display: none; } }
 /* Keep brand and rail tools in view; only the page links scroll. */
 @media (min-width: 681px) {
   app-root .app-shell .sidebar { overflow: hidden;
